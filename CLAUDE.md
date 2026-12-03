@@ -1330,6 +1330,46 @@ and three Congress tickers' daily closes. The table shows each source's newest (
 House 200, companies 250) so a year of Congress cannot crowd out the rest. A 403/429 from the SEC pauses the SEC side ten minutes.
 `/api/tokens?source=insiders` → `insiders` shows each source's rows, last read and error.
 
+### Big funds and Bitcoin treasuries (2026-12-03)
+
+`src/bigmoney.mjs` (`BigMoney`, run inside the InsidersDO), two more filters on the Insiders tab:
+**Big funds** (`src: 'funds'`) and **Bitcoin treasuries** (`src: 'treasury'`). Asked for as "what
+BlackRock is buying and other big players, and if MicroStrategy sells". `?source=funds|blackrock|13f`
+and `?source=strategy|mstr|treasuries` open them. `scripts/bigmoney.test.mjs`.
+
+- **Funds are Form 13F-HR**, keyless and public domain: `MANAGERS` (BlackRock, State Street,
+  Fidelity, Berkshire, ARK, Bridgewater, Citadel, Renaissance, Pershing, Tiger, Soros, Duquesne,
+  Jane Street, Millennium). A row is a **quarter against the quarter before** — new stake, added,
+  trimmed, out — priced at the quarter-end price (value ÷ shares in the filing), so every amount is
+  marked ≈ and the row says "in Q3 2026 · filed …". 13F is filed up to 45 days after the quarter:
+  this is what they held, not what they did this week, and the page says so. Options and bonds are
+  skipped; a change under $1M or 1% of the position is noise. Each manager keeps its top 25 buys and
+  sells **plus every crypto-themed move** (`cryptoKeep`, the Insiders `crypto` theme: MSTR, IBIT,
+  COIN, CRCL…) — BlackRock's MSTR add was $157M, below its top 25.
+- **Four traps, each of which printed a false trade.** A *split* doubles shares at half the price
+  (CrowdStrike read +322%) — `splitFactor` adjusts when the price ratio is near an integer and the
+  share ratio agrees. A *new CUSIP* for the same company (Exxon's holding-company reorganisation,
+  ONEOK, American Bitcoin's reverse split) reads as an exit and a new stake — renames pair on the
+  compacted name and a share or value ratio within 2×. Some books are *in thousands* (Duquesne read
+  $0.0B) — `units()` scales a book whose median price is under $0.50. A *preferred or note* line
+  carries the company's name (Strategy's perpetual preferreds) — it gets no ticker (`NOT_COMMON`).
+- **Tickers come from the SEC's `company_tickers.json`** by name: exact, then 13F's abbreviations
+  written out (`MKTS`, `CMNTYS`…), then the first two words, then one distinctive first word — a name
+  two companies share gets none rather than a guess.
+- **Stale filers are hidden** (`live()`): a manager whose newest report is more than 120 days behind
+  the newest anyone filed (Pershing at Q1 2026 on 2026-12-03). Vanguard and Scion are not listed —
+  Vanguard's 13F is filed by its sub-entities, Scion stopped filing.
+- **Strategy is its weekly 8-K**, not a 13F: each "BTC Update" states total holdings as of a date;
+  the row is the **difference between consecutive weeks** (the week's own table figure when it
+  agrees within 1%), so a sale shows whatever the wording. 852,500 BTC on 2026-11-29. Valued at
+  Yahoo's `BTC-USD`, read hourly.
+- **Clock**: the InsidersDO already makes ~34 of the 50 subrequests a tick allows, so a tick reads
+  *either* the treasury (submissions every 3 h, three 8-Ks a tick) *or* one fund (each every 12 h,
+  two books when a new accession appears). BlackRock's information table is 23 MB, read as a stream
+  (~350 ms in a Durable Object). Each manager is its own storage key (`fund:<cik>`). Status:
+  `/api/tokens?source=insiders` → `insiders.funds` / `insiders.treasury`. **Verified against live SEC
+  data from a cloud machine, not yet from the Worker.**
+
 ## ETF flows (2026-12-03)
 
 `src/etfflows.mjs`, source `etf`, the **ETF flows** tab (after Insiders) — a table, like Farside's

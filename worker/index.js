@@ -35,6 +35,7 @@ import { ISSUERS as INS_ISSUERS, SEC_UA, CONGRESS, OC, congressRows, congressKey
   officialsFrom, officialTrades, fromCabinet,
   form4Feed, form4Entries, form4Text, parseForm4, fromForm4, mergeRows, holdingFrom, withPrices, peopleFrom, withThemes,
   yahooSym, priceUrl, priceFrom } from '../src/insiders.mjs';
+import { BigMoney } from '../src/bigmoney.mjs';
 
 /* ------------------------------------------------------------- Tap wars */
 /* One Durable Object holds the whole arena. Taps are counter increments and
@@ -334,8 +335,13 @@ export class CardDO {
 }
 
 export class InsidersDO {
-  constructor(state, env) { this.state = state; this.env = env; this.c = null; this.w = null; this.f = null; this.dirty = new Set(); }
+  constructor(state, env) {
+    this.state = state; this.env = env; this.c = null; this.w = null; this.f = null; this.dirty = new Set();
+    /* the big funds' 13Fs and Strategy's bitcoin (src/bigmoney.mjs): their own storage keys */
+    this.bm = new BigMoney(state.storage, url => this.get(url, {}, 45_000));
+  }
   async load() {
+    await this.bm.load();
     if (this.c) return;
     const [c, w, f] = await Promise.all(['congress', 'wh', 'ceo'].map(k => this.state.storage.get(k)));
     this.c = c || { rows: [], at: 0, err: '', errAt: 0 };
@@ -380,24 +386,30 @@ export class InsidersDO {
       congress: { rows: c.rows.length, at: c.at, err: c.errAt && c.errAt >= c.at ? c.err : '', page: c.page || 0 },
       whitehouse: { rows: whRows, officials: w.offs.length, read: Object.keys(w.seen).length, queue: w.queue.length, at: w.at, err: w.errAt && w.errAt >= w.at ? w.err : '' },
       ceo: { rows: f.rows.length, companies: INS_ISSUERS.length, queue: f.queue.length, at: f.at, err: f.errAt && f.errAt >= f.at ? f.err : '', paused: f.pause > Date.now() },
+      ...this.bm.status(),
     };
   }
   /* The table: each source's newest, so a year of Congress cannot crowd out
      the White House and the companies. Portfolios read everything. */
   rows() {
-    return withThemes(withPrices(mergeRows(this.c.rows.slice(0, 350), mergeRows(...Object.values(this.w.rows)).slice(0, 200), this.f.rows.slice(0, 250)),
-      this.f.px, this.f.pxAt));
+    return withThemes(withPrices(mergeRows(this.c.rows.slice(0, 350), mergeRows(...Object.values(this.w.rows)).slice(0, 200), this.f.rows.slice(0, 250),
+      this.bm.fundRows(), this.bm.trsRows().slice(0, 60)), this.f.px, this.f.pxAt));
   }
   /* Everything held for one person, not only the table's newest — Pelosi's
      trades were filed in August and the table opens on this week's. */
   personRows(key) {
-    const all = mergeRows(this.c.rows, ...Object.values(this.w.rows), this.f.rows).filter(r => r.src + ':' + r.who === key);
+    const all = mergeRows(this.c.rows, ...Object.values(this.w.rows), this.f.rows, this.bm.fundRows(), this.bm.trsRows()).filter(r => r.src + ':' + r.who === key);
     return withThemes(withPrices(all.slice(0, 150), this.f.px, this.f.pxAt));
   }
   people() {
-    const all = withThemes(withPrices(mergeRows(this.c.rows, ...Object.values(this.w.rows), this.f.rows), this.f.px, this.f.pxAt));
-    const ppl = peopleFrom(all, Object.values(this.f.hold), this.f.px, this.w.sum || {});
-    const cap = { congress: 400, whitehouse: 100, ceo: 300 }, n = {};
+    const all = withThemes(withPrices(mergeRows(this.c.rows, ...Object.values(this.w.rows), this.f.rows, this.bm.fundRows(), this.bm.trsRows()),
+      this.f.px, this.f.pxAt));
+    const ppl = peopleFrom(all, [...Object.values(this.f.hold), ...this.bm.holdings(this.f.px)], this.f.px, this.w.sum || {});
+    /* a fund's whole book, not the twelve largest positions it lists */
+    const tot = this.bm.totals();
+    for (const p of ppl) if (tot[p.key]) { p.holdUsd = tot[p.key].total; p.positions = tot[p.key].positions; }
+    ppl.sort((a, b) => (b.holdUsd - a.holdUsd) || ((b.bought[1] + b.sold[1]) - (a.bought[1] + a.sold[1])));
+    const cap = { congress: 400, whitehouse: 100, ceo: 300, funds: 40, treasury: 5 }, n = {};
     return ppl.filter(p => (n[p.src] = (n[p.src] || 0) + 1) <= (cap[p.src] || 100));
   }
   async fetch(req) {
@@ -576,6 +588,20 @@ export class InsidersDO {
       for (let n = 0; n < 3 && this.w.queue.length; n++) await this.readOfficial(this.w.queue.shift(), now);
     } catch { /* kept in w.err */ }
     await this.tickCeo(now);
+    /* the SEC side is paused together: a refusal on one is a refusal on all.
+       Treasury or funds, never both in one tick: a tick already makes ~34 of
+       the 50 outbound requests an invocation may make, and a 13F is six. */
+    if (!(this.f.pause > now)) {
+      try { if (!(await this.bm.tickTreasury(now))) await this.bm.tickFunds(now); }
+      catch (e) { if (e && (e.status === 403 || e.status === 429)) { this.f.pause = now + 10 * 60_000; this.dirty.add('ceo'); } }
+    }
+    /* bitcoin, for what Strategy's coins are worth now: hourly */
+    if (now - ((this.f.px['BTC-USD'] || {}).at || 0) > 3600_000) {
+      try {
+        const p = priceFrom(await (await this.get(priceUrl('BTC-USD'), { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })).json());
+        if (p > 0) this.f.px['BTC-USD'] = { p, at: now };
+      } catch { /* the last price stands */ }
+    }
     try { await this.pricePass(now); } catch { /* prices wait a tick */ }
     await this.persist();
     await this.state.storage.setAlarm(Date.now() + INS_TICK_MS);

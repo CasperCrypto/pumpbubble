@@ -570,7 +570,14 @@ export function holdingFrom(f, filing, issuer = {}) {
    Congress rows already carry the move since, and the White House reports
    names, not tickers. */
 export function withPrices(rows, px = {}, pxAt = {}) {
+  /* a coin treasury's rows: its coins at today's price (BTC-USD, so a stock
+     called BTC — Grayscale's mini trust — can never price Strategy's bitcoin) */
+  const coin = px['BTC-USD'] ? +px['BTC-USD'].p : 0;
   return rows.map(r => {
+    if (r && r.src === 'treasury') {
+      return coin > 0 ? { ...r, now: Math.round(coin), afterNow: Math.round((r.after || 0) * coin),
+        perf: r.price > 0 ? +(((coin - r.price) / r.price) * 100).toFixed(2) : null } : r;
+    }
     const p = r && r.ticker && px[r.ticker] ? +px[r.ticker].p : 0;
     if (!(p > 0)) return r;
     if (r.src === 'ceo') {
@@ -617,9 +624,10 @@ export function peopleFrom(rows, holdings = [], px = {}, sums = {}) {
   }
   for (const h of holdings || []) {
     if (!h || !h.who || !h.t) continue;
-    const p = get('ceo', h.who, h.role);
+    const p = get(h.src || 'ceo', h.who, h.role);
     const price = px[h.t] ? +px[h.t].p || 0 : 0;
-    const usd = price > 0 ? Math.round(h.shares * price) : 0;
+    /* a fund's holding comes valued at quarter end; a company insider's at today's price */
+    const usd = h.usd != null ? Math.round(h.usd) : price > 0 ? Math.round(h.shares * price) : 0;
     p.hold.push({ t: h.t, shares: h.shares, usd, date: h.date });
     p.holdUsd += usd;
     if ((h.date || '') > p.last && !p.n) p.last = h.date;

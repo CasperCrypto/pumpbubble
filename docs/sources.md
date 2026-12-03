@@ -13,6 +13,9 @@ free terms require an on-page credit is not used.
 | Company insiders' trades and stakes | [SEC EDGAR](https://www.sec.gov/edgar/search/), Form 4 | public domain; a declared User-Agent and at most 10 requests a second ([fair access](https://www.sec.gov/os/accessing-edgar-data)) |
 | Company CIK numbers | the SEC's [company_tickers.json](https://www.sec.gov/files/company_tickers.json) | public domain |
 | Stock prices (stakes now, moves since a trade) | Yahoo Finance's chart endpoint, as `src/stockwin.mjs` already uses | keyless |
+| Big funds' quarterly holdings (BlackRock, State Street, Fidelity, Berkshire, ARK, Citadel…) | [SEC EDGAR](https://www.sec.gov/edgar/search/), Form 13F-HR information tables (`src/bigmoney.mjs`) | public domain; same fair-access rules as Form 4 |
+| Strategy's bitcoin purchases | SEC EDGAR, Strategy's weekly Form 8-K (items 7.01/8.01, "BTC Update") | public domain |
+| Bitcoin's price for the treasury row | Yahoo Finance's chart endpoint (`BTC-USD`) | keyless |
 
 **The law on Congress reports**: financial disclosure reports may not be used for a commercial
 purpose other than by news and communications media for dissemination to the general public

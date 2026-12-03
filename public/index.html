@@ -1310,6 +1310,8 @@ body.embed #brandbadge.on{display:flex}
     <button data-iv="congress">Congress</button>
     <button data-iv="whitehouse"><span class="sb-full">White House</span><span class="sb-short">W. House</span></button>
     <button data-iv="ceo">CEOs</button>
+    <button data-iv="funds" title="What BlackRock, State Street, Fidelity, Berkshire, ARK, Citadel and other big funds bought and sold last quarter (13F filings)"><span class="sb-full">Big funds</span><span class="sb-short">Funds</span></button>
+    <button data-iv="treasury" title="Strategy (MicroStrategy) buying or selling bitcoin, from its weekly SEC filings"><span class="sb-full">Bitcoin treasuries</span><span class="sb-short">BTC cos</span></button>
   </div>
   <div class="seg" id="inTheme">
     <button data-it="all" class="on"><span class="sb-full">All sectors</span><span class="sb-short">All</span></button>
@@ -1732,7 +1734,9 @@ function subbar(){
     document.querySelectorAll('#inSide [data-is]').forEach(b=>b.classList.toggle('on',b.dataset.is===(S.insSide||'all')));
     document.getElementById('smNote').textContent=S.insMode==='people'
       ?'bought and sold: Congress last 150 days, White House last 12 months \u00b7 company insiders\u2019 stakes at today\u2019s price \u00b7 not financial advice'
-      :'from public filings \u00b7 Congress may file up to 45 days after a trade, CEOs within 2 business days \u00b7 not financial advice';
+      :S.insWho==='funds'?'13F filings: each fund\u2019s quarter-end holdings against the quarter before \u00b7 amounts \u2248 at the quarter-end price \u00b7 filed up to 45 days after \u00b7 not financial advice'
+      :S.insWho==='treasury'?'Strategy\u2019s weekly 8-K: the change in its bitcoin holdings from one filing to the next \u00b7 not financial advice'
+      :'from public filings \u00b7 Congress may file up to 45 days after a trade, CEOs within 2 business days, funds each quarter \u00b7 not financial advice';
     return;
   }
   if(cl){
@@ -2742,12 +2746,13 @@ function kolLine(t){
    Congress data. A row opens the filing itself. */
 let IN_SORT='filed';
 const IN_THEME={ai:'AI',robotics:'Robotics',magnets:'Magnets',defense:'Defense',energy:'Energy',crypto:'Crypto'};
-const IN_SRC={congress:['landmark','Congress'],whitehouse:['flag','White House'],ceo:['brief','Company insider']};
+const IN_SRC={congress:['landmark','Congress'],whitehouse:['flag','White House'],ceo:['brief','Company insider'],funds:['chart','Fund manager, quarterly 13F'],treasury:['wallet','Bitcoin treasury company']};
 const fmtSh=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+'M':n>=1e4?Math.round(n/1e3)+'K':Math.round(n||0).toLocaleString('en-US');
 /* a disclosure band the way the forms print it: $1K\u2013$15K, $1M\u2013$5M */
 const fmtBand=n=>n>=1e6?'$'+(+(n/1e6).toFixed(1))+'M':n>=1e3?'$'+Math.round(n/1e3)+'K':'$'+Math.round(n||0);
 function insAmount(r){
-  if(r.usd)return fmtUsd(r.usd);
+  if(r.usd)return (r.est?'\u2248 ':'')+fmtUsd(r.usd);
+  if(r.src==='treasury'&&r.shares)return fmtSh(r.shares)+' BTC';
   if(r.lo&&r.hi&&r.hi!==r.lo)return fmtBand(r.lo)+'\u2013'+fmtBand(r.hi);
   if(r.lo&&!r.hi)return 'over '+fmtBand(r.lo);
   return r.lo?fmtBand(r.lo):'\u2014';
@@ -2780,7 +2785,7 @@ function renderInsiderPeople(box){
     +ppl.map(p=>{
       const src=IN_SRC[p.src]||['chart',''];
       const hold=p.holdUsd>0?`<b>${esc(fmtUsd(p.holdUsd))}</b><small>${insHoldTxt(p)}</small>`
-        :(p.hold||[]).length?`<b>${esc(fmtSh(p.hold[0].shares))} sh</b><small>${esc(p.hold[0].t)}</small>`
+        :(p.hold||[]).length?`<b>${esc(fmtSh(p.hold[0].shares))} ${p.src==='treasury'?'BTC':'sh'}</b><small>${esc(p.hold[0].t)}</small>`
         :`${dash}<small style="color:var(--dim)">${p.src==='ceo'?'':'trades only, by law'}</small>`;
       const perf=p.gain!=null&&p.gain!==0?`<b class="${p.gain>=0?'up':'dn'}">\u2248 ${p.gain>=0?'+':'\u2212'}${esc(fmtUsd(Math.abs(p.gain)))}</b>${p.perf==null?'':`<small>${esc(fmtPct(p.perf))} avg</small>`}`
         :p.perf==null?dash:`<span class="${p.perf>=0?'up':'dn'}">${esc(fmtPct(p.perf))}</span>`;
@@ -2893,7 +2898,7 @@ function renderInsidersTable(box,list){
     const hold=p&&p.holdUsd>0?' \u00b7 holds \u2248 <b>'+esc(fmtUsd(p.holdUsd))+'</b> ('+insHoldTxt(p)+')'
       :p?(p.bought[1]?' \u00b7 bought <b class="up">'+esc(insRange(p.bought[0],p.bought[1]))+'</b>':'')
         +(p.sold[1]?' \u00b7 sold <b class="dn">'+esc(insRange(p.sold[0],p.sold[1]))+'</b>':'')
-        +(p.src==='ceo'?'':' <small>(trades disclosed, not holdings)</small>'):'';
+        +(p.src==='ceo'||p.src==='funds'||p.src==='treasury'?'':' <small>(trades disclosed, not holdings)</small>'):'';
     head=`<div class="inPerson"><span class="back" data-iclear="1">\u2190 all</span><b>${esc(name)}</b> \u00b7 ${esc(role)}${hold}</div>`;
   }
   /* once per search: going back to the list must not reopen them */
@@ -2910,18 +2915,24 @@ function renderInsidersTable(box,list){
     +'<th class="num c-ph">'+sp('size','Amount')+' \u00b7 '+sp('filed','Filed')+'</th>'
     +'</tr></thead><tbody>'
     +rows.map(t=>{
-      const r=t.ins,src=IN_SRC[r.src]||['chart',''],buy=r.side==='buy',lag=insLag(r),amt=insAmount(r);
+      const r=t.ins,src=IN_SRC[r.src]||['chart',''],buy=r.side==='buy',fund=r.src==='funds',lag=fund?null:insLag(r),amt=insAmount(r);
       const lagTxt=lag==null?'':lag===0?'same day':lag+(lag===1?' day':' days')+' later';
-      const hold=r.after?`<b>${esc(fmtSh(r.after))} sh</b><small>${r.afterNow?'\u2248 '+esc(fmtUsd(r.afterNow))+' now':r.afterUsd?'\u2248 '+esc(fmtUsd(r.afterUsd)):''}</small>`:dash;
+      const unit=r.unit||'sh',pr=r.price>=1000?Math.round(r.price).toLocaleString('en-US'):String(r.price);
+      /* a fund's quarter: new stake, added, trimmed, or no longer held (sold — or the company was bought out) */
+      const verb=fund?({new:'New stake',add:'Added',trim:'Trimmed',exit:'Out of'}[r.kind]||(buy?'Bought':'Sold')):buy?'Bought':'Sold';
+      const note=fund?(r.kind==='exit'?' \u00b7 sold, or the company was bought out':r.pct!=null?' \u00b7 '+(r.pct>0?'+':'')+r.pct+'% of the stake':''):r.plan?' \u00b7 planned sale':'';
+      const hold=r.after?`<b>${esc(fmtSh(r.after))} ${esc(unit)}</b><small>${r.afterNow?'\u2248 '+esc(fmtUsd(r.afterNow))+' now':r.afterUsd?'\u2248 '+esc(fmtUsd(r.afterUsd))+(fund?' at quarter end':''):''}</small>`:fund&&r.kind==='exit'?'<b>0</b>':dash;
       const perf=r.perf==null?dash:`<span class="${r.perf>=0?'up':'dn'}">${esc(fmtPct(r.perf))}</span>`;
+      const when=fund?`<b>in ${esc(r.period||'')}</b><small>filed ${esc(insDay(r.filed))}</small>`
+        :`<b>${esc(insDay(r.traded))}</b><small>${r.src==='treasury'?'week to · ':''}filed ${esc(insDay(r.filed))}${lagTxt?' \u00b7 '+esc(lagTxt):''}${r.late?' \u00b7 <span class="dn">late</span>':''}</small>`;
       return `<tr class="row" data-id="${esc(t.id)}"><td class="isrc" title="${esc(src[1])}">${ic(src[0])}</td>`
         +`<td><div class="tk"><div><b>${esc(r.who||'')}</b><small>${esc(r.role||'')}</small></div></div></td>`
-        +`<td class="stk itrade"><b class="${buy?'up':'dn'}">${buy?'Bought':'Sold'}${r.ticker?' '+esc(r.ticker):''}${(r.themes||[]).slice(0,2).map(k=>'<span class="thm">'+esc(IN_THEME[k]||k)+'</span>').join('')}</b><small>${esc(r.asset||'')}${r.plan?' \u00b7 planned sale':''}</small></td>`
-        +`<td class="num c-dt stk"><b>${esc(amt)}</b><small>${r.shares?esc(fmtSh(r.shares))+' sh @ $'+esc(String(r.price)):'disclosed range'}</small></td>`
+        +`<td class="stk itrade"><b class="${buy?'up':'dn'}">${esc(verb)}${r.ticker?' '+esc(r.ticker):''}${(r.themes||[]).slice(0,2).map(k=>'<span class="thm">'+esc(IN_THEME[k]||k)+'</span>').join('')}</b><small>${esc(r.asset||'')}${esc(note)}</small></td>`
+        +`<td class="num c-dt stk"><b>${esc(amt)}</b><small>${r.shares&&r.src==='treasury'&&!r.price?'price not stated':r.shares?esc(fmtSh(r.shares))+' '+esc(unit)+(r.price?' @ $'+esc(pr):'')+(fund?' (quarter-end price)':''):'disclosed range'}</small></td>`
         +`<td class="num c-vol stk">${hold}</td>`
-        +`<td class="num c-dt stk"><b>${esc(insDay(r.traded))}</b><small>filed ${esc(insDay(r.filed))}${lagTxt?' \u00b7 '+esc(lagTxt):''}${r.late?' \u00b7 <span class="dn">late</span>':''}</small></td>`
+        +`<td class="num c-dt stk">${when}</td>`
         +`<td class="num c-h1">${perf}</td>`
-        +`<td class="num c-ph stk"><b class="${buy?'up':'dn'}">${esc(amt)}</b><small>${esc(insDay(r.traded))}${lag?' \u00b7 +'+esc(String(lag))+'d':''}</small></td></tr>`;
+        +`<td class="num c-ph stk"><b class="${buy?'up':'dn'}">${esc(amt)}</b><small>${fund?esc(r.period||''):esc(insDay(r.traded))}${lag?' \u00b7 +'+esc(String(lag))+'d':''}</small></td></tr>`;
     }).join('')
     +'</tbody></table>';
 }
@@ -5564,7 +5575,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             casinos:'casinos',casino:'casinos',gamble:'casinos',gambling:'casinos',pumpfun:'pumpfun',majors:'majors',crypto:'majors',market:'majors',stocks:'stocks',robinhood:'robinhood',
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
             etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
-            insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',
+            insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
             minerals:'compute','rare-earths':'compute',rareearths:'compute','critical-minerals':'compute',
             cards:'cards',pokemon:'cards',gacha:'cards',packs:'packs',pulls:'pulls',hits:'hits'};
@@ -5584,7 +5595,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   }
   if(S.mode==='compute'&&((q.get('view')||'').toLowerCase()==='map'||['map','gpumap','datacenters','power'].concat(MINERAL_SRC).includes(src)))S.cpView='map';
   /* a link to one group of insiders opens the tab already filtered to it */
-  const IW={politicians:'congress',congress:'congress',whitehouse:'whitehouse',trump:'whitehouse',ceos:'ceo'};
+  const IW={politicians:'congress',congress:'congress',whitehouse:'whitehouse',trump:'whitehouse',ceos:'ceo',funds:'funds',blackrock:'funds','13f':'funds',institutions:'funds',strategy:'treasury',microstrategy:'treasury',mstr:'treasury',treasuries:'treasury'};
   if(IW[src])S.insWho=IW[src];
   const thQ=(q.get('theme')||'').toLowerCase();
   if(['ai','robotics','magnets','defense','energy','crypto'].includes(thQ)){S.mode='insiders';S.insTheme=thQ}
