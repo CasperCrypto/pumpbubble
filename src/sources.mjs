@@ -588,8 +588,12 @@ const nasdaqRows = memo(async () => {
         name: rawName.replace(/\s+(Common Stock|Capital Stock|Class [A-Z].*)$/i, '').slice(0, 48),
         companyKey: companyKey(rawName),
         /* Logos come from a symbol-keyed CDN, so no per-company lookup is
-           needed. A miss renders as initials like any other missing art. */
-        rawImg: 'https://assets.parqet.com/logos/symbol/' + encodeURIComponent(sym) + '?format=png',
+           needed. A miss renders as initials like any other missing art.
+           Financial Modeling Prep's public logo URL, keyless (2026-12-03):
+           Parqet's CDN, used until then, began answering a Cloudflare block
+           page to every symbol. 58 of the top 60 resolve; share classes are
+           written BRK-B, where Nasdaq writes BRK/B. */
+        rawImg: 'https://financialmodelingprep.com/image-stock/' + encodeURIComponent(sym.replace(/\//g, '-')) + '.png',
         img: '',
         mcap,
         ath: 0,

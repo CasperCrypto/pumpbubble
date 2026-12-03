@@ -433,6 +433,10 @@ cache TTL and whether it is boostable.
   industry on each row. One company can list several share classes and *each reports the whole
   company's market cap*, so listings are grouped by company and only the largest is kept —
   Alphabet otherwise appears four times and the map shows $9.6T of a $4.2T company.
+  **Logos are Financial Modeling Prep's** public, keyless `image-stock/<SYM>.png` (share classes as
+  `BRK-B`): Parqet's logo CDN started answering a Cloudflare block page to every symbol (found
+  2026-12-03, every stock bubble a letter). 58 of the top 60 resolve; the misses are lines with no
+  company of their own.
 
 **Timeframes are 1H / 24H / 1W / 1M / 1Y, and which ones carry data varies by source.** A window
 with no data is **null, not zero**, and renders grey — zero is a claim the asset did not move,
