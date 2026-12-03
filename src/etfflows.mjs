@@ -14,7 +14,17 @@
    applied for at sosovalue.com/developer/dashboard): 100,000 requests a month,
    20 a minute, per-fund daily history for the last month and each asset's
    daily totals. It is the aggregate that the trackers people quote use.
-   Without the key this module does nothing and the tab stays hidden.
+   It is optional now — see the open file below.
+
+   Bitcoin needs no key (2026-12-03). The Commoner Bitcoin ETF Tracker by TFTC
+   publishes every session since launch (2024-01-11), fund by fund, as an open
+   JSON file under CC BY 4.0 (`OPEN_URL`, ~210 KB, re-read every two hours,
+   stored only when a session was added). Its history is Farside's to mid-July
+   2026 and SoSoValue's after, so it is the same figure the trackers quote.
+   CC BY asks for a credit: the view carries `credit`, which the tab prints in
+   its footnote — the tab's own fine print, not the map's UI. With a SoSoValue
+   key its reads win for any day both have (they add net assets per fund and
+   the premium); the open file fills every day the key has not read.
 
    The clock. Twenty requests a minute rules out reading every fund in one
    request, so the cron reads a slice every tick (`PER_TICK`), the most overdue
@@ -46,7 +56,19 @@ const RETRY = 20 * 60_000;
 /* sessions kept per asset and shown on the tab */
 const DAYS = 23;
 
-export const etfOn = env => !!(env && env.SOSO_API_KEY);
+/* the tab is always on: Bitcoin is keyless. The key adds the other assets. */
+export const sosoOn = env => !!(env && env.SOSO_API_KEY);
+export const etfOn = () => true;
+
+export const OPEN_URL = 'https://www.tftc.io/bitcoin-etf-flows/data.json';
+export const OPEN_EVERY = 2 * HOUR;
+export const CREDIT = { text: 'The Commoner Bitcoin ETF Tracker by TFTC', url: 'https://www.tftc.io/bitcoin-etf-flows',
+  license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
+/* the open file carries tickers only */
+export const BTC_FUNDS = { IBIT: 'iShares Bitcoin Trust', FBTC: 'Fidelity Wise Origin Bitcoin Fund', GBTC: 'Grayscale Bitcoin Trust',
+  BTC: 'Grayscale Bitcoin Mini Trust', ARKB: 'ARK 21Shares Bitcoin ETF', BITB: 'Bitwise Bitcoin ETF', HODL: 'VanEck Bitcoin ETF',
+  BRRR: 'CoinShares Bitcoin ETF', EZBC: 'Franklin Bitcoin ETF', BTCO: 'Invesco Galaxy Bitcoin ETF', BTCW: 'WisdomTree Bitcoin Fund',
+  DEFI: 'Hashdex Bitcoin ETF', MSBT: 'Morgan Stanley Bitcoin Trust' };
 
 const num = v => {
   if (v == null || v === '') return null;
@@ -56,6 +78,7 @@ const num = v => {
 const day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v
   : (typeof v === 'number' && v > 1e11) ? new Date(v).toISOString().slice(0, 10) : '';
 const TICKER = /^[A-Z0-9.]{1,10}$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').slice(0, n);
 
 /* One call. Resolves to `data`; throws with SoSoValue's code so the state can
@@ -160,6 +183,99 @@ export async function sweep(st, key, { f = fetch, now = Date.now(), budget = PER
   return { st, changed, read };
 }
 
+/* ---------- the open Bitcoin file ---------- */
+
+/* Shape the open file into the last DAYS+7 sessions, newest first, each with
+   the running total since launch (the file is complete from day one, so the
+   sum of every session is the cumulative net flow) and each fund's. Rows that
+   are not a date and a finite figure are dropped, never zeroed. */
+export function shapeOpen(j) {
+  const raw = j && Array.isArray(j.days) ? j.days : null;
+  if (!raw) return null;
+  const ok = v => typeof v === 'number' && v === v && v !== Infinity && v !== -Infinity && v < 1e11 && v > -1e11;
+  const days = raw.filter(r => r && typeof r.date === 'string' && DATE.test(r.date) && ok(r.netFlowUsd));
+  /* the file is in date order; sort only if it ever is not */
+  for (let i = 1; i < days.length; i++) if (days[i].date < days[i - 1].date) { days.sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0); break; }
+  if (!days.length) return null;
+  const keep = DAYS + 7, from = Math.max(0, days.length - keep);
+  let cum = 0;
+  const fcum = Object.create(null), seen = Object.create(null), out = [];
+  for (let i = 0; i < days.length; i++) {
+    const r = days[i], pf = r.perEtfUsd;
+    cum += r.netFlowUsd;
+    const cells = i >= from ? {} : null;
+    if (pf) for (const t0 in pf) {
+      const v = pf[t0];
+      if (!ok(v)) continue;
+      let t = seen[t0];
+      if (t === undefined) { const u = String(t0).toUpperCase(); t = seen[t0] = TICKER.test(u) ? u : ''; }
+      if (!t) continue;
+      fcum[t] = (fcum[t] || 0) + v;
+      if (cells) cells[t] = [v, fcum[t]];
+    }
+    if (cells) {
+      const na = r.totalNetAssetsUsd;
+      out.push({ d: r.date, total: r.netFlowUsd, assets: typeof na === 'number' && na > 0 && na < 1e13 ? na : null, cum, cells });
+    }
+  }
+  return { through: out[out.length - 1].d, days: out.reverse() };
+}
+
+/* last attempt per isolate, so a file with nothing new is not re-read every
+   cron tick while its stored `at` (written only on news) stays old */
+let openTried = 0;
+
+/* Re-read when due. Changed only when a session was added or revised. */
+export async function readOpen(st, { f = fetch, now = Date.now() } = {}) {
+  const o = st.open || null;
+  if (now - Math.max(o ? o.at || 0 : 0, openTried) < (o && o.err ? RETRY : OPEN_EVERY)) return false;
+  openTried = now;
+  try {
+    const r = await f(OPEN_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
+    if (!r.ok) throw new Error('open file ' + r.status);
+    const shaped = shapeOpen(await r.json());
+    if (!shaped) throw new Error('open file: no sessions');
+    const sig = shaped.through + ':' + shaped.days.slice(0, 5).map(x => Math.round(x.total)).join();
+    if (o && o.sig === sig && !o.err) return false;
+    st.open = { at: now, sig, ...shaped, err: '' };
+    st.lastOk = now;
+    return true;
+  } catch (e) {
+    const msg = clip(e && e.message, 120);
+    const had = !!(o && o.err);
+    st.open = { ...(o || { days: [] }), at: now, err: msg };
+    st.lastError = msg; st.lastErrorAt = now;
+    /* one write for the first failure, so the tab can say why; none after */
+    return !had;
+  }
+}
+/* tests reset the isolate memo */
+export const _resetOpen = () => { openTried = 0; };
+
+/* Lay the open file under the keyed reads: every day SoSoValue has not read
+   comes from the file, with the file's running totals as `cum`. */
+function withOpen(st) {
+  const o = st.open;
+  if (!o || !o.days || !o.days.length) return st;
+  const s0 = st.assets.BTC || {};
+  const openT = [...new Set(o.days.flatMap(x => Object.keys(x.cells)))];
+  const tickers = [...new Set([...(s0.tickers || []), ...openT])];
+  const names = { ...BTC_FUNDS, ...(s0.names || {}) };
+  const have = new Set(settled(s0.sum).map(r => r.d));
+  const sum = [...(s0.sum || []), ...o.days.filter(x => !have.has(x.d))
+    .map(x => ({ d: x.d, flow: x.total, assets: x.assets, cum: x.cum, traded: null }))]
+    .sort((a, b) => b.d.localeCompare(a.d));
+  const funds = { ...st.funds };
+  for (const t of openT) {
+    const f0 = st.funds[t] || {};
+    const got = new Set(settled(f0.rows).map(r => r.d));
+    const add = o.days.filter(x => x.cells[t] && !got.has(x.d))
+      .map(x => ({ d: x.d, flow: x.cells[t][0], cum: x.cells[t][1], assets: null, prem: null, traded: null }));
+    funds[t] = { ...f0, rows: [...(f0.rows || []), ...add].sort((a, b) => b.d.localeCompare(a.d)) };
+  }
+  return { ...st, assets: { ...st.assets, BTC: { ...s0, tickers, names, sum, none: false } }, funds };
+}
+
 /* ---------- the view the page draws ---------- */
 
 const settled = rows => (rows || []).filter(r => r.flow != null);
@@ -223,7 +339,8 @@ export function assetView(st, a) {
   const totAssets = latest && latest.assets != null ? latest.assets
     : rowsFund.reduce((x, r) => x + (r.assets || 0), 0) || null;
   for (const r of rowsFund) r.share = totAssets && r.assets != null ? r.assets / totAssets : null;
-  rowsFund.sort((x, y) => (y.assets || 0) - (x.assets || 0));
+  /* by assets; without them (the open file) by the size of the fund's net flow since launch */
+  rowsFund.sort((x, y) => (y.assets || 0) - (x.assets || 0) || Math.abs(y.cum || 0) - Math.abs(x.cum || 0));
   /* the grid's columns follow the funds' order */
   const idx = rowsFund.map(r => funds.findIndex(f => f.t === r.t));
   return {
@@ -243,20 +360,27 @@ export function assetView(st, a) {
 }
 
 export function etfView(st, env) {
-  if (!etfOn(env)) return { off: true };
   st = st && st.v === 1 ? st : emptyState();
-  const assets = ASSETS.map(a => assetView(st, a)).filter(Boolean);
-  return { at: st.at || 0, lastOk: st.lastOk || 0, lastError: st.lastError || '', lastErrorAt: st.lastErrorAt || 0, assets };
+  const open = st.open && st.open.days && st.open.days.length;
+  const m = withOpen(st);
+  const assets = ASSETS.map(a => assetView(m, a)).filter(Boolean);
+  return { at: st.at || 0, lastOk: st.lastOk || 0, lastError: st.lastError || '', lastErrorAt: st.lastErrorAt || 0,
+    keyed: sosoOn(env), credit: open ? CREDIT : undefined, assets };
 }
 
 /* The cron's slice: read the state, sweep, write it back only if a read
    happened. Called from the Worker's scheduled handler (and the dev server),
    never from a public route — a route would let anyone spend the key's quota. */
 export async function etfTick(store, env, opts = {}) {
-  if (!etfOn(env)) return { ok: false, off: true };
   let st = null;
   try { st = await store.get(KEY); } catch { return { ok: false, error: 'store read failed' }; }
-  const r = await sweep(st, env.SOSO_API_KEY, opts);
-  if (r.changed) await store.put(KEY, r.st);
-  return { ok: true, read: r.read, changed: r.changed, lastError: r.st.lastError || '' };
+  st = st && st.v === 1 ? st : emptyState();
+  let changed = await readOpen(st, opts);
+  let read = 0;
+  if (sosoOn(env)) {
+    const r = await sweep(st, env.SOSO_API_KEY, opts);
+    st = r.st; read = r.read; changed = changed || r.changed;
+  }
+  if (changed) { st.at = opts.now || Date.now(); await store.put(KEY, st); }
+  return { ok: true, read, changed, lastError: st.lastError || '' };
 }

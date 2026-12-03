@@ -227,12 +227,12 @@ server.listen(PORT, () => {
   /* The Calls tab's watcher is a Durable Object on its own alarm in production;
      here it ticks only when asked, so a dev server does not poll pump.fun by
      default. DEV_CALLERS=1 npm run dev */
-  /* ETF flows: the Worker's cron reads SoSoValue every five minutes; here a
-     slice a minute, only with a key */
-  if (env.SOSO_API_KEY) {
+  /* ETF flows: the Worker's cron reads the open Bitcoin file (and SoSoValue,
+     with a key) every five minutes; here a slice a minute */
+  {
     const tick = () => etfTick(store, env).then(r => r && r.lastError && console.log('  etf: ' + r.lastError)).catch(() => {});
     tick(); setInterval(tick, 60_000);
-    console.log('  etf flows     →  reading SoSoValue a slice a minute (SOSO_API_KEY)');
+    console.log('  etf flows     →  open Bitcoin file' + (env.SOSO_API_KEY ? ' + SoSoValue (SOSO_API_KEY)' : '; SOSO_API_KEY adds Ether and the rest'));
   }
   if (process.env.DEV_CALLERS) {
     const tick = () => ctx.callers('tick').catch(() => {});

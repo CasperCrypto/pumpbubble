@@ -1231,8 +1231,8 @@ export default {
            anyone opens the map; this nudge keeps them moving when nobody does
            (one small request; the object reads only what is due). */
         if (env.COMPUTE) await env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/power').catch(() => {});
-        /* ETF flows: a few SoSoValue reads per tick (20 a minute is its
-           limit); a no-op without SOSO_API_KEY. */
+        /* ETF flows: the open Bitcoin file every two hours, and with
+           SOSO_API_KEY a few SoSoValue reads per tick (20 a minute is its limit). */
         await etfTick(makeStore(env), env).catch(() => null);
         /* One slice of casino hot wallets per tick. */
         await handle(new Request('https://pumpbubble.fun/api/casinos/sweep'), ctx);

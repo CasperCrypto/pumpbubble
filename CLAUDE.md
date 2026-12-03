@@ -1334,15 +1334,27 @@ XRP… ETFs, per fund and in total: the day's figure and its run, 7 / 30 days, n
 a bar per session, the funds (share, premium) and the day-by-day grid in US$ millions.
 `?source=etf&asset=eth`.
 
-- **Where from, and why.** Farside answers servers 403 with a Cloudflare challenge (respected, never
-  worked around), so do SoSoValue's dashboard endpoints and ARK's and Grayscale's sites; CoinGlass's
-  API is paid; Nasdaq's ETF market caps are rounded and missing for some funds, useless for a flow
-  that is often under 0.1% of assets. **SoSoValue's official API** (`openapi.sosovalue.com/openapi/v1`,
-  header `x-soso-api-key`) answers the Worker and needs a key: the operator applies at
-  sosovalue.com/developer/dashboard and sets **`SOSO_API_KEY`** (secret). 100,000 requests a month,
-  20 a minute. Its docs carry no terms page; re-read them when the key is granted.
-- **Off until the key is set**: the tab button stays `hidden` (`etfOn` on every `/api/tokens`), the
-  feed answers `etf: {off: true}`, the cron does nothing.
+- **Bitcoin needs no key** (asked the same day: "do we need an API? find one or scrape and merge").
+  The Commoner Bitcoin ETF Tracker by TFTC publishes every session since launch, fund by fund, as an
+  open JSON file under **CC BY 4.0** (`OPEN_URL`, `tftc.io/bitcoin-etf-flows/data.json`, ~210 KB,
+  keyless). Its history is Farside's to mid-July 2026 and SoSoValue's after, so it is the figure the
+  trackers quote; since-launch reads $50.70B, TFTC's own figure to the cent. The cron reads it every
+  two hours (`readOpen`, an isolate memo so a file with nothing new is not re-read or re-written) and
+  keeps the last 30 sessions with running totals (`shapeOpen`, ~3 ms cold). **CC BY needs a credit**:
+  the view carries `credit`, printed linked in the tab's own footnote — the tab's fine print, not the
+  map's UI (the same place Energy-Charts' credit sits on the Compute map). No per-fund net assets or
+  premium in it, so those columns and the Traded tile are left out when nothing fills them.
+- **Where the rest comes from, and why.** Farside answers servers 403 with a Cloudflare challenge
+  (respected, never worked around), so do SoSoValue's dashboard endpoints and ARK's and Grayscale's
+  sites; issuer sites one by one are challenges, 400s and HTML (`docs/sources.md`); CoinGlass's API is
+  paid; Nasdaq's ETF market caps are rounded and missing for some funds, useless for a flow that is
+  often under 0.1% of assets. There is no open Ether file. **SoSoValue's official API**
+  (`openapi.sosovalue.com/openapi/v1`, header `x-soso-api-key`) answers the Worker and needs a key:
+  the operator applies at sosovalue.com/developer/dashboard and sets **`SOSO_API_KEY`** (secret).
+  100,000 requests a month, 20 a minute. Its docs carry no terms page; re-read them when the key is
+  granted.
+- **The tab is always on**; the key adds Ether, Solana, XRP… and, for Bitcoin, wins on any day both
+  have (it adds per-fund net assets and the premium) while the open file fills the rest (`withOpen`).
 - **Read by the cron, never by a visitor**: `etfTick()` in the scheduled handler, `PER_TICK` (6)
   reads a tick, most overdue first, Bitcoin then Ether first on a cold start — fund lists daily,
   each asset's totals hourly, each fund's month every three hours (~20,000 a month). There is no
@@ -1354,7 +1366,9 @@ a bar per session, the funds (share, premium) and the day-by-day grid in US$ mil
   aggregate; without one, the sum of the funds that reported, starred as partial. A measured zero is
   printed `$0`. The tab shows ~23 sessions: the API serves the last month only, so there is no
   all-time chart until history is kept.
-- `scripts/etfflows.test.mjs` drives it against a fake SoSoValue. **Not yet probed with a real key**
+- `scripts/etfflows.test.mjs` drives both against fakes. The open file was read from a cloud
+  machine, **not yet from the Worker** — `etf.lastError` says if Cloudflare's egress is refused.
+  SoSoValue is **not yet probed with a real key**
   — the response shapes are from SoSoValue's docs (`/etfs`, `/etfs/summary-history`,
   `/etfs/<ticker>/history`); `/api/tokens?source=etf` → `etf.lastError` names a mismatch.
 

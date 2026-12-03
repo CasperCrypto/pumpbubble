@@ -1219,8 +1219,8 @@ body.embed #brandbadge.on{display:flex}
     <button data-mode="smart"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Traders</button>
     <button data-mode="calls"><svg class="ic" aria-hidden="true"><use href="#i-megaphone"/></svg>Calls</button>
     <button data-mode="insiders"><svg class="ic" aria-hidden="true"><use href="#i-landmark"/></svg>Insiders</button>
-    <!-- spot crypto ETF flows (src/etfflows.mjs); shown when the server says the feed is on (etfOn) -->
-    <button data-mode="etf" hidden title="Money into and out of the US spot Bitcoin, Ether, Solana and XRP ETFs, fund by fund, day by day"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>ETF flows</button>
+    <!-- spot crypto ETF flows (src/etfflows.mjs): Bitcoin keyless, the other assets with SOSO_API_KEY -->
+    <button data-mode="etf" title="Money into and out of the US spot Bitcoin ETFs (and Ether, Solana, XRP…), fund by fund, day by day"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>ETF flows</button>
     <button data-mode="compute"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Compute</button>
     <button data-mode="pumpfun" class="on">pump.fun</button>
     <button data-mode="majors">Crypto</button>
@@ -2832,7 +2832,7 @@ function renderEtfTable(box){
   const m=S.etfMeta;
   if(m&&m.off){box.innerHTML=emptyNote('ETF flows are not available right now.');return}
   const all=(m&&m.assets)||[];
-  if(!all.length){box.innerHTML=emptyNote(m&&m.lastError&&!m.lastOk?'The ETF data source is not answering right now. The table fills in when it does.':'Reading the funds… Bitcoin’s arrive within minutes, every fund within the hour.');return}
+  if(!all.length){box.innerHTML=emptyNote(m&&m.lastError&&!m.lastOk?'The ETF data source is not answering right now. The table fills in when it does.':'Reading the funds… Bitcoin’s arrive within a few minutes.');return}
   const a=all.find(x=>x.sym===S.etfAsset)||all[0];
   const cls=v=>v==null||!Number.isFinite(+v)||+v===0?'':v>0?'up':'dn';
   const f=v=>`<span class="${cls(v)}">${esc(fmtFlow(v))}</span>`;
@@ -2849,10 +2849,12 @@ function renderEtfTable(box){
       return `<rect class="${v>=0?'u':'d'}" x="${(i*bw+bw*.15).toFixed(2)}" width="${(bw*.7).toFixed(2)}" y="${(v>=0?30-h:30).toFixed(2)}" height="${h.toFixed(2)}"><title>${esc(etfDay(d.d,true))}: ${esc(fmtFlow(v))}</title></rect>`}).join('')
     +'</svg><div class="etfAx"><span>'+esc(etfDay(days[0]&&days[0].d))+'</span><span>'+esc(etfDay(days[days.length-1]&&days[days.length-1].d))+'</span></div>';
   const funds=a.funds||[];
-  const ftab='<table class="etfF"><thead><tr><th>Fund</th><th class="num">'+esc(etfDay(a.date))+'</th><th class="num">7 days</th><th class="num c-dt">30 days</th><th class="num c-dt">Net assets</th><th class="num c-dt">Share</th><th class="num c-dt" title="Market price against the fund’s net asset value">Premium</th></tr></thead><tbody>'
+  /* the open Bitcoin file has no per-fund assets or premium: a column nobody fills is left out */
+  const hasA=funds.some(r=>r.assets!=null),hasP=funds.some(r=>r.prem!=null);
+  const ftab='<table class="etfF"><thead><tr><th>Fund</th><th class="num">'+esc(etfDay(a.date))+'</th><th class="num">7 days</th><th class="num c-dt">30 days</th>'+(hasA?'<th class="num c-dt">Net assets</th><th class="num c-dt">Share</th>':'')+(hasP?'<th class="num c-dt" title="Market price against the fund’s net asset value">Premium</th>':'')+'</tr></thead><tbody>'
     +funds.map(r=>`<tr><td><b>${esc(r.t)}</b><small>${esc(r.name)}</small></td><td class="num">${r.flow==null?dash:f(r.flow)}</td><td class="num">${r.d7==null?dash:f(r.d7)}</td>`
-      +`<td class="num c-dt">${r.d30==null?dash:f(r.d30)}</td><td class="num c-dt">${r.assets==null?dash:esc(fmtUsd(r.assets))}</td>`
-      +`<td class="num c-dt">${r.share==null?dash:(r.share*100).toFixed(1)+'%'}</td><td class="num c-dt">${r.prem==null?dash:esc((r.prem>=0?'+':'')+(r.prem*100).toFixed(2)+'%')}</td></tr>`).join('')
+      +`<td class="num c-dt">${r.d30==null?dash:f(r.d30)}</td>`+(hasA?`<td class="num c-dt">${r.assets==null?dash:esc(fmtUsd(r.assets))}</td>`
+      +`<td class="num c-dt">${r.share==null?dash:(r.share*100).toFixed(1)+'%'}</td>`:'')+(hasP?`<td class="num c-dt">${r.prem==null?dash:esc((r.prem>=0?'+':'')+(r.prem*100).toFixed(2)+'%')}</td>`:'')+'</tr>').join('')
     +'</tbody></table>';
   const tk=a.tickers||[];
   const grid='<div class="etfGw"><table class="etfG"><thead><tr><th>Day</th>'+tk.map(t=>'<th class="num">'+esc(t)+'</th>').join('')+'<th class="num">Total</th></tr></thead><tbody>'
@@ -2862,10 +2864,11 @@ function renderEtfTable(box){
   box.innerHTML='<div class="etf">'+chips
     +`<div class="etfH"><div class="etfBig ${cls(a.flow)}">${esc(fmtFlow(a.flow))}</div><div>${esc(a.name)} ETFs · net flow on <b>${esc(etfDay(a.date,true))}</b>${run}</div></div>`
     +'<div class="etfTs">'+tile('7 days',f(a.d7))+tile('30 days',f(a.d30))+tile('Net assets',a.assets==null?dash:esc(fmtUsd(a.assets)))
-      +tile('Since launch',a.cum==null?dash:f(a.cum),'net in')+tile('Traded',a.traded==null?dash:esc(fmtUsd(a.traded)),'that day')+'</div>'
+      +tile('Since launch',a.cum==null?dash:f(a.cum),'net in')+(a.traded==null?'':tile('Traded',esc(fmtUsd(a.traded)),'that day'))+'</div>'
     +bars+ftab
     +'<h3 class="etfS">Day by day <small>US$ millions</small></h3>'+grid
-    +'<p class="etfN">Net flow: the dollars of new shares created minus shares redeemed that day. A day settles the next morning, US time. — means the fund reported nothing for that day. Not financial advice.</p>'
+    +'<p class="etfN">Net flow: the dollars of new shares created minus shares redeemed that day. A day settles the next morning, US time. — means the fund reported nothing for that day. Not financial advice.'
+      +(m.credit?' Bitcoin flows: <a href="'+esc(m.credit.url)+'" target="_blank" rel="noopener">'+esc(m.credit.text)+'</a>, <a href="'+esc(m.credit.licenseUrl)+'" target="_blank" rel="noopener">'+esc(m.credit.license)+'</a>.':'')+'</p>'
     +'</div>';
 }
 function renderInsidersTable(box,list){
@@ -4522,7 +4525,8 @@ function tlRender(r){
   }
   const link=location.origin+'/?trader='+encodeURIComponent(p.hasName?p.name:p.wallet);
   h+='<div class="tl-acts">'+(hl?'<button type="button" class="x" id="tlX">'+ic('x','f')+'Post on X</button>':'')+'<button type="button" id="tlLink">Copy link</button></div>'
-    +'<p class="tl-note">Both sides are pump.fun’s own numbers. Trading: PnL for the account’s main wallet, Solana and EVM, where “all” starts 1 July 2026, when pump.fun’s PnL data begins. Callout rewards: confirmed USDC payouts across every wallet the account owns, in the same rolling window. A day is not compared: today’s payout round has not paid yet. Not financial advice.</p>';
+    +'<p class="tl-note">Both sides are pump.fun’s own numbers. Trading: PnL for the account’s main wallet, Solana and EVM, where “all” starts 1 July 2026, when pump.fun’s PnL data begins. Callout rewards: confirmed USDC payouts across every wallet the account owns, in the same rolling window. A day is not compared: today’s payout round has not paid yet. Not financial advice.'
+      +(m.credit?' Bitcoin flows: <a href="'+esc(m.credit.url)+'" target="_blank" rel="noopener">'+esc(m.credit.text)+'</a>, <a href="'+esc(m.credit.licenseUrl)+'" target="_blank" rel="noopener">'+esc(m.credit.license)+'</a>.':'')+'</p>';
   setTimeout(()=>{
     const cp=document.getElementById('tlCopy');
     if(cp)cp.onclick=()=>{(navigator.clipboard?navigator.clipboard.writeText(p.wallet):Promise.reject()).then(()=>{cp.classList.add('ok');cp.textContent='Copied'}).catch(()=>{})};
