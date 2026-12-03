@@ -30,6 +30,7 @@ import { meterClass } from '../src/dometer.mjs';
 import { readAkashSites, SITES_TTL } from '../src/computemap.mjs';
 import { PowerKeeper } from '../src/powerlive.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
+import { etfTick } from '../src/etfflows.mjs';
 import { ISSUERS as INS_ISSUERS, SEC_UA, CONGRESS, OC, congressRows, congressKey, dedupe as insDedupe, chartUrl, closesOn,
   officialsFrom, officialTrades, fromCabinet,
   form4Feed, form4Entries, form4Text, parseForm4, fromForm4, mergeRows, holdingFrom, withPrices, peopleFrom, withThemes,
@@ -1230,6 +1231,9 @@ export default {
            anyone opens the map; this nudge keeps them moving when nobody does
            (one small request; the object reads only what is due). */
         if (env.COMPUTE) await env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/power').catch(() => {});
+        /* ETF flows: a few SoSoValue reads per tick (20 a minute is its
+           limit); a no-op without SOSO_API_KEY. */
+        await etfTick(makeStore(env), env).catch(() => null);
         /* One slice of casino hot wallets per tick. */
         await handle(new Request('https://pumpbubble.fun/api/casinos/sweep'), ctx);
         /* Telegram buybot: registers its webhook once TG_BOT_TOKEN exists. A

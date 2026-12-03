@@ -435,6 +435,39 @@ h3 .ic{vertical-align:-.12em}
 @media (max-width:700px){#smTable .i-ph{display:inline}#smTable .i-dt{display:none}}
 /* phone-only cells: the two numbers that matter, stacked in one column */
 #smTable .c-ph{display:none}
+/* ETF flows (renderEtfTable) */
+#smTable .etf{max-width:1100px;margin:0 auto}
+#smTable .etfA{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}
+#smTable .etfA button{flex:none;font:inherit;font-size:12px;color:var(--ink);background:var(--glass);border:1px solid var(--line);border-radius:99px;padding:6px 11px;cursor:pointer}
+#smTable .etfA button.on{border-color:var(--mint);background:rgba(40,224,140,.1)}
+#smTable .etfA small{font-weight:800;margin-left:3px}
+#smTable .etfH{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:6px 2px 10px;font-size:13px;color:var(--dim)}
+#smTable .etfH b{color:var(--ink)}
+#smTable .etfBig{font-size:30px;font-weight:900;letter-spacing:-.02em;color:var(--ink)}
+#smTable .etfTs{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-bottom:10px}
+#smTable .etfT{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:8px 11px;display:flex;flex-direction:column;gap:2px}
+#smTable .etfT small{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+#smTable .etfT b{font-size:16px}
+#smTable .etfT i{font-style:normal;font-size:11px;color:var(--dim)}
+#smTable .etfBars{display:block;width:100%;height:120px;background:var(--glass);border:1px solid var(--line);border-radius:12px}
+#smTable .etfBars line{stroke:var(--line);stroke-width:.3;vector-effect:non-scaling-stroke}
+#smTable .etfBars .u{fill:var(--mint)}#smTable .etfBars .d{fill:var(--rose,#ff4d6a)}
+#smTable .etfAx{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin:3px 4px 8px}
+#smTable table.etfF{table-layout:auto}
+#smTable .etfF td:first-child{width:auto;color:var(--ink);font-weight:700}
+#smTable .etfF td small{display:block;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+#smTable .etfS{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin:14px 2px 6px}
+#smTable .etfS small{text-transform:none;letter-spacing:0;font-weight:400}
+#smTable .etfGw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--glass)}
+#smTable table.etfG{border-spacing:0;margin:0;font-size:12px;font-variant-numeric:tabular-nums}
+#smTable .etfG th,#smTable .etfG td{padding:6px 9px;border:0;border-radius:0;background:none;border-bottom:1px solid var(--line);white-space:nowrap;width:auto;color:var(--ink);font-weight:600}
+#smTable .etfG th{background:#0b0f18}
+#smTable .etfG td:first-child,#smTable .etfG th:first-child{position:sticky;left:0;background:#0b0f18;color:var(--dim)}
+#smTable .etfG td.gup{background:rgba(38,217,133,.12)}#smTable .etfG td.gdn{background:rgba(255,77,106,.12)}
+#smTable .etfG td.tot{font-weight:900}
+#smTable .etfN{font-size:11.5px;color:var(--dim);margin:10px 2px}
+#smTable table.etfG{width:auto;min-width:100%;table-layout:auto}
+@media (max-width:700px){#smTable .etfF td small{display:none}#smTable .etfBig{font-size:26px}}
 #smTable .stk b,#smTable .stk small{display:block}
 #smTable .stk small{font-size:11px;font-weight:700;margin-top:2px}
 #smTable th [data-sort],#smTable th [data-tsort]{cursor:pointer}
@@ -1186,6 +1219,8 @@ body.embed #brandbadge.on{display:flex}
     <button data-mode="smart"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Traders</button>
     <button data-mode="calls"><svg class="ic" aria-hidden="true"><use href="#i-megaphone"/></svg>Calls</button>
     <button data-mode="insiders"><svg class="ic" aria-hidden="true"><use href="#i-landmark"/></svg>Insiders</button>
+    <!-- spot crypto ETF flows (src/etfflows.mjs); shown when the server says the feed is on (etfOn) -->
+    <button data-mode="etf" hidden title="Money into and out of the US spot Bitcoin, Ether, Solana and XRP ETFs, fund by fund, day by day"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>ETF flows</button>
     <button data-mode="compute"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Compute</button>
     <button data-mode="pumpfun" class="on">pump.fun</button>
     <button data-mode="majors">Crypto</button>
@@ -1591,8 +1626,8 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>
    nothing shorter — DefiLlama has no five-minute candle for a chain. */
 const FLOW_MODES=new Set(['chains','pads','prediction','casinos']);
 /* tabs drawn as tables rather than bubbles, and tabs allowed to be empty */
-const TABLE_MODES=new Set(['signals','smart','traders','calls','callers','kols','insiders','packs','pulls','hits']);
-const EMPTY_MODES=new Set(['signals','taps','fresh','calls','callers','kols','insiders','cards','packs','pulls','hits']);
+const TABLE_MODES=new Set(['etf','signals','smart','traders','calls','callers','kols','insiders','packs','pulls','hits']);
+const EMPTY_MODES=new Set(['etf','signals','taps','fresh','calls','callers','kols','insiders','cards','packs','pulls','hits']);
 /* the Cards tab's four views, all one feed: the machines as bubbles, their
    value board, the pulls as they land, the big hits */
 const CARD_MODES=new Set(['cards','packs','pulls','hits']);
@@ -1654,7 +1689,7 @@ function subbar(){
   /* on Traders the last pill is pump.fun's all-time board, not a year */
   const y1=document.querySelector('#tf [data-tf="y1"]');
   if(y1){y1.textContent=S.mode==='traders'?'All':'1Y';y1.title=S.mode==='traders'?'All time — pump.fun’s all-time profit board':''}
-  const sg=S.mode==='signals'||cl||ins;
+  const sg=S.mode==='signals'||S.mode==='etf'||cl||ins;
   document.getElementById('tf').style.display=cc||sg?'none':'';
   document.getElementById('sz').style.display=cc||sg?'none':'';
   el.hidden=!(sm||cl||ins||cp||cc);if(el.hidden)return;
@@ -1868,6 +1903,10 @@ async function fetchLive(){
   S.upstream=j.upstream||''; S.kolMeta=j.kols||null; S.asOf=+j.asOf||0;
   S.events=Array.isArray(j.events)?j.events:[]; S.arena=j.arena||null; S.callMeta=j.callers||null; S.insMeta=j.insiders||null;
   if(src==='signals')S.sigMeta=j.signals||null;
+  /* ETF flows: the whole table rides the feed; a response without it keeps the last */
+  if(src==='etf')S.etfMeta=j.etf||S.etfMeta||null;
+  const eb=document.querySelector('#mode [data-mode="etf"]');
+  if(eb)eb.hidden=!j.etfOn&&S.mode!=='etf';
   if(String(src).startsWith('traders-'))S.earnMeta=j.earnings||null;
   /* the board rides the Compute feed; a response without one keeps the last */
   if(src==='compute'){S.gpuMeta=j.compute||S.gpuMeta||null;renderGpuBoard()}
@@ -2165,6 +2204,7 @@ function renderSmartTable(list){
   if(S.mode==='callers'){renderCallerTable(box,list);return lookFirst(box)}
   if(S.mode==='kols'){renderKolTable(box,list);return lookFirst(box)}
   if(S.mode==='insiders')return renderInsidersTable(box,list);
+  if(S.mode==='etf')return renderEtfTable(box);
   if(S.mode==='packs')return renderPacksTable(box,list);
   if(S.mode==='pulls'||S.mode==='hits')return renderPullsTable(box);
   const key={held:t=>(t.smartN||0)*1e3+(t.heat||0),mcap:t=>t.mcap||0,
@@ -2768,6 +2808,66 @@ async function openInsider(key){
   }catch{if(S.insPerson===key)S.insPersonRows=[]}
   if(S.insPerson===key)rebuild();
 }
+/* Spot crypto ETF flows (src/etfflows.mjs): one asset at a time — the day's
+   net flow, the run it is on, a bar per session, the funds, and Farside's grid.
+   A fund with nothing reported that day is a dash, never a zero; a measured
+   zero is printed as one. */
+function fmtFlow(n){
+  if(n==null||!Number.isFinite(+n))return'—';
+  if(+n===0)return'$0';
+  return(n>0?'+':'−')+fmtUsd(Math.abs(n));
+}
+/* the grid's millions: a figure that rounds to nothing prints 0.0, never −0.0 */
+function etfM(n,plus){const r=Math.round(n/1e5)/10;return r===0?'0.0':(r>0?plus:'−')+Math.abs(r).toFixed(1)}
+function etfDay(d,long){
+  const t=new Date(String(d)+'T00:00:00Z');if(!Number.isFinite(t.getTime()))return'';
+  return t.toLocaleDateString('en-GB',long?{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}:{day:'numeric',month:'short',timeZone:'UTC'});
+}
+function etfUrl(){
+  try{const u=new URL(location.href);
+    if(S.mode==='etf'){u.searchParams.set('source','etf');if(S.etfAsset&&S.etfAsset!=='BTC')u.searchParams.set('asset',S.etfAsset.toLowerCase());else u.searchParams.delete('asset')}
+    history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
+}
+function renderEtfTable(box){
+  const m=S.etfMeta;
+  if(m&&m.off){box.innerHTML=emptyNote('ETF flows are not available right now.');return}
+  const all=(m&&m.assets)||[];
+  if(!all.length){box.innerHTML=emptyNote(m&&m.lastError&&!m.lastOk?'The ETF data source is not answering right now. The table fills in when it does.':'Reading the funds… Bitcoin’s arrive within minutes, every fund within the hour.');return}
+  const a=all.find(x=>x.sym===S.etfAsset)||all[0];
+  const cls=v=>v==null||!Number.isFinite(+v)||+v===0?'':v>0?'up':'dn';
+  const f=v=>`<span class="${cls(v)}">${esc(fmtFlow(v))}</span>`;
+  const dash='<span style="color:var(--dim)">—</span>';
+  const chips='<div class="etfA">'+all.map(x=>`<button class="${x.sym===a.sym?'on':''}" data-etfa="${esc(x.sym)}"><b>${esc(x.sym)}</b> <small class="${cls(x.flow)}">${esc(x.flow==null?'—':fmtFlow(x.flow))}</small></button>`).join('')+'</div>';
+  if(a.warming||!a.date){box.innerHTML='<div class="etf">'+chips+emptyNote('Reading '+a.name+'’s funds…')+'</div>';return}
+  const st=a.streak||{},run=st.n>1?` · <b class="${st.dir>0?'up':'dn'}">${st.n} days of ${st.dir>0?'inflows':'outflows'} in a row</b>`:'';
+  const tile=(k,v,sub)=>`<div class="etfT"><small>${k}</small><b>${v}</b>${sub?'<i>'+sub+'</i>':''}</div>`;
+  /* oldest on the left, as every flow chart draws it */
+  const days=[...(a.days||[])].reverse(),mx=Math.max(1,...days.map(d=>Math.abs(+d.total||0)));
+  const W=Math.max(1,days.length),bw=100/W;
+  const bars=`<svg class="etfBars" viewBox="0 0 100 60" preserveAspectRatio="none" role="img" aria-label="Daily net flow, ${esc(a.name)} ETFs"><line x1="0" x2="100" y1="30" y2="30"/>`
+    +days.map((d,i)=>{const v=+d.total;if(!Number.isFinite(v))return'';const h=Math.max(.4,Math.abs(v)/mx*29);
+      return `<rect class="${v>=0?'u':'d'}" x="${(i*bw+bw*.15).toFixed(2)}" width="${(bw*.7).toFixed(2)}" y="${(v>=0?30-h:30).toFixed(2)}" height="${h.toFixed(2)}"><title>${esc(etfDay(d.d,true))}: ${esc(fmtFlow(v))}</title></rect>`}).join('')
+    +'</svg><div class="etfAx"><span>'+esc(etfDay(days[0]&&days[0].d))+'</span><span>'+esc(etfDay(days[days.length-1]&&days[days.length-1].d))+'</span></div>';
+  const funds=a.funds||[];
+  const ftab='<table class="etfF"><thead><tr><th>Fund</th><th class="num">'+esc(etfDay(a.date))+'</th><th class="num">7 days</th><th class="num c-dt">30 days</th><th class="num c-dt">Net assets</th><th class="num c-dt">Share</th><th class="num c-dt" title="Market price against the fund’s net asset value">Premium</th></tr></thead><tbody>'
+    +funds.map(r=>`<tr><td><b>${esc(r.t)}</b><small>${esc(r.name)}</small></td><td class="num">${r.flow==null?dash:f(r.flow)}</td><td class="num">${r.d7==null?dash:f(r.d7)}</td>`
+      +`<td class="num c-dt">${r.d30==null?dash:f(r.d30)}</td><td class="num c-dt">${r.assets==null?dash:esc(fmtUsd(r.assets))}</td>`
+      +`<td class="num c-dt">${r.share==null?dash:(r.share*100).toFixed(1)+'%'}</td><td class="num c-dt">${r.prem==null?dash:esc((r.prem>=0?'+':'')+(r.prem*100).toFixed(2)+'%')}</td></tr>`).join('')
+    +'</tbody></table>';
+  const tk=a.tickers||[];
+  const grid='<div class="etfGw"><table class="etfG"><thead><tr><th>Day</th>'+tk.map(t=>'<th class="num">'+esc(t)+'</th>').join('')+'<th class="num">Total</th></tr></thead><tbody>'
+    +(a.days||[]).map(d=>'<tr><td>'+esc(etfDay(d.d,true))+'</td>'+(d.cells||[]).map(c=>`<td class="num ${c?'g'+cls(c):''}">${c==null?'—':esc(etfM(c,''))}</td>`).join('')
+      +`<td class="num tot ${cls(d.total)}"${d.partial?' title="Not every fund has reported this day yet"':''}>${d.total==null?'—':esc(etfM(d.total,'+'))}${d.partial?'*':''}</td></tr>`).join('')
+    +'</tbody></table></div>';
+  box.innerHTML='<div class="etf">'+chips
+    +`<div class="etfH"><div class="etfBig ${cls(a.flow)}">${esc(fmtFlow(a.flow))}</div><div>${esc(a.name)} ETFs · net flow on <b>${esc(etfDay(a.date,true))}</b>${run}</div></div>`
+    +'<div class="etfTs">'+tile('7 days',f(a.d7))+tile('30 days',f(a.d30))+tile('Net assets',a.assets==null?dash:esc(fmtUsd(a.assets)))
+      +tile('Since launch',a.cum==null?dash:f(a.cum),'net in')+tile('Traded',a.traded==null?dash:esc(fmtUsd(a.traded)),'that day')+'</div>'
+    +bars+ftab
+    +'<h3 class="etfS">Day by day <small>US$ millions</small></h3>'+grid
+    +'<p class="etfN">Net flow: the dollars of new shares created minus shares redeemed that day. A day settles the next morning, US time. — means the fund reported nothing for that day. Not financial advice.</p>'
+    +'</div>';
+}
 function renderInsidersTable(box,list){
   if(S.insMode==='people')return renderInsiderPeople(box);
   const who=S.insWho||'all',side=S.insSide||'all',person=S.insPerson||'';
@@ -2949,6 +3049,8 @@ function callerLine(t){
 
 document.getElementById('smTable').addEventListener('click',e=>{
   if(e.target.closest('a'))return;
+  const ea=e.target.closest('[data-etfa]');
+  if(ea){S.etfAsset=ea.dataset.etfa;etfUrl();rebuild();return}
   const tf=e.target.closest('[data-trf]');
   if(tf){TR_FILTER=tf.dataset.trf;rebuild();return}
   const cf=e.target.closest('[data-crf]');
@@ -5457,11 +5559,15 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             prediction:'prediction',predictions:'prediction',bets:'prediction',
             casinos:'casinos',casino:'casinos',gamble:'casinos',gambling:'casinos',pumpfun:'pumpfun',majors:'majors',crypto:'majors',market:'majors',stocks:'stocks',robinhood:'robinhood',
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
+            etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
             insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
             minerals:'compute','rare-earths':'compute',rareearths:'compute','critical-minerals':'compute',
             cards:'cards',pokemon:'cards',gacha:'cards',packs:'packs',pulls:'pulls',hits:'hits'};
   if(OK[src])S.mode=OK[src];
+  /* ?source=etf&asset=eth opens one asset's funds; eth-etf says it by itself */
+  const aq=(q.get('asset')||(src==='eth-etf'?'eth':'')).toUpperCase();
+  if(S.mode==='etf'&&/^[A-Z]{2,5}$/.test(aq))S.etfAsset=aq;
   /* ?grp=memory opens Compute on one group */
   const gq=(q.get('grp')||'').toLowerCase();
   if(['chips','memory','hardware','clouds','tokens'].includes(gq)){S.mode='compute';S.cpGrp=gq}

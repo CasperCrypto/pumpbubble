@@ -123,3 +123,15 @@ that sells ads); Climatescope (it says "open data" and "All Rights Reserved" on 
 World Bank Doing Business electricity prices (CC BY, but 2019 — before the energy crisis, so wrong
 today); from the Zenodo set, Chile (unit not confirmed), Ontario (HOEP leaves out the Global
 Adjustment) and Great Britain (stops in 2020).
+
+## ETF flows tab (`src/etfflows.mjs`)
+
+| Data | Source | Terms, as read on 2026-12-03 |
+|---|---|---|
+| Daily net flow, net assets, cumulative flow, premium per US spot crypto ETF; each asset's daily totals | [SoSoValue Open API](https://sosovalue-1.gitbook.io/sosovalue-api-doc) — `/etfs`, `/etfs/summary-history`, `/etfs/<ticker>/history` | a key from sosovalue.com/developer/dashboard (approval-gated); 100,000 requests a month, 20 a minute. The docs publish no terms, attribution or commercial-use page — **ask SoSoValue or re-read when the key is granted** |
+
+**Not used, and why**: Farside Investors (its pages answer servers with a Cloudflare challenge, and
+it publishes no reuse terms); CoinGlass (paid API); SoSoValue's keyless dashboard endpoints (behind a
+challenge, and not the API they offer); TFTC's tracker (CC BY 4.0, but its per-fund history is
+Farside's and SoSoValue's, and it needs an on-page credit); issuers' own sites one by one (Grayscale
+and ARK answer bot challenges, and twenty sites would be twenty parsers).

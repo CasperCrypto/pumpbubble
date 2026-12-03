@@ -1326,6 +1326,38 @@ and three Congress tickers' daily closes. The table shows each source's newest (
 House 200, companies 250) so a year of Congress cannot crowd out the rest. A 403/429 from the SEC pauses the SEC side ten minutes.
 `/api/tokens?source=insiders` → `insiders` shows each source's rows, last read and error.
 
+## ETF flows (2026-12-03)
+
+`src/etfflows.mjs`, source `etf`, the **ETF flows** tab (after Insiders) — a table, like Farside's
+and CoinGlass's, asked for with links to both. Daily net flow into the US spot Bitcoin, Ether, Solana,
+XRP… ETFs, per fund and in total: the day's figure and its run, 7 / 30 days, net assets, since launch,
+a bar per session, the funds (share, premium) and the day-by-day grid in US$ millions.
+`?source=etf&asset=eth`.
+
+- **Where from, and why.** Farside answers servers 403 with a Cloudflare challenge (respected, never
+  worked around), so do SoSoValue's dashboard endpoints and ARK's and Grayscale's sites; CoinGlass's
+  API is paid; Nasdaq's ETF market caps are rounded and missing for some funds, useless for a flow
+  that is often under 0.1% of assets. **SoSoValue's official API** (`openapi.sosovalue.com/openapi/v1`,
+  header `x-soso-api-key`) answers the Worker and needs a key: the operator applies at
+  sosovalue.com/developer/dashboard and sets **`SOSO_API_KEY`** (secret). 100,000 requests a month,
+  20 a minute. Its docs carry no terms page; re-read them when the key is granted.
+- **Off until the key is set**: the tab button stays `hidden` (`etfOn` on every `/api/tokens`), the
+  feed answers `etf: {off: true}`, the cron does nothing.
+- **Read by the cron, never by a visitor**: `etfTick()` in the scheduled handler, `PER_TICK` (6)
+  reads a tick, most overdue first, Bitcoin then Ether first on a cold start — fund lists daily,
+  each asset's totals hourly, each fund's month every three hours (~20,000 a month). There is no
+  public sweep route, so nobody can spend the key's quota. A refused key or the minute's limit stops
+  the tick. The state is one value, `etf`, in the StoreDO (in `OBJECT_KEYS`), written only by a tick
+  that read something.
+- **T+1**: a fund's newest row is the session still settling (flows null, turnover filled) and is
+  skipped, never read as zero. A fund missing from a day is a dash. A day's total is SoSoValue's
+  aggregate; without one, the sum of the funds that reported, starred as partial. A measured zero is
+  printed `$0`. The tab shows ~23 sessions: the API serves the last month only, so there is no
+  all-time chart until history is kept.
+- `scripts/etfflows.test.mjs` drives it against a fake SoSoValue. **Not yet probed with a real key**
+  — the response shapes are from SoSoValue's docs (`/etfs`, `/etfs/summary-history`,
+  `/etfs/<ticker>/history`); `/api/tokens?source=etf` → `etf.lastError` names a mismatch.
+
 ## Compute
 
 `src/compute.mjs`, source `compute`, the Compute tab (chip icon, after Insiders). Asked for on

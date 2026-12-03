@@ -403,6 +403,13 @@ export const SOURCES = {
     chain: 'mixed', ttl: 120_000, enrich: false, boostable: false, quality: 'major', history: false,
     fetch: () => [],
   },
+  /* Spot crypto ETF flows — src/etfflows.mjs. Read by the cron from
+     SoSoValue's API a slice at a time; off (an empty feed) without its key. */
+  etf: {
+    id: 'etf', label: 'ETF flows', group: 'ETF flows',
+    chain: 'mixed', ttl: 120_000, enrich: false, boostable: false, quality: 'major', history: false,
+    fetch: () => [],
+  },
   'callers-daily': {
     id: 'callers-daily', label: 'Top callers', group: 'Callers',
     chain: 'mixed', ttl: 60_000, enrich: false, boostable: false, quality: 'major', history: false,
@@ -651,6 +658,7 @@ const ALIASES = {
   stock: 'stocks', gpu: 'compute', gpus: 'compute', bets: 'prediction', predictions: 'prediction',
   casino: 'casinos', gamble: 'casinos', gambling: 'casinos', graduated: 'pumpfun', pump: 'pumpfun',
   smartmoney: 'smart', radar: 'signals', alerts: 'signals', tap: 'taps', tapwars: 'taps', arena: 'taps', rh: 'robinhood',
+  etfs: 'etf', etfflows: 'etf', 'etf-flows': 'etf', flowsetf: 'etf', 'btc-etf': 'etf', 'eth-etf': 'etf', farside: 'etf',
 };
 export function sourceOf(id) {
   return SOURCES[id] || SOURCES[ALIASES[String(id || '').toLowerCase()]] || SOURCES[DEFAULT_SOURCE];

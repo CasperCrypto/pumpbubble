@@ -23,6 +23,7 @@ import { PowerKeeper } from '../src/powerlive.mjs';
 import { readAkashSites } from '../src/computemap.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { altGateways } from '../src/core.mjs';
+import { etfTick } from '../src/etfflows.mjs';
 
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = +(process.env.PORT || 8787);
@@ -60,6 +61,8 @@ const env = {
   COINGECKO_KEY: real(process.env.COINGECKO_KEY) || '',
   /* the Cards tab, as in wrangler.toml: CARDS_TAB=on to work on it locally */
   CARDS_TAB: real(process.env.CARDS_TAB) || '',
+  /* the ETF flows tab: SoSoValue's API key, as the Worker's secret */
+  SOSO_API_KEY: real(process.env.SOSO_API_KEY) || '',
 };
 const usingPublicRpc = !real(process.env.SOLANA_RPC);
 
@@ -224,6 +227,13 @@ server.listen(PORT, () => {
   /* The Calls tab's watcher is a Durable Object on its own alarm in production;
      here it ticks only when asked, so a dev server does not poll pump.fun by
      default. DEV_CALLERS=1 npm run dev */
+  /* ETF flows: the Worker's cron reads SoSoValue every five minutes; here a
+     slice a minute, only with a key */
+  if (env.SOSO_API_KEY) {
+    const tick = () => etfTick(store, env).then(r => r && r.lastError && console.log('  etf: ' + r.lastError)).catch(() => {});
+    tick(); setInterval(tick, 60_000);
+    console.log('  etf flows     →  reading SoSoValue a slice a minute (SOSO_API_KEY)');
+  }
   if (process.env.DEV_CALLERS) {
     const tick = () => ctx.callers('tick').catch(() => {});
     tick(); setInterval(tick, 30_000);

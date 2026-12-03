@@ -60,6 +60,7 @@ import { searchPeople, lookupTrader, cleanQuery } from './traderlookup.mjs';
 import { activityStatus } from './activity.mjs';
 import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
+import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
 import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, botPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
@@ -672,6 +673,17 @@ async function insidersSnapshot(ctx) {
     tokens, insiders: d ? { ...(d.status || {}), people: d.people || [] } : null,
   };
 }
+/* Spot crypto ETF flows (src/etfflows.mjs): drawn as tables from `etf`, so
+   the feed carries no rows. The cron writes the state; this only reads it,
+   so a visitor never spends the SoSoValue key's quota. */
+async function etfSnapshot(ctx) {
+  let st = null;
+  if (etfOn(ctx.env)) { try { st = await ctx.store.get(ETF_KEY); } catch { st = null; } }
+  return {
+    ts: Date.now(), sol: 0, count: 0, enriched: 0, withArt: 0, sampleArt: '', solid: 0, signed: true,
+    source: 'etf', sourceLabel: 'ETF flows', boostable: false, tokens: [], etf: etfView(st, ctx.env),
+  };
+}
 /* Cards (src/cards.mjs): Collector Crypt's machines as bubbles, sized by
    what they sold in the window and coloured by expected card value against
    the price; the pulls and the big hits ride along for the tables. The pulls
@@ -758,11 +770,11 @@ async function signalsSnapshot(ctx) {
 }
 
 /* feeds whose empty answer is a state (nothing yet), not an outage */
-const EMPTY_OK = new Set(['taps', 'fresh', 'signals', 'calls', 'callers-daily', 'callers-weekly', 'callers-monthly', 'insiders',
+const EMPTY_OK = new Set(['etf', 'taps', 'fresh', 'signals', 'calls', 'callers-daily', 'callers-weekly', 'callers-monthly', 'insiders',
   'kols-all', 'kols-1m', 'kols-1w', 'kols-1d', 'cards']);
 /* feeds drawn as tables of people or calls, where a re-added paid bubble
    would be a stray row rather than a gold bubble */
-const TABLE_FEED = id => id === 'calls' || id === 'insiders' || id === 'signals' || id.startsWith('callers-') || id.startsWith('traders-') || id.startsWith('kols-');
+const TABLE_FEED = id => id === 'etf' || id === 'calls' || id === 'insiders' || id === 'signals' || id.startsWith('callers-') || id.startsWith('traders-') || id.startsWith('kols-');
 
 async function snapshot(ctx, source, force = false) {
   const src = typeof source === 'string' ? sourceOf(source) : (source || sourceOf(DEFAULT_SOURCE));
@@ -865,6 +877,8 @@ async function snapshot(ctx, source, force = false) {
         ? await insidersSnapshot(ctx)
         : src.id === 'cards'
         ? await cardsSnapshot(ctx)
+        : src.id === 'etf'
+        ? await etfSnapshot(ctx)
         : src.id.startsWith('callers-')
         ? await callersSnapshot(ctx, src.id.slice(8))
         : src.id.startsWith('kols-')
@@ -1694,6 +1708,9 @@ export async function handle(req, ctx) {
         cards: snap.cards || undefined,
         /* on every feed, so the page knows whether to show the Cards tab */
         cardsOn: cardsOn(ctx.env) || undefined,
+        /* ETF flows only: the table's data; on every feed, whether the tab shows */
+        etf: snap.etf || undefined,
+        etfOn: etfOn(ctx.env) || undefined,
         events: snap.events || undefined,
         arena: snap.arena || undefined,
         goldShare: goldShare(visibleSet(tokens, byMint)),

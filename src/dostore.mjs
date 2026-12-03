@@ -27,7 +27,7 @@
    on the next read, which is worse than an error the caller can show.
    ========================================================================== */
 
-export const OBJECT_KEYS = new Set(['boosts', 'pending', 'ads', 'alertads', 'dmads', 'bids', 'welcomed', 'hidden', 'ourtoken', 'affiliates']);
+export const OBJECT_KEYS = new Set(['boosts', 'pending', 'ads', 'alertads', 'dmads', 'bids', 'welcomed', 'hidden', 'ourtoken', 'affiliates', 'etf']);
 export const inObject = key => typeof key === 'string' && (key.startsWith('tg:') || OBJECT_KEYS.has(key));
 
 const clone = v => v == null ? null : structuredClone(v);
