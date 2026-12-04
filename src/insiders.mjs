@@ -151,15 +151,19 @@ export const ISSUERS = [
 export const THEMES = {
   ai: { label: 'AI', t: 'NVDA AMD AVGO PLTR MSFT GOOGL GOOG META ORCL SMCI CRWV MU ARM TSM SNOW NOW CRM AI SOUN BBAI INTC QCOM DELL IBM ADBE ANET MRVL AMZN',
     kw: /nvidia|advanced micro|broadcom|palantir|microsoft|alphabet|google|meta platforms|oracle|super micro|coreweave|micron|arm holdings|taiwan semiconductor|snowflake|servicenow|salesforce|c3\.ai|soundhound|bigbear|marvell|arista|artificial intelligence/i },
-  robotics: { label: 'Robotics', t: 'TSLA ISRG SYM TER SERV RR ROK ZBRA PATH',
-    kw: /tesla|intuitive surgical|symbotic|teradyne|serve robotics|richtech|rockwell automation|zebra tech|uipath|robot/i },
+  robotics: { label: 'Robotics', t: 'TSLA ISRG SYM TER SERV RR ROK ZBRA PATH CGNX PDYN KITT ARBE MBLY AUR',
+    kw: /tesla|intuitive surgical|symbotic|teradyne|serve robotics|richtech|rockwell automation|zebra tech|uipath|cognex|palladyne|nauticus|mobileye|aurora innovation|robot/i },
+  /* pure plays by name; a bare /quantum/ would take QuantumScape (batteries),
+     Quantum Corp (tape storage) and Quantum-Si (proteins) */
+  quantum: { label: 'Quantum', t: 'IONQ RGTI QBTS QUBT ARQQ LAES BTQ',
+    kw: /ionq|rigetti|d-wave|quantum comput|arqit|sealsq/i },
   magnets: { label: 'Magnets & rare earths', t: 'MP USAR UUUU ALB NB CRML TMC LAC',
     kw: /mp materials|usa rare earth|rare earth|energy fuels|albemarle|niocorp|critical metals|lithium|magnet/i },
   defense: { label: 'Defense', t: 'LMT RTX NOC GD KTOS AVAV HII LDOS PLTR BA RCAT ONDS BWXT KRMN LHX TXT AXON',
     kw: /lockheed|raytheon|\brtx\b|northrop|general dynamics|kratos|aerovironment|huntington ingalls|leidos|boeing|red cat|l3harris|textron|axon enterprise|bwx|defen[cs]e/i },
   energy: { label: 'Energy', t: 'XOM CVX COP OXY CEG VST OKLO SMR NNE LEU TLN BE GEV FSLR ENPH NEE CCJ SLB EOG DUK SO EXC ET KMI WMB MPC PSX VLO HAL BKR DVN FANG',
     kw: /exxon|chevron|conocophillips|occidental|constellation energy|vistra|oklo|nuscale|nano nuclear|centrus|talen|bloom energy|ge vernova|first solar|enphase|nextera|cameco|schlumberger|duke energy|southern co|exelon|energy transfer|kinder morgan|williams cos|marathon petroleum|phillips 66|valero|halliburton|baker hughes|devon energy|diamondback|nuclear|uranium|petroleum|natural gas|\boil\b|solar|\benergy\b/i },
-  crypto: { label: 'Crypto', t: 'COIN HOOD MSTR XYZ SQ CRCL GLXY BMNR SBET MARA RIOT CLSK HUT IREN CIFR BITF IBIT FBTC ETHA GBTC BITO',
+  crypto: { label: 'Crypto', t: 'COIN HOOD MSTR XYZ SQ CRCL GLXY BMNR SBET MARA RIOT CLSK HUT IREN CIFR BITF IBIT FBTC ETHA GBTC BITO ARKB BITB HODL BRRR BTCO BTCW EZBC MSBT OBTC FETH ETHE ETHV EZET TETH ETHB BITW ABTC',
     kw: /coinbase|robinhood|microstrategy|strategy inc|circle internet|galaxy digital|bitmine|sharplink|mara holdings|riot platforms|cleanspark|bitcoin|ethereum|crypto|blockchain/i },
 };
 const THEME_T = Object.fromEntries(Object.entries(THEMES).map(([k, v]) => [k, new Set(v.t.split(' '))]));

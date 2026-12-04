@@ -1359,6 +1359,18 @@ and `?source=strategy|mstr|treasuries` open them. `scripts/bigmoney.test.mjs`.
 - **Stale filers are hidden** (`live()`): a manager whose newest report is more than 120 days behind
   the newest anyone filed (Pershing at Q1 2026 on 2026-12-03). Vanguard and Scion are not listed —
   Vanguard's 13F is filed by its sub-entities, Scion stopped filing.
+- **One fund at a time, biggest moves first** (2026-12-04): BlackRock filed a few days before the
+  rest, so newest-first put it hundreds of rows down and "I don't see BlackRock" was the report. The
+  view has a fund picker (`#inFund`, `S.insFund`, `?source=blackrock|berkshire|ark|citadel|soros`) and
+  sorts by size. **No one-word ticker match**: EA, delisted after its buyout, read as XESP
+  ("Electronic Servitor…") on the word ELECTRONIC. `FUND_V` re-reads stored quarters when the diff
+  or the match changes.
+- **Bitcoin through the funds** (`fundsCryptoBox`, Big funds + Crypto sector): per fund, net bought or
+  sold in spot bitcoin ETFs, Strategy and ether ETFs — by ticker first (13F truncates "FIDELITY WISE
+  ORIGIN BITCOIN"), then by name. A 13F cannot list coins, so this is all a fund states; BlackRock's
+  own bitcoin is IBIT, whose daily flows are the ETF flows tab. Crypto moves keep up to 40 rows past
+  each fund's top 25. Sectors gained **Quantum** (pure plays by name — a bare /quantum/ would take
+  QuantumScape, Quantum Corp and Quantum-Si) and a longer Robotics list.
 - **Strategy is its weekly 8-K**, not a 13F: each "BTC Update" states total holdings as of a date;
   the row is the **difference between consecutive weeks** (the week's own table figure when it
   agrees within 1%), so a sale shows whatever the wording. 852,500 BTC on 2026-11-29. Valued at

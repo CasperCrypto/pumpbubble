@@ -398,6 +398,13 @@ h3 .ic{vertical-align:-.12em}
 #smTable .inPerson{max-width:1100px;margin:4px auto 2px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--glass);
   font-size:12.5px;color:var(--dim);font-weight:700;line-height:1.55}
 #smTable .inPerson b{color:var(--ink);font-size:14px}
+#smTable .inCrypto table{width:100%;margin:8px 0 6px;border-collapse:collapse;table-layout:fixed}
+#smTable .inCrypto th:first-child{width:34%}#smTable .inCrypto td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:700px){#smTable .inCrypto td,#smTable .inCrypto th{font-size:11px;padding:5px 3px}#smTable .inCrypto td b{font-size:11.5px}}
+#smTable .inCrypto td,#smTable .inCrypto th{padding:5px 6px;font-size:12.5px;border-top:1px solid var(--line);text-align:left!important}
+#smTable .inCrypto .num{text-align:right!important}
+#smTable .inCrypto .num{text-align:right}#smTable .inCrypto td b{font-size:12.5px}
+#smTable .inCrypto small{display:block;font-weight:600}#smTable .inCrypto a{color:var(--ink)}
 #smTable .inPerson .back{float:right;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 #smTable td.isrc .ic{width:16px;height:16px;opacity:.85}
 #inTheme,#inFund{overflow-x:auto;scrollbar-width:none}#inTheme::-webkit-scrollbar,#inFund::-webkit-scrollbar{display:none}
@@ -1319,6 +1326,7 @@ body.embed #brandbadge.on{display:flex}
     <button data-it="all" class="on"><span class="sb-full">All sectors</span><span class="sb-short">All</span></button>
     <button data-it="ai">AI</button>
     <button data-it="robotics"><span class="sb-full">Robotics</span><span class="sb-short">Robots</span></button>
+    <button data-it="quantum">Quantum</button>
     <button data-it="magnets"><span class="sb-full">Magnets &amp; rare earths</span><span class="sb-short">Magnets</span></button>
     <button data-it="defense">Defense</button>
     <button data-it="energy">Energy</button>
@@ -2749,7 +2757,7 @@ function kolLine(t){
    every screen: a visible link back is Bargo's one condition for its
    Congress data. A row opens the filing itself. */
 let IN_SORT='filed';
-const IN_THEME={ai:'AI',robotics:'Robotics',magnets:'Magnets',defense:'Defense',energy:'Energy',crypto:'Crypto'};
+const IN_THEME={ai:'AI',robotics:'Robotics',quantum:'Quantum',magnets:'Magnets',defense:'Defense',energy:'Energy',crypto:'Crypto'};
 const IN_SRC={congress:['landmark','Congress'],whitehouse:['flag','White House'],ceo:['brief','Company insider'],funds:['chart','Fund manager, quarterly 13F'],treasury:['wallet','Bitcoin treasury company']};
 const fmtSh=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1)+'M':n>=1e4?Math.round(n/1e3)+'K':Math.round(n||0).toLocaleString('en-US');
 /* a disclosure band the way the forms print it: $1K\u2013$15K, $1M\u2013$5M */
@@ -2898,6 +2906,34 @@ function fundChips(){
   }
   box.querySelectorAll('[data-if]').forEach(b=>b.classList.toggle('on',b.dataset.if===(S.insFund||'')));
 }
+/* Bitcoin through the funds: what each fund's quarter did to its spot bitcoin
+   ETFs, ether ETFs and Strategy — net of buys and sells, at quarter-end prices,
+   from the same rows the table shows. A fund's 13F cannot hold coins, only
+   these, so this is the whole of what it states. */
+const BTC_FUND=/\bBITCOIN\b.*\b(TR|TRUST|ETF|FD|FUND)\b|\bBITCOIN (MINI )?TR/i, ETH_FUND=/\bETH(EREUM)?\b.*\b(TR|TRUST|ETF|FD|FUND)\b/i;
+const BTC_ETF=new Set('IBIT FBTC ARKB BITB HODL BRRR BTCO BTCW EZBC MSBT OBTC GBTC BTC'.split(' ')),ETH_ETF=new Set('ETHA FETH ETHE ETHV EZET TETH ETHB ETHW QETH CETH'.split(' '));
+function cryptoKind(r){
+  const a=String(r.asset||'');
+  /* by ticker first: 13F truncates names ("FIDELITY WISE ORIGIN BITCOIN") */
+  if(BTC_ETF.has(r.ticker))return 'btc';
+  if(ETH_ETF.has(r.ticker))return 'eth';
+  if(/CORP|INC\b|HOLDINGS|PLATFORMS/i.test(a)&&!/\bTR\b|TRUST|ETF|\bFD\b/i.test(a))return r.ticker==='MSTR'||/^STRATEGY INC/i.test(a)?'mstr':'';
+  return BTC_FUND.test(a)?'btc':ETH_FUND.test(a)?'eth':'';
+}
+function fundsCryptoBox(rows){
+  const by={};
+  for(const t of rows){const r=t.ins,k=r.src==='funds'?cryptoKind(r):'';if(!k)continue;
+    const f=by[r.who]||(by[r.who]={btc:0,eth:0,mstr:0});f[k]+=(r.side==='buy'?1:-1)*(r.usd||0)}
+  const list=Object.entries(by).filter(([,f])=>f.btc||f.eth||f.mstr).sort((a,b)=>Math.abs(b[1].btc)+Math.abs(b[1].mstr)-Math.abs(a[1].btc)-Math.abs(a[1].mstr));
+  /* three figures are enough for a quarter's estimate, and fit a phone */
+  const short=v=>v>=1e9?'$'+(v/1e9).toPrecision(3)+'B':v>=1e6?'$'+(v/1e6).toPrecision(v>=1e8?3:2)+'M':'$'+Math.round(v/1e3)+'K';
+  const cell=v=>v?`<b class="${v>0?'up':'dn'}">${v>0?'+':'\u2212'}${esc(short(Math.abs(v)))}</b>`:'<span style="color:var(--dim)">\u2014</span>';
+  const period=(rows.find(t=>t.ins.period)||{ins:{}}).ins.period||'last quarter';
+  if(!list.length)return '';
+  return `<div class="inPerson inCrypto"><b>Bitcoin through the funds, ${esc(period)}</b> \u00b7 net bought (+) or sold (\u2212) \u2248 at quarter-end prices<table><thead><tr><th>Fund</th><th class="num">BTC ETFs</th><th class="num">MSTR</th><th class="num">ETH ETFs</th></tr></thead><tbody>`
+    +list.map(([w,f])=>`<tr><td><b>${esc(FUND_SHORT[w]||w)}</b></td><td class="num">${cell(f.btc)}</td><td class="num">${cell(f.mstr)}</td><td class="num">${cell(f.eth)}</td></tr>`).join('')
+    +`</tbody></table><small>13F filings list ETFs and shares, never coins, so this is the funds\u2019 bitcoin as far as they report it. BlackRock\u2019s own bitcoin is its ETF, IBIT \u2014 <a href="?source=etf" data-goetf="1">daily IBIT flows in ETF flows</a>.</small></div>`;
+}
 function renderInsidersTable(box,list){
   fundChips();
   if(S.insMode==='people')return renderInsiderPeople(box);
@@ -2926,6 +2962,7 @@ function renderInsidersTable(box,list){
     head=`<div class="inPerson"><span class="back" data-iclear="1">\u2190 all</span><b>${esc(name)}</b> \u00b7 ${esc(role)}${hold}</div>`;
   }
   /* once per search: going back to the list must not reopen them */
+  if(!person&&who==='funds'&&sector==='crypto')head+=fundsCryptoBox(rows);
   if(!rows.length&&!person&&S.q&&S.insQOpened!==S.q){
     const q=S.q.toLowerCase(),hit=((S.insMeta&&S.insMeta.people)||[]).find(p=>String(p.who).toLowerCase().includes(q));
     if(hit){S.insQOpened=S.q;openInsider(hit.key);return}
@@ -5625,7 +5662,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   if(IW[src])S.insWho=IW[src];
   if(IW[src]==='funds'){IN_SORT='size';const F={blackrock:'BlackRock',berkshire:'Berkshire Hathaway',buffett:'Berkshire Hathaway',ark:'ARK Invest',citadel:'Citadel',bridgewater:'Bridgewater',soros:'Soros Fund Management',fidelity:'Fidelity'};if(F[src])S.insFund=F[src]}
   const thQ=(q.get('theme')||'').toLowerCase();
-  if(['ai','robotics','magnets','defense','energy','crypto'].includes(thQ)){S.mode='insiders';S.insTheme=thQ}
+  if(['ai','robotics','quantum','magnets','defense','energy','crypto'].includes(thQ)){S.mode='insiders';S.insTheme=thQ}
   /* ?who=pelosi opens that person's trades, once the people have loaded */
   const whoQ=(q.get('who')||'').trim().slice(0,60);
   if(whoQ){S.mode='insiders';S.insWhoQ=whoQ.toLowerCase()}

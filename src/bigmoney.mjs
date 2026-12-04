@@ -267,7 +267,7 @@ export function diffBooks(cur, prev, tickerOf = () => '', keep = cryptoKeep) {
   }
   const pick = side => {
     const all = out.filter(x => x.side === side).sort((a, b) => b.usd - a.usd);
-    return [...all.slice(0, KEEP), ...all.slice(KEEP).filter(x => keep(x)).slice(0, 15)];
+    return [...all.slice(0, KEEP), ...all.slice(KEEP).filter(x => keep(x)).slice(0, 40)];
   };
   const buys = pick('buy'), sells = pick('sell');
   let total = 0;
@@ -369,7 +369,7 @@ export function treasuryRows(co, weeks) {
 const FUND_EVERY = 12 * 3600_000, TRS_EVERY = 3 * 3600_000, TRS_DAYS = 200;
 
 /* bump when the diff or the ticker match changes: stored quarters are re-read */
-export const FUND_V = 2;
+export const FUND_V = 3;
 
 export class BigMoney {
   constructor(storage, get) { this.s = storage; this.get = get; this.meta = null; this.funds = {}; this.trs = null; this.tix = null; }
