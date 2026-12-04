@@ -62,6 +62,7 @@ const tix = tickerIndex({
   1: { cik_str: 1535527, ticker: 'CRWD', title: 'CrowdStrike Holdings, Inc.' },
   2: { cik_str: 1, ticker: 'AAA', title: 'Twin Name Inc' },
   5: { cik_str: 9, ticker: 'HOOD', title: 'Robinhood Markets, Inc.' },
+  6: { cik_str: 10, ticker: 'XESP', title: 'Electronic Servitor Publication Network, Inc.' },
   3: { cik_str: 2, ticker: 'BBB', title: 'Twin Name Corp' },
   4: { cik_str: 3, ticker: 'AVB', title: 'AVALONBAY COMMUNITIES INC /MD/' },
 });
@@ -70,6 +71,7 @@ ok(tix.get('TWIN NAME INC') === '', 'a name two companies share gets no ticker a
 ok(tix.get('AVALONBAY CMNTYS INC') === 'AVB', '13F abbreviations are written out (CMNTYS)');
 ok(tix.get('TWIN THINGS') === '', 'a first word two companies share is not enough');
 ok(tix.get('ROBINHOOD MKTS INC') === 'HOOD', 'ROBINHOOD MKTS is Robinhood Markets');
+ok(tix.get('ELECTRONIC ARTS INC') === '', 'a shared first word alone never names a company (EA is not Electronic Servitor)');
 ok(normName('AVALONBAY COMMUNITIES INC /MD/') === 'AVALONBAY COMMUNITIES', 'state tags like /MD/ are dropped');
 
 const d = diffBooks(cur, prev, tix.get);

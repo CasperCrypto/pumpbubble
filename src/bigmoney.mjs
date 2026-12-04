@@ -169,7 +169,7 @@ export const normName = s => String(s || '').toUpperCase().replace(/\/[A-Z]{2,3}
 export function tickerIndex(j) {
   /* exact names, then — for 13F's abbreviations ("AVALONBAY CMNTYS") — the
      first two words, each kept only where one company owns it */
-  const exact = new Map(), two = new Map(), one = new Map(), dup = new Set(), dup2 = new Set(), dup1 = new Set();
+  const exact = new Map(), two = new Map(), dup = new Set(), dup2 = new Set();
   const put = (map, d, k, v) => { const h = map.get(k); if (h && h.cik !== v.cik) d.add(k); else if (!h) map.set(k, v); };
   for (const v of Object.values(j || {})) {
     if (!v || typeof v.ticker !== 'string' || typeof v.title !== 'string') continue;
@@ -181,21 +181,18 @@ export function tickerIndex(j) {
     put(exact, dup, k, { t, cik: v.cik_str });
     const w = k.split(' ');
     if (w.length >= 2) put(two, dup2, w[0] + ' ' + w[1], { t, cik: v.cik_str });
-    /* a distinctive first word alone (ROBINHOOD), only if one company has it */
-    if (w[0].length >= 6) put(one, dup1, w[0], { t, cik: v.cik_str });
   }
   for (const k of dup) exact.delete(k);
   for (const k of dup2) two.delete(k);
-  for (const k of dup1) one.delete(k);
   const get = name => {
     const k = normName(name);
     const h = exact.get(k);
     if (h) return h.t;
     const w = k.split(' ');
     const h2 = w.length >= 2 ? two.get(w[0] + ' ' + w[1]) : null;
-    if (h2) return h2.t;
-    const h1 = w[0] && w[0].length >= 6 ? one.get(w[0]) : null;
-    return h1 ? h1.t : '';
+    /* no one-word fallback: EA, delisted after its buyout, matched "Electronic
+       Servitor Publication Network" on ELECTRONIC — a wrong ticker is worse than none */
+    return h2 ? h2.t : '';
   };
   return { get, size: exact.size };
 }
@@ -371,6 +368,9 @@ export function treasuryRows(co, weeks) {
    quarter changes. */
 const FUND_EVERY = 12 * 3600_000, TRS_EVERY = 3 * 3600_000, TRS_DAYS = 200;
 
+/* bump when the diff or the ticker match changes: stored quarters are re-read */
+export const FUND_V = 2;
+
 export class BigMoney {
   constructor(storage, get) { this.s = storage; this.get = get; this.meta = null; this.funds = {}; this.trs = null; this.tix = null; }
   async load() {
@@ -379,6 +379,7 @@ export class BigMoney {
     const keys = MANAGERS.map(m => 'fund:' + m.cik);
     const got = await this.s.get(keys);
     for (const k of keys) { const v = got instanceof Map ? got.get(k) : got && got[k]; if (v) this.funds[k.slice(5)] = v; }
+    for (const c in this.funds) if (this.funds[c].v !== FUND_V) delete this.meta.checked[c];
     this.trs = (await this.s.get('trs')) || { weeks: [], seen: [], at: 0, queue: [], err: '' };
   }
   async tickers() {
@@ -396,7 +397,7 @@ export class BigMoney {
     try {
       const qs = quarters(await (await this.get(subsUrl(mgr.cik))).json());
       const had = this.funds[mgr.cik];
-      if (qs.length < 2 || (had && had.acc === qs[0].acc)) return true;
+      if (qs.length < 2 || (had && had.acc === qs[0].acc && had.v === FUND_V)) return true;
       const books = [];
       for (const q of qs) {
         const name = infoTableName(await (await this.get(indexUrl(mgr.cik, q.acc))).json());
@@ -405,7 +406,7 @@ export class BigMoney {
       }
       const ix = await this.tickers();
       const d = diffBooks(books[0], books[1], ix.get);
-      const st = { cik: mgr.cik, name: mgr.name, acc: qs[0].acc, report: qs[0].report, filed: qs[0].filed, prev: qs[1].report,
+      const st = { v: FUND_V, cik: mgr.cik, name: mgr.name, acc: qs[0].acc, report: qs[0].report, filed: qs[0].filed, prev: qs[1].report,
         rows: fundRows(mgr, qs[0], d), top: d.top, total: d.total, positions: d.positions, at: now };
       this.funds[mgr.cik] = st;
       await this.s.put('fund:' + mgr.cik, st);

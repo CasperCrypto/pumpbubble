@@ -400,8 +400,8 @@ h3 .ic{vertical-align:-.12em}
 #smTable .inPerson b{color:var(--ink);font-size:14px}
 #smTable .inPerson .back{float:right;cursor:pointer;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 #smTable td.isrc .ic{width:16px;height:16px;opacity:.85}
-#inTheme{overflow-x:auto;scrollbar-width:none}#inTheme::-webkit-scrollbar{display:none}
-@media (max-width:820px){#subbar #inTheme button{flex:0 0 auto;padding:0 12px}}
+#inTheme,#inFund{overflow-x:auto;scrollbar-width:none}#inTheme::-webkit-scrollbar,#inFund::-webkit-scrollbar{display:none}
+@media (max-width:820px){#subbar #inTheme button,#subbar #inFund button{flex:0 0 auto;padding:0 12px}}
 #smTable .thm{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;font-size:10px;font-weight:800;
   color:var(--dim);border:1px solid var(--line);vertical-align:1px}
 #smTable .thm.ep{color:var(--gold);border-color:rgba(255,201,60,.45)}
@@ -1313,6 +1313,8 @@ body.embed #brandbadge.on{display:flex}
     <button data-iv="funds" title="What BlackRock, State Street, Fidelity, Berkshire, ARK, Citadel and other big funds bought and sold last quarter (13F filings)"><span class="sb-full">Big funds</span><span class="sb-short">Funds</span></button>
     <button data-iv="treasury" title="Strategy (MicroStrategy) buying or selling bitcoin, from its weekly SEC filings"><span class="sb-full">Bitcoin treasuries</span><span class="sb-short">BTC cos</span></button>
   </div>
+  <!-- Big funds: one manager at a time (filled from the rows the feed carries) -->
+  <div class="seg" id="inFund"></div>
   <div class="seg" id="inTheme">
     <button data-it="all" class="on"><span class="sb-full">All sectors</span><span class="sb-short">All</span></button>
     <button data-it="ai">AI</button>
@@ -1706,6 +1708,7 @@ function subbar(){
   document.getElementById('inMode').style.display=ins?'':'none';
   document.getElementById('inView').style.display=ins?'':'none';
   document.getElementById('inTheme').style.display=ins?'':'none';
+  document.getElementById('inFund').style.display=ins&&S.insWho==='funds'&&S.insMode!=='people'&&!S.insPerson?'':'none';
   document.getElementById('inSide').style.display=ins&&S.insMode!=='people'?'':'none';
   if(cc){
     document.querySelectorAll('#ccView [data-ccv]').forEach(b=>b.classList.toggle('on',b.dataset.ccv===S.mode));
@@ -1731,6 +1734,7 @@ function subbar(){
     document.querySelectorAll('#inMode [data-im]').forEach(b=>b.classList.toggle('on',b.dataset.im===(S.insMode||'trades')));
     document.querySelectorAll('#inView [data-iv]').forEach(b=>b.classList.toggle('on',b.dataset.iv===(S.insWho||'all')));
     document.querySelectorAll('#inTheme [data-it]').forEach(b=>b.classList.toggle('on',b.dataset.it===(S.insTheme||'all')));
+    fundChips();
     document.querySelectorAll('#inSide [data-is]').forEach(b=>b.classList.toggle('on',b.dataset.is===(S.insSide||'all')));
     document.getElementById('smNote').textContent=S.insMode==='people'
       ?'bought and sold: Congress last 150 days, White House last 12 months \u00b7 company insiders\u2019 stakes at today\u2019s price \u00b7 not financial advice'
@@ -2876,13 +2880,33 @@ function renderEtfTable(box){
       +(m.credit?' Bitcoin flows: <a href="'+esc(m.credit.url)+'" target="_blank" rel="noopener">'+esc(m.credit.text)+'</a>, <a href="'+esc(m.credit.licenseUrl)+'" target="_blank" rel="noopener">'+esc(m.credit.license)+'</a>.':'')+'</p>'
     +'</div>';
 }
+/* the managers the feed carries, biggest book first (the server sends them in
+   that order); built only when the set changes so a refresh never resets a scroll */
+const FUND_SHORT={'Berkshire Hathaway':'Berkshire','Renaissance Technologies':'Renaissance','Duquesne (Druckenmiller)':'Druckenmiller','Soros Fund Management':'Soros','Pershing Square':'Pershing'};
+function fundChips(){
+  const box=document.getElementById('inFund');if(!box)return;
+  const seen=[];
+  for(const t of S.tokens||[]){const w=t.ins&&t.ins.src==='funds'?t.ins.who:'';if(w&&!seen.includes(w))seen.push(w)}
+  const order=((S.insMeta&&S.insMeta.people)||[]).filter(p=>p.src==='funds').map(p=>p.who);
+  seen.sort((a,b)=>(order.indexOf(a)+1||99)-(order.indexOf(b)+1||99));
+  if(S.insFund&&!seen.includes(S.insFund)&&seen.length)S.insFund='';
+  const key=seen.join('|');
+  if(box.dataset.k!==key){
+    box.dataset.k=key;
+    box.innerHTML='<button data-if=""><span class="sb-full">All funds</span><span class="sb-short">All</span></button>'
+      +seen.map(w=>`<button data-if="${esc(w)}">${esc(FUND_SHORT[w]||w)}</button>`).join('');
+  }
+  box.querySelectorAll('[data-if]').forEach(b=>b.classList.toggle('on',b.dataset.if===(S.insFund||'')));
+}
 function renderInsidersTable(box,list){
+  fundChips();
   if(S.insMode==='people')return renderInsiderPeople(box);
   const who=S.insWho||'all',side=S.insSide||'all',person=S.insPerson||'';
   /* one person: their own rows, fetched when they were tapped */
   const src=person?(S.insPersonRows||[]).map(r=>({id:'ins:'+r.id,ins:r,mcap:Math.max(1,r.usd||r.hi||r.lo||1)})):list;
   const sector=S.insTheme||'all';
-  let rows=src.filter(t=>t.ins&&(person||who==='all'||t.ins.src===who)&&(side==='all'||t.ins.side===side)
+  const fund=!person&&who==='funds'?(S.insFund||''):'';
+  let rows=src.filter(t=>t.ins&&(person||who==='all'||t.ins.src===who)&&(!fund||t.ins.who===fund)&&(side==='all'||t.ins.side===side)
     &&(person||sector==='all'||(t.ins.themes||[]).includes(sector)));
   rows=IN_SORT==='size'?rows.sort((a,b)=>(b.mcap||0)-(a.mcap||0))
     :rows.sort((a,b)=>((b.ins.filed||'')+(b.ins.traded||'')).localeCompare((a.ins.filed||'')+(a.ins.traded||'')));
@@ -5214,7 +5238,9 @@ document.getElementById('subbar').addEventListener('click',e=>{
   if(b.dataset.cpv){S.cpView=b.dataset.cpv==='map'?'map':'';subbar();shareTenBtn();mapUrl();return}
   if(b.dataset.cg){S.cpGrp=b.dataset.cg;subbar();rebuild();return}
   if(b.dataset.im){S.insMode=b.dataset.im;S.insPerson='';subbar();rebuild();return}
-  if(b.dataset.iv){S.insWho=b.dataset.iv;S.insPerson='';subbar();rebuild();return}
+  /* funds file the same week, so newest-first is noise there: biggest moves lead */
+  if(b.dataset.iv){S.insWho=b.dataset.iv;S.insPerson='';if(S.insWho==='funds')IN_SORT='size';subbar();rebuild();return}
+  if(b.dataset.if!=null){S.insFund=b.dataset.if;subbar();rebuild();return}
   if(b.dataset.it){S.insTheme=b.dataset.it;S.insPerson='';subbar();rebuild();return}
   if(b.dataset.is){S.insSide=b.dataset.is;subbar();rebuild();return}
   if(b.dataset.cv&&b.dataset.cv!==S.mode){
@@ -5575,7 +5601,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             casinos:'casinos',casino:'casinos',gamble:'casinos',gambling:'casinos',pumpfun:'pumpfun',majors:'majors',crypto:'majors',market:'majors',stocks:'stocks',robinhood:'robinhood',
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
             etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
-            insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
+            insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders',berkshire:'insiders',buffett:'insiders',ark:'insiders',citadel:'insiders',bridgewater:'insiders',soros:'insiders',fidelity:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
             minerals:'compute','rare-earths':'compute',rareearths:'compute','critical-minerals':'compute',
             cards:'cards',pokemon:'cards',gacha:'cards',packs:'packs',pulls:'pulls',hits:'hits'};
@@ -5595,8 +5621,9 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   }
   if(S.mode==='compute'&&((q.get('view')||'').toLowerCase()==='map'||['map','gpumap','datacenters','power'].concat(MINERAL_SRC).includes(src)))S.cpView='map';
   /* a link to one group of insiders opens the tab already filtered to it */
-  const IW={politicians:'congress',congress:'congress',whitehouse:'whitehouse',trump:'whitehouse',ceos:'ceo',funds:'funds',blackrock:'funds','13f':'funds',institutions:'funds',strategy:'treasury',microstrategy:'treasury',mstr:'treasury',treasuries:'treasury'};
+  const IW={politicians:'congress',congress:'congress',whitehouse:'whitehouse',trump:'whitehouse',ceos:'ceo',funds:'funds',blackrock:'funds',berkshire:'funds',buffett:'funds',ark:'funds',citadel:'funds',bridgewater:'funds',soros:'funds',fidelity:'funds','13f':'funds',institutions:'funds',strategy:'treasury',microstrategy:'treasury',mstr:'treasury',treasuries:'treasury'};
   if(IW[src])S.insWho=IW[src];
+  if(IW[src]==='funds'){IN_SORT='size';const F={blackrock:'BlackRock',berkshire:'Berkshire Hathaway',buffett:'Berkshire Hathaway',ark:'ARK Invest',citadel:'Citadel',bridgewater:'Bridgewater',soros:'Soros Fund Management',fidelity:'Fidelity'};if(F[src])S.insFund=F[src]}
   const thQ=(q.get('theme')||'').toLowerCase();
   if(['ai','robotics','magnets','defense','energy','crypto'].includes(thQ)){S.mode='insiders';S.insTheme=thQ}
   /* ?who=pelosi opens that person's trades, once the people have loaded */
