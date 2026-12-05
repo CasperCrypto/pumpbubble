@@ -12,7 +12,7 @@
    per-batch refusal, word for word.
    ========================================================================== */
 
-import { watchList, pickNew, rpcCall, Endpoints, readTxs, readSpread, poll, rpcList, solPolling, host, LIMIT_BENCH_MS,
+import { fillLimited, RETRY_CHUNK, watchList, pickNew, rpcCall, Endpoints, readTxs, readSpread, poll, rpcList, solPolling, host, LIMIT_BENCH_MS,
   RPCS, MAX_AGE_S, TX_MAX, SINGLE_MAX, TX_OPTS } from '../src/solwatch.mjs';
 import { buysFromPayload, parseBuys } from '../src/solbuy.mjs';
 import { readFileSync } from 'node:fs';
@@ -253,6 +253,32 @@ console.log('\nversion 1 transactions');
   const b = parseBuys(fx.tx, new Set([fx.mint]));
   is('a real v1 buy is read as one buy', b.length, 1);
   is('with what was paid and what was bought', b[0] && [+b[0].sol.toFixed(4), Math.round(b[0].tokens), b[0].newHolder], [0.6481, 18416, false]);
+}
+
+/* Alchemy's burst cap refuses part of a batch, item by item — those items
+   are asked again a few at a time, once */
+{
+  const CU = 'Your app has exceeded its compute units per second capacity. If you have retries enabled, you can safely ignore this message.';
+  const reqs = Array.from({ length: 10 }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'getSignaturesForAddress', params: ['a' + i] }));
+  let calls = 0, biggest = 0;
+  const fetcher = async (url, o) => {
+    calls++;
+    const body = JSON.parse(o.body);
+    biggest = Math.max(biggest, body.length);
+    /* the first, full batch: even ids answered, odd ones refused */
+    const out = body.map(b => calls === 1 && b.id % 2
+      ? { jsonrpc: '2.0', id: b.id, error: { code: 429, message: CU } }
+      : { jsonrpc: '2.0', id: b.id, result: [{ signature: 'sig' + b.id }] });
+    return new Response(JSON.stringify(out), { status: 200 });
+  };
+  const first = await rpcCall('https://x.test', reqs, fetcher);
+  is('half a batch refused for speed is half answered', first.filter(Boolean).length, 5);
+  const waits = [];
+  const res = await fillLimited('https://x.test', reqs, first, fetcher, async ms => { waits.push(ms); });
+  is('the refused items are asked again and land', res.filter(Boolean).length, 10);
+  is('a few at a time, with a pause before each', [biggest <= 10, waits.length === Math.ceil(5 / RETRY_CHUNK)], [true, true]);
+  const plain = Object.assign([null, 1], { errors: ['Transaction not found'] });
+  is('a miss that is not a rate limit is not retried', (await fillLimited('https://x.test', reqs.slice(0, 2), plain, () => { throw new Error('called'); })).length, 2);
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);

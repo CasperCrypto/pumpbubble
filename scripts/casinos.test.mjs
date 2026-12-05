@@ -15,7 +15,7 @@
    ========================================================================== */
 
 import { WALLETS, ERC20, TRC20, SPL } from '../src/casinowallets.mjs';
-import { totals, SLICE } from '../src/casinos.mjs';
+import { totals, SLICE, tronParam } from '../src/casinos.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -65,6 +65,14 @@ console.log('\ntotals from a blob');
   is('a casino with no readings is zero, not missing', by[w('Roobet').casino].usd, 0);
   is('parts are summed per symbol', by.Stake.parts.USDT, 1_000_000);
   is('chains collected from read wallets only', by.Stake.chains.length >= 1 && by.Stake.chains.length <= 3, true);
+}
+
+/* the Tron node fallback's address parameter: base58 -> 20 bytes, padded */
+is('tron address encodes as an ABI parameter', tronParam('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t'),
+  '000000000000000000000000a614f803b6fd780986a42c78ec9c7f77e6ded13c');
+{
+  let threw = false; try { tronParam('0xabc'); } catch { threw = true; }
+  is('a non-Tron address is refused, not encoded', threw, true);
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);

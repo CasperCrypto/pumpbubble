@@ -664,6 +664,11 @@ const ALIASES = {
   smartmoney: 'smart', radar: 'signals', alerts: 'signals', tap: 'taps', tapwars: 'taps', arena: 'taps', rh: 'robinhood',
   etfs: 'etf', etfflows: 'etf', 'etf-flows': 'etf', flowsetf: 'etf', 'btc-etf': 'etf', 'eth-etf': 'etf', farside: 'etf',
 };
+/* The source an alias names, or null — for callers that must tell "unknown"
+   from "the default". */
+export function aliasOf(id) {
+  return SOURCES[ALIASES[String(id || '').toLowerCase()]] || null;
+}
 export function sourceOf(id) {
   return SOURCES[id] || SOURCES[ALIASES[String(id || '').toLowerCase()]] || SOURCES[DEFAULT_SOURCE];
 }

@@ -104,13 +104,13 @@ export function powerAt(cc, st) {
 /* Every country something is known about, one object each — what the map
    colours and what a country's card says. */
 /* Europe's day-ahead, per country, at the live read's dollar rate */
-function dayAhead() {
+function dayAhead(now = Date.now()) {
   const fx = LIVE && LIVE.fx;
-  return LIVE && LIVE.da && fx ? dayAheadByCountry(LIVE.da, fx) : {};
+  return LIVE && LIVE.da && fx ? dayAheadByCountry(LIVE.da, fx, now) : {};
 }
 const dayLabel = d => { const [y, m, dd] = String(d).split('-'); return +dd + ' ' + MONTHS[+m - 1] + ' ' + y; };
 
-export function countryData() {
+export function countryData(now = Date.now()) {
   const out = {};
   const at = cc => (out[cc] = out[cc] || {});
   for (const [cc, c] of Object.entries(PW().countries)) Object.assign(at(cc), { ind: c.usd, indP: c.src === 'eia' ? c.period : c.src === 'desnz' ? c.period.replace(/^(\d{4})-Q(\d)$/, 'Q$2 $1') : semLabel(c.period),
@@ -119,7 +119,7 @@ export function countryData() {
   for (const [cc, w] of Object.entries(WHOLESALE)) Object.assign(at(cc), { whl: w.usd, whlP: monthLabel(w.from) + ' – ' + monthLabel(w.to), whlM: w.market });
   /* a week of day-ahead prices replaces a year-old wholesale average, and
      rides on every European country's card as its daily number */
-  for (const [cc, d] of Object.entries(dayAhead())) {
+  for (const [cc, d] of Object.entries(dayAhead(now))) {
     Object.assign(at(cc), { whl: d.usd, whlLive: 1, whlP: '7 days to ' + dayLabel(d.to), whlM: 'day-ahead' + (d.of > 1 ? ', ' + d.zones + ' zones' : ''),
       ...(d.of > 1 && d.hi > d.lo ? { whlLo: d.lo, whlHi: d.hi } : {}) });
   }
@@ -243,7 +243,7 @@ export function mapPayload({ sites = null, feed = null, error = '', now = Date.n
   return {
     at: now, sitesAt: (sites && sites.at) || null, error: error || '',
     sites: S, metros: METROS, projects: PROJECTS,
-    countries: countryData(), states: P.states, stateNames: STATE_NAME, regions: TARIFFS.regions,
+    countries: countryData(now), states: P.states, stateNames: STATE_NAME, regions: TARIFFS.regions,
     market: (sites && sites.market) || null, miners: MINERS, akashFee: AKASH_FEE, watts: WATTS,
     gpus: cheapGpus(feed, S),
     h100: kwhPerHour('h100'), pue: PUE,

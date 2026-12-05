@@ -48,8 +48,10 @@ binding = "ASSETS"
 run_worker_first = ["/market", "/board", "/embed", "/swap"]
 
 # Keeps a warm snapshot + persists market-cap history when traffic is quiet.
+# Every minute, one job group a minute (see scheduled() in worker/index.js):
+# each group gets a whole invocation's 50 outbound requests.
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["* * * * *"]
 
 [vars]
 # Public, non-secret config. Secrets go through `wrangler secret put`.

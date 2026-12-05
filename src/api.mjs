@@ -46,7 +46,7 @@ import {
   applyWindows as applyCryptoWin,
   refreshWindows as refreshCryptoWin,
 } from './cryptowin.mjs';
-import { SOURCES, DEFAULT_SOURCE, sourceOf, publicSources, setCoingeckoKey } from './sources.mjs';
+import { SOURCES, DEFAULT_SOURCE, sourceOf, aliasOf, publicSources, setCoingeckoKey } from './sources.mjs';
 import { gpuBoard, COMPUTE_STOCKS, computeCgIds, gpuFeed, HIST_KEY as GPU_HIST_KEY } from './compute.mjs';
 import { mapPayload } from './computemap.mjs';
 import { MINERALS } from './minerals.mjs';
@@ -254,6 +254,11 @@ function resolveSource(url) {
   if (q === 'traders') return SOURCES['traders-daily'];
   if (q === 'callers') return SOURCES['callers-weekly'];
   if (q === 'kols' || q === 'kol' || q === 'rewards' || q === 'payouts') return SOURCES['kols-all'];
+  /* names people type (launchpads, crypto, casino…): without this the API
+     answered ?source=launchpads with the pump.fun feed under a 200 — the
+     alias table existed and only sourceOf() read it */
+  const alias = aliasOf(q);
+  if (alias) return alias;
   const legacy = LEGACY_MODES[url.searchParams.get('mode') || ''];
   return SOURCES[legacy] || SOURCES[DEFAULT_SOURCE];
 }

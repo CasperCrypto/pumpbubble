@@ -85,55 +85,104 @@ async function jget(url, ms = 25000) {
 
    `breakdown24h` is {chain: {protocol: volume}}, which is the exact split —
    dividing a multi-chain protocol's total by how many chains it lists would
-   credit Solana and a testnet equally. The colour is each protocol's own 1d
-   change, weighted by what it actually did on that chain, so a chain's number
-   is the volume-weighted move of the venues on it. */
-export function chainsFrom(dexs) {
-  const vol = new Map();
-  const wsum = new Map();
-  const w7sum = new Map();
+   credit Solana and a testnet equally. That sum is what finds and ranks the
+   chains, and it matches DefiLlama's own chain pages (Ethereum $3,867M against
+   its page's $3,864M on 2026-12-05).
 
+   **The day's move is DefiLlama's per-chain figure, never a mix of the
+   venues' own.** The first version coloured each chain by its venues' global
+   `change_1d`, weighted by their volume there. A protocol's global change is
+   not its change on one chain, and one tiny venue wrecks the average: SMARDEX
+   USDN, $2.3M at +61,417%, put Ethereum at +86% on a day DefiLlama's Ethereum
+   page said +1.6%; Robinhood Chain read +44% against −16.7%, X Layer +62%
+   against −6.5%. So the colour comes from `/overview/dexs/<chain>`, a few
+   chains per refresh (see readChainMoves), and a chain not read lately is grey
+   rather than guessed.
+
+   `off_chain` is not a chain: it is Kalshi, Polymarket US and other venues
+   that settle off any chain, and they have their own tab. */
+const NOT_CHAINS = new Set(['off_chain', 'offchain']);
+/* how many chains get a measured move, how many are read per refresh, and how
+   long a reading counts — the move is a day against a day, so a few hours old
+   is the same number */
+export const CHAIN_TOP = 30;
+export const CHAIN_PER_TICK = 5;
+const CHAIN_DUE = 100 * 60 * 1000;
+const CHAIN_FRESH = 6 * 3600 * 1000;
+const chainUrl = slug => 'https://api.llama.fi/overview/dexs/' + encodeURIComponent(slug)
+  + '?excludeTotalDataChart=true&excludeTotalDataChartBreakdown=true';
+
+/* 24h volume per chain slug, largest first. */
+export function chainVolumes(dexs) {
+  const vol = new Map();
   for (const p of (dexs && dexs.protocols) || []) {
     const bd = p.breakdown24h;
     if (!bd || typeof bd !== 'object') continue;
-    const ch = pick(p.change_1d);
-    const ch7 = weekOverWeek(p);
     for (const [chain, byProto] of Object.entries(bd)) {
+      if (NOT_CHAINS.has(String(chain).toLowerCase())) continue;
       let v = 0;
       for (const amt of Object.values(byProto || {})) v += num(amt);
-      if (!(v > 0)) continue;
-      vol.set(chain, (vol.get(chain) || 0) + v);
-      if (ch != null) wsum.set(chain, (wsum.get(chain) || 0) + ch * v);
-      if (ch7 != null) w7sum.set(chain, (w7sum.get(chain) || 0) + ch7 * v);
+      if (v > 0) vol.set(chain, (vol.get(chain) || 0) + v);
     }
   }
+  return [...vol.entries()].sort((a, b) => b[1] - a[1]);
+}
 
+/* One chain's own figures: its 24h volume, the day against the day before,
+   and the week against the week before (change_7dover7d, not change_7d —
+   see weekOverWeek). */
+export function chainMove(j, now = Date.now()) {
+  if (!j || typeof j !== 'object') return null;
+  const v = num(j.total24h);
+  const d1 = pick(j.change_1d);
+  const d7 = weekOverWeek(j);
+  if (!(v > 0) && d1 == null && d7 == null) return null;
+  return { v: v > 0 ? v : null, d1, d7, at: now };
+}
+
+/* Read the most overdue of the top chains. Failures keep what was there. */
+export async function readChainMoves(ranked, prev, get = jget, now = Date.now()) {
+  const moves = { ...(prev || {}) };
+  const due = ranked.slice(0, CHAIN_TOP).map(([slug]) => slug)
+    .filter(slug => !(moves[slug] && now - moves[slug].at < CHAIN_DUE))
+    .sort((a, b) => ((moves[a] && moves[a].at) || 0) - ((moves[b] && moves[b].at) || 0))
+    .slice(0, CHAIN_PER_TICK);
+  const got = await Promise.allSettled(due.map(slug => get(chainUrl(slug), 10000)));
+  let read = 0;
+  due.forEach((slug, i) => {
+    const m = got[i].status === 'fulfilled' ? chainMove(got[i].value, now) : null;
+    if (m) { moves[slug] = m; read++; }
+  });
+  /* forget chains not read for two days */
+  for (const k of Object.keys(moves)) if (!(now - moves[k].at < 2 * 86400e3)) delete moves[k];
+  return { moves, read, due: due.length };
+}
+
+export function chainsFrom(dexs, moves = {}, now = Date.now()) {
   const out = [];
-  for (const [chain, v] of vol) {
-    /* DefiLlama keys the breakdown by slug — "bsc", "off_chain" — which is not
+  for (const [chain, v0] of chainVolumes(dexs)) {
+    /* DefiLlama keys the breakdown by slug — "bsc", "xlayer" — which is not
        what anyone calls them. DefiLlama's own chain pages take the title-cased
        form, so this is both the label and the link. */
     const name = clean(title(chain), 32);
-    if (!name || v <= 0) continue;
-    const w = wsum.get(chain);
-    const w7 = w7sum.get(chain);
+    if (!name) continue;
+    const m = moves[chain];
+    const fresh = m && now - m.at < CHAIN_FRESH ? m : null;
+    /* where the chain's own page was read, its volume too, so size and colour
+       come from the same answer */
+    const v = fresh && fresh.v > 0 ? fresh.v : v0;
     out.push({
       id: 'chain:' + name.toLowerCase(),
       sym: name,
       name: name + ' — 24h DEX volume',
       vol: v,
-      change: w == null ? null : w / v,
-      change7d: w7 == null ? null : w7 / v,
-      /* No 1M: a volume-weighted average of each venue's month-over-month
-         change read Base at +14,917% — a few venues new this month, with no
-         month before it, outweigh everything — and DefiLlama publishes no
-         per-chain previous month to divide by instead. */
+      change: fresh ? fresh.d1 : null,
+      change7d: fresh ? fresh.d7 : null,
+      /* No 1M: averaging each venue's month read Base at +14,917%, and there
+         is no reason to show a third window the other two do not anchor. */
       change30d: null,
-      /* No 7d *volume* for a chain: the overview breaks down by chain for 24h
-         and 30d only, and slicing a protocol's global weekly total across the
-         chains it happens to list would be a number we invented rather than one
-         anybody published. The 7d *change* is weighted the same way the 1d is,
-         so it is measured. */
+      /* No 7d *volume*: the overview breaks down by chain for 24h and 30d
+         only. */
       vol7d: null,
       /* Keyed by the original slug, not the title-cased label. */
       logo: 'https://icons.llamao.fi/icons/chains/rsz_'
@@ -414,7 +463,16 @@ export async function refreshFlows(store, force = false) {
   const F = fees.status === 'fulfilled' ? fees.value : null;
   const P = protos.status === 'fulfilled' ? protos.value : null;
 
-  const chains = D ? chainsFrom(D) : [];
+  /* a few chains' own pages per refresh, for their measured move */
+  let moves = (have && have.chainMoves) || {};
+  let movesRead = 0;
+  if (D) {
+    try {
+      const r = await readChainMoves(chainVolumes(D), moves);
+      moves = r.moves; movesRead = r.read;
+    } catch { /* keep the last readings */ }
+  }
+  const chains = D ? chainsFrom(D, moves) : [];
   const pads = F ? await padRevenue(padsFrom(F, D), have) : [];
   /* Prediction needs the dexs side; casinos need the protocol list. The fees
      side only decorates either. */
@@ -430,6 +488,7 @@ export async function refreshFlows(store, force = false) {
     pads: keep(pads, 'pads'),
     prediction: keep(prediction, 'prediction'),
     casinos: keep(casinos, 'casinos'),
+    chainMoves: moves,
   };
   if (!next.chains.length && !next.pads.length && !next.prediction.length && !next.casinos.length) {
     return { chains: 0, pads: 0, prediction: 0, casinos: 0, error: 'every upstream empty' };
@@ -440,6 +499,7 @@ export async function refreshFlows(store, force = false) {
     chains: next.chains.length, pads: next.pads.length,
     prediction: next.prediction.length, casinos: next.casinos.length,
     dexs: dexs.status, fees: fees.status, protos: protos.status,
+    chainMovesRead: movesRead, chainMoves: Object.keys(moves).length,
   };
 }
 

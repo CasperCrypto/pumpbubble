@@ -135,6 +135,36 @@ export function pickNew(rows, cursors = {}, { now = Date.now(), seen = null, max
   return { sigs: all.slice(0, max).map(x => x.r.signature), next, skipped: Math.max(0, all.length - max) };
 }
 
+/* An item refused for speed rather than for what it asked. Alchemy's free
+   tier words it "Your app has exceeded its compute units per second
+   capacity", and does it per item: a batch of fourteen address reads came
+   back half answered, half refused (2026-12-05). */
+export const LIMITED = /too many|rate limit|429|compute units per second|capacity/i;
+
+/* Re-ask the items a burst cap refused, a few at a time with a pause between,
+   once. Those addresses were otherwise read only on a later poll, and buys
+   older than MAX_AGE_S by then were dropped as history. */
+export const RETRY_CHUNK = 4;
+export const RETRY_GAP_MS = 400;
+export async function fillLimited(url, reqs, res, fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms))) {
+  if (!Array.isArray(res) || !(res.errors || []).some(m => LIMITED.test(m))) return res;
+  const idx = [];
+  res.forEach((x, i) => { if (x == null) idx.push(i); });
+  let retried = 0, filled = 0;
+  for (let k = 0; k < idx.length; k += RETRY_CHUNK) {
+    await wait(RETRY_GAP_MS);
+    const part = idx.slice(k, k + RETRY_CHUNK);
+    retried += part.length;
+    try {
+      const got = await rpcCall(url, part.map(i => reqs[i]), fetcher);
+      part.forEach((i, j) => { if (got[j] != null) { res[i] = got[j]; filled++; } });
+    } catch { break; }                                   // still refused: the next poll tries
+  }
+  res.errors = res.errors.slice(filled);
+  res.retried = retried; res.filled = filled;
+  return res;
+}
+
 /* One JSON-RPC request (single or batch) to one endpoint. A rate limit throws
    with `.limited`; a refused batch with `.noBatch`. A batch answers in
    request order, with null where an item failed. */
@@ -165,7 +195,7 @@ export async function rpcCall(url, body, fetcher = fetch, ms = 8000) {
       .map(x => String(x ? (x.error.message || JSON.stringify(x.error)) : 'no answer for an item').slice(0, 120));
     if (out.errors.length === body.length && body.length) {
       const e = new Error(host(url) + ' ' + out.errors[0]);
-      if (/too many|rate limit|429/i.test(out.errors[0])) e.limited = true;
+      if (LIMITED.test(out.errors[0])) e.limited = true;
       throw e;
     }
     return out;
@@ -217,7 +247,7 @@ export const SINGLE_MAX = 5;
 export async function readTxs(eps, url, sigs, fetcher = fetch) {
   const reqs = sigs.map((s, i) => ({ jsonrpc: '2.0', id: 100 + i, method: 'getTransaction', params: [s, TX_OPTS] }));
   if (!eps.single.has(url)) {
-    try { return await rpcCall(url, reqs, fetcher); }
+    try { return await fillLimited(url, reqs, await rpcCall(url, reqs, fetcher), fetcher); }
     catch (e) { if (!e.noBatch) throw e; eps.single.add(url); }
   }
   return Promise.all(reqs.map((q, i) => i >= SINGLE_MAX ? null
@@ -254,13 +284,15 @@ export async function poll(addrs, cursors, eps, { now = Date.now(), seen = null,
     jsonrpc: '2.0', id: i + 1, method: 'getSignaturesForAddress',
     params: [a, cursors[a] ? { limit: SIG_LIMIT, until: cursors[a], commitment: 'confirmed' } : { limit: 1, commitment: 'confirmed' }],
   }));
-  const { url, res } = await firstAnswer(eps, reqs, fetcher, now);
+  const { url, res: res0 } = await firstAnswer(eps, reqs, fetcher, now);
+  const res = await fillLimited(url, reqs, res0, fetcher);
   const rows = {};
   addrs.forEach((a, i) => { rows[a] = Array.isArray(res[i]) ? res[i] : null; });
   /* what each address answered (a count, or x for a failed item), and the
      first item error — for /api/tg/status, because a quiet poll and a broken
      one otherwise look the same */
-  const diag = { rows: addrs.map(a => Array.isArray(rows[a]) ? rows[a].length : 'x'), warn: (res.errors || [])[0] || '' };
+  const diag = { rows: addrs.map(a => Array.isArray(rows[a]) ? rows[a].length : 'x'), warn: (res.errors || [])[0] || '',
+    retried: res.retried || 0, filled: res.filled || 0 };
   const keep = {};
   for (const a of addrs) if (cursors[a]) keep[a] = cursors[a];       // addresses nobody follows any more fall away
   const picked = pickNew(rows, keep, { now, seen, prefer });

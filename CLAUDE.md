@@ -207,6 +207,16 @@ smoke test's post-deploy 502s.
 
 ## The request budget
 
+**The cron runs one job group a minute** (2026-12-05, `scheduled()` in worker/index.js, trigger
+`* * * * *`). It ran every job every five minutes in one invocation, and a free-plan invocation may
+make 50 outbound requests: the pump.fun feed (~17), stock windows (~30), Base, flows and the casino
+sweep (~20) did not fit, and everything late in the list failed on "Too many subrequests" — the ETF
+tab's `lastError` said so, its last good read hours old. Now minute % 5 picks the group (0 feeds,
+boost sweep, history · 1 stock windows, Robinhood discovery · 2 Base, flows, majors windows ·
+3 casinos, ETF, compute power · 4 watcher re-arm, Telegram webhook, X poster), each job in its own
+try, failures logged as `{ev:'cron-error', job}`. Every job still runs every five minutes; the
+extra invocations are ~1,150 a day against 100,000.
+
 **On the free plan every Worker invocation counts against 100,000 a day, per account**: every API
 call, every `/api/img`, every Telegram and Helius webhook delivery, every cron tick. Static files
 (the page, CSS, `public/*`) are free and unlimited — which is why the map's shell still loaded while
@@ -349,7 +359,8 @@ tighten the volume rule, re-check bonding mode first — an earlier version hid 
 the map re-fetches it every 15 s and full-precision doubles were about a fifth of the payload.
 Integers, ids and timestamps pass untouched. `?source=` also accepts names people type
 (`launchpads`, `crypto`, `radar`…; `ALIASES` in sources.mjs) — `launchpads` used to answer with the
-pump.fun feed under a 200.
+pump.fun feed under a 200. **The API reads the table too** (`aliasOf()` in `resolveSource`): until
+2026-12-05 only `sourceOf()` did, so `/api/tokens?source=launchpads` still served pump.fun coins.
 
 ## Sources
 
@@ -1803,7 +1814,7 @@ to which one is busy; TVL would have said neither exists.
 
 | view | size | colour | 1W |
 |---|---|---|---|
-| Chains | 24h DEX volume | volume-weighted `change_1d` of the venues on it | volume-weighted week over week; no 1M |
+| Chains | 24h DEX volume | the chain's own `change_1d` from `/overview/dexs/<chain>` | its own `change_7dover7d`; no 1M |
 | Launchpads | 24h fees | `change_1d`, or the day against the trailing weekly average | `change_7dover7d`; 1M `change_30dover30d` |
 | Prediction | 24h volume wagered | `change_1d` | `change_7dover7d`; 1M `change_30dover30d` |
 | Casinos | hot-wallet balance (off-chain casinos) / bankroll TVL (on-chain) | own history / `change_1d` | own history / `change_7d` (TVL, point to point) |
@@ -1921,6 +1932,13 @@ come from our own history points and are **null until a point that old exists**;
 run for an hour does not get to claim a daily move. One KV write per tick; a wallet that fails to
 read keeps its last value with the error attached, so a bad RPC minute cannot zero a casino.
 
+Tron reads TronGrid, then PublicNode's keyless node (`getaccount` + a `balanceOf` constant call per
+stablecoin, `tronParam()`): Tronscan's API, the old fallback, answers 401 to keyless callers since
+December 2026. A casino whose known wallets hold under `MIN_HOT_USD` ($10K) is hidden — BC.Game's
+one wallet held $1,132 and Sportsbet.io's $11, which says something false about either. Checked
+2026-12-05 by re-reading every wallet from a cloud machine: the site's totals matched within a few
+percent (Rainbet $33.0M vs $33.2M, Packdraw exact).
+
 Both kinds share the map because both are *what the house holds where we can see it*:
 
 What DefiLlama does list is 38 on-chain casinos ("Luck Games"), and **this is the one flow view
@@ -1936,7 +1954,16 @@ the third DefiLlama fetch (`/protocols`, the full list) rides the same twenty-mi
 
 Chain volume comes from each DEX's `breakdown24h`, which is `{chain: {protocol: volume}}` — the
 exact split. Dividing a multi-chain protocol's total by how many chains it lists would credit Solana
-and a testnet equally.
+and a testnet equally. `off_chain` (Kalshi, Polymarket US) is not a chain and is dropped.
+
+**A chain's colour is its own page, never a mix of its venues** (fixed 2026-12-05). It used to be
+each venue's *global* `change_1d` weighted by its volume on the chain — a protocol's global change
+is not its change on one chain, and one tiny venue wrecks the average: SMARDEX USDN, $2.3M at
++61,417%, put Ethereum at +86% the day DefiLlama's Ethereum page said +1.6%; Robinhood read +44%
+against −16.7%. Now `readChainMoves()` reads `/overview/dexs/<chain>` (~300 KB each) for the five
+most overdue of the top 30 on each flows refresh (every 20 min), kept in the flows blob as
+`chainMoves` (no extra KV write), used for six hours, and a chain not read lately is **grey**.
+Read chains also take that page's volume, so size and colour come from one answer.
 
 The two responses are 1.8MB and 4.1MB, so a cron tick aggregates them to a few KB in KV and the map
 reads that. A side that comes back empty never overwrites a side we already had.
@@ -2609,7 +2636,11 @@ and LeoRPC refused without a key. **By 2026-10-05 the keyless three refused Clou
 own "Your IP or provider is blocked", the other two 429 — so the watcher needs a key: `SOL_POLL_RPC`,
 or `ALCHEMY_KEY`, which the EVM watchers already read and which now puts Alchemy's Solana endpoint
 first as well (one free sign-up for every chain's alerts). While everything refuses it backs off to
-three minutes. Cursors older than ten minutes are dropped on load: after the two-day stop PublicNode
+three minutes. **Alchemy's free tier refuses part of a batch per item** ("exceeded its compute
+units per second capacity"): on 2026-12-05 half of the fourteen address reads in each poll came
+back refused, so those tokens' buys waited for a later poll or aged past MAX_AGE_S. `fillLimited()`
+re-asks the refused items four at a time with a 400 ms pause, once, for both the signature reads
+and the transaction batch; `diag.retried` / `diag.filled` on `/api/tg/status` count it. Cursors older than ten minutes are dropped on load: after the two-day stop PublicNode
 answered "Transaction … not found" to the old `until`, and the watcher failed every poll on it. **Probed from a laptop only** — a throwaway probe Worker was not
 allowed — so `/api/tg/status` → `sol` (`rpc`, `lastReadS`, `error`) is where Cloudflare's egress
 shows. `SOL_POLL_RPC` (secret) puts a keyed URL first; Helius's own RPC is never polled, its

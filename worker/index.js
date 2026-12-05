@@ -1224,75 +1224,88 @@ export default {
   },
 
   /* Cron keeps a warm snapshot and a persisted history even with no traffic,
-     so the first visitor of the day does not wait on a cold fetch. */
+     so the first visitor of the day does not wait on a cold fetch.
+
+     **One job group a minute, not everything every five.** A free-plan
+     invocation may make 50 outbound requests, and the cron used to run every
+     job in one: the pump.fun feed (~17), stock windows (~30), Base, flows,
+     casino wallets (~20)… By 2026-12-05 the jobs at the end of the list were
+     failing on "Too many subrequests" — the ETF tab's last good read was hours
+     old, and the casino sweep, the bot's webhook check and the X poster sat
+     behind it. The trigger now fires every minute and each minute runs one
+     group, so every job still runs every five minutes and each group has the
+     whole allowance to itself. One job's failure never skips the rest. */
   async scheduled(event, env, execCtx) {
     const ctx = await makeCtx(env, execCtx);
+    const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
+    const run = async (name, fn) => {
+      try { await fn(); } catch (e) { console.log(JSON.stringify({ ev: 'cron-error', job: name, error: String(e && e.message || e).slice(0, 200) })); }
+    };
+    const hit = path => handle(new Request('https://pumpbubble.fun' + path), ctx);
     execCtx.waitUntil((async () => {
-      /* first, before the heavy work: make sure every polling object is
-         running — a tick cut off later must not leave them stopped */
-      await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick')]
-        .filter(Boolean).map(p => p.catch(() => null)));
-      try {
-        await handle(new Request('https://pumpbubble.fun/api/tokens'), ctx);
-        /* Keep the whole-market feed warm too. /market renders from it, and a
-           cold CoinGecko fetch is several seconds — which a crawler counts
-           against the page and a visitor simply waits through. */
-        await handle(new Request('https://pumpbubble.fun/api/tokens?source=majors'), ctx);
-        /* Reconcile payments whose buyer never came back to the tab. Without
-           this a correct payment can sit unclaimed indefinitely — which is
-           exactly what happened in production before the sweep existed. */
-        await handle(new Request('https://pumpbubble.fun/api/boost/sweep'), ctx);
-        /* One slice of stock long-windows per tick. The whole universe warms up
-           over roughly half an hour and then only refreshes daily. */
-        await handle(new Request('https://pumpbubble.fun/api/stocks/windows'), ctx);
-        await handle(new Request('https://pumpbubble.fun/api/majors/windows'), ctx);
-        /* One tick's worth of Robinhood Chain discovery. The chain has no
-           endpoint that ranks it, so the list is widened a little at a time. */
-        await handle(new Request('https://pumpbubble.fun/api/robinhood/discover'), ctx);
-        /* One slice of Base pricing, and the token list once a day. */
-        await handle(new Request('https://pumpbubble.fun/api/base/sweep'), ctx);
-        /* Chain and launchpad flows, rebuilt every twenty minutes. */
-        await handle(new Request('https://pumpbubble.fun/api/flows/refresh'), ctx);
-        /* Power prices on the Compute map refresh in the ComputeDO whenever
-           anyone opens the map; this nudge keeps them moving when nobody does
-           (one small request; the object reads only what is due). */
-        if (env.COMPUTE) await env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/power').catch(() => {});
-        /* ETF flows: the open Bitcoin file every two hours, and with
-           SOSO_API_KEY a few SoSoValue reads per tick (20 a minute is its limit). */
-        await etfTick(makeStore(env), env).catch(() => null);
-        /* One slice of casino hot wallets per tick. */
-        await handle(new Request('https://pumpbubble.fun/api/casinos/sweep'), ctx);
-        /* Telegram buybot: registers its webhook once TG_BOT_TOKEN exists. A
-           no-op without the token and a one-call check with it. */
-        await handle(new Request('https://pumpbubble.fun/api/tg/ensure'), ctx);
-        /* The callers' watcher runs on its own alarm; this only restarts it if
-           a deploy or an error ever lost it. */
-        if (ctx.callers) await ctx.callers('tick').catch(() => null);
-        /* the Solana buy watcher, likewise: a deploy restarts it, this only
-           makes sure it is running while groups follow a token */
-        if (ctx.sol) await ctx.sol('tick').catch(() => null);
-        if (ctx.insiders) await ctx.insiders('tick').catch(() => null);
-        /* Marketing. Silent unless four X secrets are set, and rate-limited
-           inside itself rather than by how often this fires. */
-        await xbotTick(env, makeStore(env), async () => {
-          /* Only reached once the poster has decided it is actually going to
-             post, so this is three cached snapshot reads a day, not per tick. */
-          const feed = async (src) => {
-            try {
-              const r = await handle(new Request(
-                'https://pumpbubble.fun/api/tokens?source=' + src), ctx);
-              const j = await r.json();
-              return (j && j.tokens) || [];
-            } catch { return []; }
-          };
-          const [pumpfun, majors, stocks] = await Promise.all(
-            [feed('pumpfun'), feed('majors'), feed('stocks')]);
-          return { pumpfun, majors, stocks };
-        });
-        /* history on the quarter hours only (see HIST_SAVE_EVERY) */
-        if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() % 15 < 5) await saveHist(env);
-        await flushStats(makeStore(env));
-      } catch { /* next tick will retry */ }
+      switch (minute % 5) {
+        case 0:
+          /* first: make sure every polling object is running — a tick cut off
+             later must not leave them stopped */
+          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick')]
+            .filter(Boolean).map(p => p.catch(() => null)));
+          await run('tokens', () => hit('/api/tokens'));
+          /* Keep the whole-market feed warm too. /market renders from it. */
+          await run('majors', () => hit('/api/tokens?source=majors'));
+          /* Reconcile payments whose buyer never came back to the tab. */
+          await run('boost-sweep', () => hit('/api/boost/sweep'));
+          /* history on the quarter hours only (see HIST_SAVE_EVERY) */
+          if (minute % 15 === 0) await run('hist', () => saveHist(env));
+          await run('stats', () => flushStats(makeStore(env)));
+          break;
+        case 1:
+          /* One slice of stock long-windows per tick (~30 requests). */
+          await run('stocks-windows', () => hit('/api/stocks/windows'));
+          /* Robinhood Chain discovery, a little at a time. */
+          await run('rh-discover', () => hit('/api/robinhood/discover'));
+          break;
+        case 2:
+          /* One slice of Base pricing, and the token list once a day. */
+          await run('base-sweep', () => hit('/api/base/sweep'));
+          /* Chain, launchpad, prediction and casino flows, every twenty
+             minutes, plus a few chains' own pages for their moves. */
+          await run('flows', () => hit('/api/flows/refresh'));
+          /* Every crypto long window, once a day. */
+          await run('majors-windows', () => hit('/api/majors/windows'));
+          break;
+        case 3:
+          /* One slice of casino hot wallets per tick. */
+          await run('casinos', () => hit('/api/casinos/sweep'));
+          /* ETF flows: the open Bitcoin file every two hours, and with
+             SOSO_API_KEY a few SoSoValue reads per tick. */
+          await run('etf', () => etfTick(makeStore(env), env));
+          /* Power prices on the Compute map: the object reads only what is due. */
+          if (env.COMPUTE) await run('compute', () => env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/power'));
+          break;
+        case 4:
+          /* the watchers again, so a lost alarm waits at most a few minutes */
+          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick')]
+            .filter(Boolean).map(p => p.catch(() => null)));
+          /* Telegram buybot: registers its webhook once TG_BOT_TOKEN exists. */
+          await run('tg-ensure', () => hit('/api/tg/ensure'));
+          /* Marketing. Silent unless four X secrets are set, and rate-limited
+             inside itself rather than by how often this fires. */
+          await run('xbot', () => xbotTick(env, makeStore(env), async () => {
+            /* Only reached once the poster has decided it is actually going to
+               post, so this is three cached snapshot reads a day, not per tick. */
+            const feed = async (src) => {
+              try {
+                const r = await hit('/api/tokens?source=' + src);
+                const j = await r.json();
+                return (j && j.tokens) || [];
+              } catch { return []; }
+            };
+            const [pumpfun, majors, stocks] = await Promise.all(
+              [feed('pumpfun'), feed('majors'), feed('stocks')]);
+            return { pumpfun, majors, stocks };
+          }));
+          break;
+      }
     })());
   },
 };

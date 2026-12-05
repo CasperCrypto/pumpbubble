@@ -100,18 +100,52 @@ async function tronBalances(addr) {
       }
     }
   } catch { /* fall through */ }
-  /* Tronscan's public API, when TronGrid will not talk to the shared egress. */
-  const r2 = await fetch('https://apilist.tronscanapi.com/api/accountv2?address=' + encodeURIComponent(addr), {
-    headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT),
+  /* PublicNode's keyless Tron node: the account for TRX, and each stablecoin's
+     balanceOf through a constant call. Tronscan's public API was the fallback
+     until it started answering 401 to keyless callers (2026-12-05), which left
+     a Tron wallet frozen at its last reading whenever TronGrid refused. */
+  return tronNodeBalances(addr);
+}
+
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+/* base58 Tron address -> the 20-byte account as 64 hex characters, the
+   shape an ABI-encoded address parameter takes */
+export function tronParam(addr) {
+  let n = 0n;
+  for (const ch of String(addr)) {
+    const i = B58.indexOf(ch);
+    if (i < 0) throw new Error('bad tron address');
+    n = n * 58n + BigInt(i);
+  }
+  /* 21 bytes of address (0x41 + 20) and a 4-byte checksum */
+  const hex = n.toString(16).padStart(50, '0');
+  if (hex.slice(0, 2) !== '41') throw new Error('bad tron address');
+  return hex.slice(2, 42).padStart(64, '0');
+}
+
+const TRON_NODE = 'https://tron-rpc.publicnode.com';
+async function tronPost(path, body) {
+  const r = await fetch(TRON_NODE + path, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT),
   });
-  if (!r2.ok) throw new Error('tron ' + r2.status);
-  const j2 = await r2.json();
-  const out = { TRX: num(j2.balance) / 1e6 };
-  for (const t of j2.withPriceTokens || j2.trc20token_balances || []) {
-    const id = t.tokenId || t.tokenAddress || '';
-    for (const [sym, cc] of Object.entries(TRC20)) {
-      if (id === cc) out[sym] = num(t.balance) / 10 ** num(t.tokenDecimal != null ? t.tokenDecimal : 6);
-    }
+  if (!r.ok) throw new Error('tron node ' + r.status);
+  return r.json();
+}
+
+async function tronNodeBalances(addr) {
+  const acct = await tronPost('/wallet/getaccount', { address: addr, visible: true });
+  if (!acct || typeof acct !== 'object') throw new Error('tron node: no account');
+  const out = { TRX: num(acct.balance) / 1e6 };
+  const param = tronParam(addr);
+  for (const [sym, contract] of Object.entries(TRC20)) {
+    const j = await tronPost('/wallet/triggerconstantcontract', {
+      owner_address: addr, contract_address: contract,
+      function_selector: 'balanceOf(address)', parameter: param, visible: true,
+    });
+    const h = j && Array.isArray(j.constant_result) && j.constant_result[0];
+    if (typeof h !== 'string' || !/^[0-9a-f]+$/i.test(h)) throw new Error('tron node: ' + sym + ' unread');
+    out[sym] = Number(BigInt('0x' + (h || '0'))) / 1e6;
   }
   return out;
 }
@@ -235,6 +269,12 @@ function changeSince(hist, casino, nowUsd, ago, slack) {
   return (nowUsd / best.v - 1) * 100;
 }
 
+/* Below this the wallets we know are retired, not the casino small: on
+   2026-12-05 BC.Game's one known wallet held $1,132 and Sportsbet.io's two
+   held $11, and a bubble reading "BC.Game $1K" says something false about
+   BC.Game. Hidden until a live wallet is added to the registry. */
+export const MIN_HOT_USD = 10_000;
+
 /* Rows for the map, one per casino, in the same shape flows.mjs uses. */
 export async function hotCasinoRows(store) {
   const blob = await loadHot(store);
@@ -242,7 +282,7 @@ export async function hotCasinoRows(store) {
   const { by } = totals(blob);
   const out = [];
   for (const [casino, c] of Object.entries(by)) {
-    if (!(c.usd > 0)) continue;
+    if (!(c.usd >= MIN_HOT_USD)) continue;
     const name = clean(casino, 24);
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const site = SITES[casino] || '';
