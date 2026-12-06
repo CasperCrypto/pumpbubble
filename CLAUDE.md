@@ -310,6 +310,17 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   sideways row the fifteen tabs pushed every control past the right edge of a 1440 screen, with
   no scrollbar and a wheel that scrolls down. The phone keeps its single swipeable row (he
   considers it right). Check 1024, 1280 and 1440 after adding a tab or a toolbar link.
+- **The tabs are five groups** (2026-12-06, asked as "more order in tabs — so many, similar
+  categories — but easy access"): Markets (pump.fun, Crypto, Stocks, Base, Robinhood, Compute,
+  Cards) · Discover (Trending, Signals, Fresh, Tap wars) · Smart money (Traders, Calls, Insiders) ·
+  Perps & macro (Perps, Liquidations, ETF flows, Calendar) · Money flows (Chains, Launchpads,
+  Prediction, Casinos). Each group is its own `.seg.tgrp` pill inside `#mode`, its name in small
+  capitals at the front (`.tgl`); every tab is still one tap. A desktop wraps whole groups; the
+  phone keeps its one swipeable row, with a grid button (`#allTabs`, sticky at the row's left)
+  that opens **All tabs** (`#tabSheet`, `openTabs()`): every tab by group with a line each from
+  `TAB_DESC`, built from `#mode` when opened, so a new tab appears there by itself — give it a
+  `TAB_DESC` line. `wire()` clears `on` across the whole control, not the button's siblings,
+  because the tabs no longer share a parent. Markets lead because pump.fun is the default.
 - **Icons, not emoji, in the site's UI.** One hand-drawn line-icon sprite sits at the top of
   `public/index.html`'s body (`<symbol id="i-…">`), used through `ic(name, cls)`; the canvas draws
   the same shapes from the same path data (`icon2d`, `faceLabel`), so a bubble's face and a button
@@ -1469,8 +1480,10 @@ perpetual futures as bubbles, with a **Funding table** view (`S.mode='funding'`,
 ### The liquidation map (2026-12-06)
 
 `src/liqmap.mjs` (`LiqBook`, `liqView`), the `LiqDO` (`env.LIQ`, migration `v12-liq`),
-`/api/perps/liq?coin=BTC`, the Perps sub-bar's third view **Liquidation map** (`S.mode='liqmap'`,
-`renderLiqMap`, state in `LQ`), `?source=liquidations` / `&view=liquidations&coin=ETH`.
+`/api/perps/liq?coin=BTC`, its own **Liquidations** tab in Perps & macro (`S.mode='liqmap'`,
+`renderLiqMap`, state in `LQ`; it reads the Perps feed but lights its own tab — it was a third view
+under the Perps sub-bar for a day, and "why is it hidden there" was the verdict),
+`?source=liquidations&coin=ETH` (`source=perps&view=liquidations` still lands on it).
 `scripts/liqmap.test.mjs`. Asked as "liquidation maps is great", then "make great UI — maybe BTC
 only? what else and why?".
 

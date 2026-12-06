@@ -640,6 +640,46 @@ h3 .ic{vertical-align:-.12em}
 }
 /* a tab the server has not switched on: the touch rule above sets display */
 #mode button[hidden]{display:none}
+/* The tabs come in five groups, each a pill of its own with its name in
+   small capitals at the front: one tap per tab, and the eye can tell a
+   market from a table of people before reading every label. */
+#mode{display:flex;flex:0 0 auto;align-items:center;gap:6px}
+.tgrp{align-items:center}
+.tgl{flex:0 0 auto;padding:0 5px 0 9px;font-size:9.5px;font-weight:900;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--dim);opacity:.7;white-space:nowrap;user-select:none}
+#allTabs{display:none}
+@media (max-width:819px){
+  /* the grid button stays at the left edge while the row scrolls under it */
+  #allTabs{display:inline-flex;position:sticky;left:0;z-index:3;width:44px;padding:0;justify-content:center;
+    background:#0c1017;box-shadow:0 0 0 5px #0a0d12,-14px 0 0 5px #0a0d12,14px 0 14px -4px #0a0d12}
+  #allTabs .ic{width:18px;height:18px}
+}
+#tabSheet{
+  position:fixed;left:0;right:0;bottom:0;z-index:41;
+  transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.9,.25,1);
+  background:linear-gradient(180deg,rgba(16,20,28,.98),rgba(8,10,15,.99));
+  border-top:1px solid var(--line);border-radius:20px 20px 0 0;
+  padding:12px 14px calc(18px + var(--safe));
+  max-height:86vh;max-height:86dvh;overflow-y:auto;overscroll-behavior:contain;
+}
+#tabSheet.on{transform:translateY(0)}
+#tabSheet .grab{width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.18);margin:0 auto 10px}
+#tabSheet .tsHead{display:flex;align-items:center;justify-content:space-between;margin:0 2px 2px}
+#tabSheet .tsHead b{font-size:16px;font-weight:900}
+#tsClose{width:36px;height:36px;border-radius:999px;border:1px solid var(--line);background:var(--glass);color:var(--ink);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+#tsClose .ic{width:16px;height:16px}
+#tabSheet h4{margin:14px 2px 7px;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);font-weight:800}
+.tsGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.tsT{display:flex;gap:9px;align-items:flex-start;text-align:left;padding:10px 10px;min-height:58px;border-radius:13px;
+  border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;font:inherit}
+.tsT.on{border-color:rgba(40,224,140,.55);background:rgba(40,224,140,.10)}
+.tsT .ic{width:18px;height:18px;flex:0 0 auto;margin-top:1px;color:var(--mint2)}
+.tsT .tsDot{flex:0 0 auto;width:14px;height:14px;margin:2px 2px 0;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#b8ffd9,#28e08c 45%,#0b7a47);box-shadow:0 0 8px rgba(40,224,140,.45)}
+.tsT b{display:block;font-size:13.5px;font-weight:800;line-height:1.2}
+.tsT small{display:block;margin-top:2px;font-size:11px;line-height:1.3;color:var(--dim);font-weight:600}
+@media (min-width:820px){#tabSheet{display:none}}
 .iconbtn:hover{background:var(--glass2)}
 .iconbtn.act{border-color:rgba(40,224,140,.5);color:var(--mint2)}
 .iconbtn.sw{border-color:rgba(40,224,140,.4);color:var(--mint2)}
@@ -1035,7 +1075,8 @@ body.embed #brandbadge.on{display:flex}
      window is narrower), the controls under them. The phone keeps its
      single swipeable row. */
   #chips{flex-wrap:wrap;overflow-x:visible;row-gap:8px}
-  #mode{flex-wrap:wrap;border-radius:18px;max-width:100%}
+  #mode{flex-wrap:wrap;row-gap:6px;max-width:100%}
+  .tgrp{flex-wrap:wrap;max-width:100%;border-radius:18px}
   #subbar{flex-wrap:wrap;overflow-x:visible;row-gap:6px}
   /* the top bar's Swap is beside BOOST on every desktop width */
   #chips .iconbtn.sw{display:none}
@@ -1225,6 +1266,8 @@ body.embed #brandbadge.on{display:flex}
 <symbol id="i-code" viewBox="0 0 24 24"><path d="M8.5 7.5 4 12l4.5 4.5M15.5 7.5 20 12l-4.5 4.5M13.5 5l-3 14"/></symbol>
 <symbol id="i-bot" viewBox="0 0 24 24"><path d="M6.5 9h11A2.5 2.5 0 0 1 20 11.5v5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-5A2.5 2.5 0 0 1 6.5 9zM12 5.5V9M12 3.2a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM9 13.5v1M15 13.5v1M2 12.5v3M22 12.5v3"/></symbol>
 <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.4 2 4 13.6h5.6L9.2 22 20 10.2h-6.1z"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M18 12a6 6 0 1 1-12 0a6 6 0 1 1 12 0M13.6 12a1.6 1.6 0 1 1-3.2 0a1.6 1.6 0 1 1 3.2 0"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></symbol>
 <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9"/></symbol>
 <symbol id="i-radar" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9M17 12a5 5 0 1 1-5-5M12 12l7-7M12 12h.01"/></symbol>
@@ -1285,32 +1328,50 @@ body.embed #brandbadge.on{display:flex}
        nothing to a token that is forty minutes into its bonding curve. -->
   <!-- pump.fun is the identity and stays the default. The whole-market view is
        a second reason to visit, not a replacement for the first. -->
-  <div class="seg" id="mode">
+  <!-- The tabs, in five groups (2026-12-06). Twenty-odd tabs in one row read as
+       a wall; grouped, a first visitor can tell a market from a table of people.
+       Every tab is still one tap: on a desktop the groups wrap as whole pills,
+       on a phone they are one swipeable row, and the grid button at its left
+       opens all of them with a line each (tabSheet). -->
+  <button class="iconbtn" id="allTabs" type="button" aria-label="All tabs" title="All tabs"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg></button>
+  <div id="mode">
+    <div class="seg tgrp" data-g="markets"><span class="tgl">Markets</span>
+    <button data-mode="pumpfun" class="on">pump.fun</button>
+    <button data-mode="majors">Crypto</button>
+    <button data-mode="stocks">Stocks</button>
+    <button data-mode="base">Base</button>
+    <button data-mode="robinhood">Robinhood</button>
+    <button data-mode="compute"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Compute</button>
+    <!-- shown when the server says the feed is on (cardsOn in /api/tokens) -->
+    <button data-mode="cards" hidden><svg class="ic" aria-hidden="true"><use href="#i-cards"/></svg>Cards</button>
+    </div>
+    <div class="seg tgrp" data-g="discover"><span class="tgl">Discover</span>
     <button data-mode="trending"><svg class="ic" aria-hidden="true"><use href="#i-flame"/></svg>Trending</button>
     <!-- measured events across every market, with an AI brief (src/signals.mjs, src/aibrief.mjs) -->
     <button data-mode="signals" title="Volume surges, breakouts, sharp drops, buy and sell pressure and top-trader holdings across pump.fun, Base, crypto and stocks"><svg class="ic" aria-hidden="true"><use href="#i-radar"/></svg>Signals</button>
     <!-- new pump.fun coins that pass measured checks (src/core.mjs fetchFresh) -->
     <button data-mode="fresh" title="pump.fun coins under a day old that pass liquidity, holder, deployer, sell-side and real-trading checks"><svg class="ic" aria-hidden="true"><use href="#i-rocket"/></svg>Fresh</button>
-    <!-- shown when the server says the feed is on (cardsOn in /api/tokens) -->
-    <button data-mode="cards" hidden><svg class="ic" aria-hidden="true"><use href="#i-cards"/></svg>Cards</button>
     <button data-mode="taps"><svg class="ic" aria-hidden="true"><use href="#i-tap"/></svg>Tap wars</button>
+    </div>
+    <div class="seg tgrp" data-g="smart"><span class="tgl">Smart money</span>
     <button data-mode="smart"><svg class="ic" aria-hidden="true"><use href="#i-brain"/></svg>Traders</button>
     <button data-mode="calls"><svg class="ic" aria-hidden="true"><use href="#i-megaphone"/></svg>Calls</button>
     <button data-mode="insiders"><svg class="ic" aria-hidden="true"><use href="#i-landmark"/></svg>Insiders</button>
+    </div>
+    <div class="seg tgrp" data-g="macro"><span class="tgl">Perps &amp; macro</span>
+    <button data-mode="perps" title="Hyperliquid perpetual futures: open interest, funding and the 24h move, for crypto, stocks and commodities"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Perps</button>
+    <!-- the liquidation map (src/liqmap.mjs): read from Hyperliquid accounts, not modelled -->
+    <button data-mode="liqmap" title="Where leveraged positions on Hyperliquid get liquidated, read from the accounts themselves"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Liquidations</button>
     <!-- spot crypto ETF flows (src/etfflows.mjs): Bitcoin keyless, the other assets with SOSO_API_KEY -->
     <button data-mode="etf" title="Money into and out of the US spot Bitcoin ETFs (and Ether, Solana, XRP…), fund by fund, day by day"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>ETF flows</button>
-    <button data-mode="perps" title="Hyperliquid perpetual futures: open interest, funding and the 24h move, for crypto, stocks and commodities"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Perps</button>
     <button data-mode="calendar" title="FOMC meetings, economic releases (CPI, jobs, GDP, central banks) and big earnings this week"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg>Calendar</button>
-    <button data-mode="compute"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Compute</button>
-    <button data-mode="pumpfun" class="on">pump.fun</button>
-    <button data-mode="majors">Crypto</button>
-    <button data-mode="stocks">Stocks</button>
-    <button data-mode="robinhood">Robinhood</button>
-    <button data-mode="base">Base</button>
+    </div>
+    <div class="seg tgrp" data-g="flows"><span class="tgl">Money flows</span>
     <button data-mode="chains">Chains</button>
     <button data-mode="pads">Launchpads</button>
     <button data-mode="prediction">Prediction</button>
     <button data-mode="casinos">Casinos</button>
+    </div>
   </div>
   <div class="seg acc" id="tf">
     <button data-tf="h1" class="on">1H</button>
@@ -1435,7 +1496,6 @@ body.embed #brandbadge.on{display:flex}
   <div class="seg" id="ppView">
     <button data-ppv="perps" class="on">Bubbles</button>
     <button data-ppv="funding"><span class="sb-full">Funding table</span><span class="sb-short">Funding</span></button>
-    <button data-ppv="liqmap"><span class="sb-full">Liquidation map</span><span class="sb-short">Liqs</span></button>
   </div>
   <div class="seg" id="ppGrp">
     <button data-pg="all" class="on">All</button>
@@ -1534,6 +1594,14 @@ body.embed #brandbadge.on{display:flex}
   <div class="frow" id="szRow" hidden><label>Size by</label></div>
   <div class="frow" id="moreRow" hidden><label>More from pumpbubble</label><div class="morelinks" id="moreLinks"></div></div>
   <button id="sheetDone">Show bubbles</button>
+</div>
+
+<!-- ================= all tabs (phone) =================
+     Built from #mode when opened, so a tab added there appears here by itself. -->
+<div id="tabSheet" role="dialog" aria-label="All tabs">
+  <div class="grab"></div>
+  <div class="tsHead"><b>All tabs</b><button type="button" id="tsClose" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div id="tsBody"></div>
 </div>
 
 <!-- Attribution on free embeds. This is the price of the free tier and the
@@ -1751,9 +1819,10 @@ function feedId(){
   if(PERP_MODES.has(S.mode))return 'perps';
   return S.mode;
 }
-/* Top traders lives under the Smart money tab, so either view lights it */
+/* Top traders lives under the Smart money tab, so either view lights it;
+   the liquidation map is a tab of its own, though it reads the Perps feed */
 function lightMode(){
-  const m=S.mode==='traders'?'smart':(S.mode==='callers'||S.mode==='kols')?'calls':CARD_MODES.has(S.mode)?'cards':PERP_MODES.has(S.mode)?'perps':S.mode;
+  const m=S.mode==='traders'?'smart':(S.mode==='callers'||S.mode==='kols')?'calls':CARD_MODES.has(S.mode)?'cards':S.mode==='funding'?'perps':S.mode;
   document.querySelectorAll('#mode [data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   if(typeof showActiveTab==='function')requestAnimationFrame(showActiveTab);
 }
@@ -1802,7 +1871,7 @@ function subbar(){
   document.getElementById('ccView').style.display=cc?'':'none';
   document.getElementById('cpView').style.display=cp?'':'none';
   document.getElementById('cpGrp').style.display=cp&&!mapOn()?'':'none';
-  document.getElementById('ppView').style.display=pp?'':'none';
+  document.getElementById('ppView').style.display=pp&&S.mode!=='liqmap'?'':'none';
   document.getElementById('ppGrp').style.display=pp&&S.mode!=='liqmap'?'':'none';
   document.getElementById('calView').style.display=cal?'':'none';
   document.getElementById('smView').style.display=sm?'':'none';
@@ -3020,7 +3089,7 @@ let PP_SORT='oi';
 const PP_SORTS=[['oi','Open interest'],['hi','Longs pay most'],['lo','Shorts pay most'],['vol','Volume'],['h24','24h move']];
 function perpUrl(){
   try{const u=new URL(location.href);
-    if(PERP_MODES.has(S.mode)){u.searchParams.set('source','perps');if(S.mode==='perps')u.searchParams.delete('view');else u.searchParams.set('view',S.mode==='liqmap'?'liquidations':'funding');if(S.mode==='liqmap'&&LQ.coin!=='BTC')u.searchParams.set('coin',LQ.coin);else u.searchParams.delete('coin')}
+    if(PERP_MODES.has(S.mode)){u.searchParams.set('source',S.mode==='liqmap'?'liquidations':'perps');if(S.mode==='funding')u.searchParams.set('view','funding');else u.searchParams.delete('view');if(S.mode==='liqmap'&&LQ.coin!=='BTC')u.searchParams.set('coin',LQ.coin);else u.searchParams.delete('coin')}
     history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
 }
 function renderFundingTable(box,list){
@@ -4734,6 +4803,7 @@ function cardExtras(t){
 document.getElementById('cClose').onclick=()=>closeAll();
 function closeAll(){
   card.classList.remove('on');sheet.classList.remove('on');scrim.classList.remove('on');
+  document.getElementById('tabSheet').classList.remove('on');
 }
 scrim.onclick=closeAll;
 /* The share page carries an Open Graph card showing the number, which is what
@@ -5105,10 +5175,42 @@ function showActiveTab(){
   if(r.left<c.left+8||r.right>c.right-24)row.scrollTo({left:row.scrollLeft+r.left-c.left-(c.width-r.width)/2,behavior:'smooth'});
 }
 
+/* All tabs, a line each: the phone's row is one swipe of twenty-odd names,
+   and a name like "Insiders" or "Prediction" says little until it is read. */
+const TAB_DESC={
+  pumpfun:'Every pump.fun coin by market cap',majors:'The top 250 coins',stocks:'Every US-listed company',
+  base:'Tokens trading on Base',robinhood:'Tokens on Robinhood Chain',compute:'GPU prices, AI chips, compute tokens',
+  cards:'Graded card packs on Solana',trending:'What is trading hardest right now',signals:'Surges, breakouts, buy pressure',
+  fresh:'New coins that pass the checks',taps:'Tap a token to win it an ad',smart:'pump.fun’s top traders and their bags',
+  calls:'Live calls, best callers, paid KOLs',insiders:'Congress, CEOs, big funds, Strategy',perps:'Hyperliquid open interest and funding',
+  liqmap:'Where leveraged positions get wiped',etf:'Money in and out of crypto ETFs',calendar:'FOMC, CPI, jobs, earnings',
+  chains:'DEX volume by chain',pads:'Launchpads by fees earned',prediction:'Prediction markets by volume',casinos:'What crypto casinos hold'
+};
+function openTabs(){
+  const body=document.getElementById('tsBody');
+  body.innerHTML=[...document.querySelectorAll('#mode .tgrp')].map(g=>{
+    const tiles=[...g.querySelectorAll('button[data-mode]')].filter(b=>!b.hidden).map(b=>{
+      const ic=b.querySelector('svg');
+      return `<button type="button" class="tsT${b.classList.contains('on')?' on':''}" data-go="${esc(b.dataset.mode)}">${ic?ic.outerHTML:'<i class="tsDot"></i>'}<span><b>${esc(b.textContent.trim())}</b><small>${esc(TAB_DESC[b.dataset.mode]||'')}</small></span></button>`;
+    }).join('');
+    return tiles?`<h4>${esc(g.querySelector('.tgl').textContent)}</h4><div class="tsGrid">${tiles}</div>`:'';
+  }).join('');
+  document.getElementById('tabSheet').classList.add('on');scrim.classList.add('on');
+}
+document.getElementById('allTabs').onclick=openTabs;
+document.getElementById('tsClose').onclick=()=>closeAll();
+document.getElementById('tsBody').addEventListener('click',e=>{
+  const t=e.target.closest('[data-go]');if(!t)return;
+  closeAll();
+  const b=document.querySelector('#mode [data-mode="'+CSS.escape(t.dataset.go)+'"]');
+  if(b&&!b.classList.contains('on'))b.click();
+});
+
 function wire(id,fn){
   document.getElementById(id).addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b)return;
-    [...b.parentNode.children].forEach(x=>x.classList.remove('on'));
+    /* the whole control, not the button's siblings: the tabs sit in groups */
+    e.currentTarget.querySelectorAll('button').forEach(x=>x.classList.remove('on'));
     b.classList.add('on');fn(b);
   });
 }
@@ -6246,7 +6348,7 @@ addEventListener('keydown',e=>{
   if(sveil.classList.contains('on'))closeShare();
   else if(tlveil.classList.contains('on'))closeLookup();
   else if(veil.classList.contains('on'))closeVeil();
-  else if(card.classList.contains('on')||sheet.classList.contains('on'))closeAll();
+  else if(card.classList.contains('on')||sheet.classList.contains('on')||document.getElementById('tabSheet').classList.contains('on'))closeAll();
 });
 /* The tab and filter rows scroll sideways when they overflow, which a mouse
    wheel never did: on a narrow desktop window everything past the fold was
