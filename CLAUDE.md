@@ -329,6 +329,21 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   (~200px) to two. `syncSubrows()` hides a `.subrow` with nothing showing (`subbar()` wraps
   `subbar0()` to call it). The note under them is two lines, a tap shows the rest. The tab row's
   pills are 40px on a phone, and a group's name in the row opens All tabs at that group.
+- **Motion answers real events, never decorates data** (2026-12-06, asked as "dopamine boost, epic,
+  smooth"). A bubble whose market cap moved ≥0.3% since the last read of the *same* feed sends a
+  ring (`t.ping`, drawn in `draw()`, green/red, stronger for a bigger move; ≥5% also throws
+  `sparks()`); measured on the pump.fun tab: 13 of 100 bubbles over two refreshes, not a strobe.
+  It is a difference between two real reads — **no number is ever tweened between them**, which
+  would print figures nobody measured. A paid boost confirmed → `celebrate()` (gold shockwave,
+  fountain, buzz); a swap that went through → `cheer()` in swap.html; a tap → a squish and an 8 ms
+  vibration; a Tap wars tap → sparks; a header figure that changed flashes once (`.bump`, a
+  MutationObserver). The selected tab glows mint and pops; the card's contents arrive in a stagger;
+  two slow colour washes drift behind the page (`body::before`, transform only). All of it stops
+  under `prefers-reduced-motion`. The display face is **Archivo Black** (the share cards' font),
+  subset to Latin, 17 KB, self-hosted at `/fonts/archivo-black.woff2` with its OFL licence beside
+  it (`pyftsubset src/assets/archivo-black.ttf … --flavor=woff2`), used for the wordmark, header
+  figures and the card's numbers — not on the canvas, whose bubble labels are sized for the
+  narrower system face. It is wider, so the wordmark shrinks under 400px to keep BOOST on screen.
 - **Icons, not emoji, in the site's UI.** One hand-drawn line-icon sprite sits at the top of
   `public/index.html`'s body (`<symbol id="i-…">`), used through `ic(name, cls)`; the canvas draws
   the same shapes from the same path data (`icon2d`, `faceLabel`), so a bubble's face and a button

@@ -271,7 +271,10 @@ a{color:inherit}
 .okc{width:60px;height:60px;margin:2px auto 14px;border-radius:50%;display:grid;place-items:center;
   font-size:28px;font-weight:900;color:#04210f;background:linear-gradient(180deg,#3df09b,#0fae66);
   box-shadow:0 0 36px rgba(40,224,140,.45)}
-#done h2{margin:0;font-size:21px;font-weight:900;letter-spacing:-.02em}
+@font-face{font-family:'Archivo Black';src:url(/fonts/archivo-black.woff2) format('woff2');font-display:swap}
+#done h2{margin:0;font-size:21px;font-weight:400;letter-spacing:-.01em;font-family:'Archivo Black',ui-sans-serif,sans-serif}
+#done.pop{animation:dpop .5s cubic-bezier(.2,1.25,.35,1)}@keyframes dpop{from{transform:scale(.92);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){#done.pop{animation:none}}
 #done .sub{margin:4px 0 6px}
 #dTx{display:inline-block;margin:0 0 16px;color:#7fd7ff;font-weight:800;font-size:12.5px;text-decoration:none}
 #dBoost{display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:14px;
@@ -2022,6 +2025,29 @@ a{color:inherit}
     if (r.signature) tx.href = 'https://solscan.io/tx/' + encodeURIComponent(r.signature);
     doneBoost(sell);
     view('done');
+    cheer(sell);
+  }
+  /* a trade that went through gets a burst in the map's colours and a buzz:
+     it happened, it is on chain */
+  function cheer(sell) {
+    var d = $('done'); d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop');
+    try { if (navigator.vibrate) navigator.vibrate([12, 30, 20]); } catch (e) {}
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var c = document.createElement('canvas'), dpr = Math.min(devicePixelRatio || 1, 2);
+    c.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99';
+    c.width = innerWidth * dpr; c.height = innerHeight * dpr; document.body.appendChild(c);
+    var g = c.getContext('2d'); g.scale(dpr, dpr);
+    var cols = sell ? ['#ffd75e', '#fff3c4', '#ffffff'] : ['#3df09b', '#5ff7b4', '#d8ffe9', '#ffd75e'];
+    var P = [], cx = innerWidth / 2, cy = innerHeight * .42;
+    for (var i = 0; i < 90; i++) { var a = Math.random() * 6.283, v = 3 + Math.random() * 8;
+      P.push({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: 2 + Math.random() * 3.5, c: cols[i % cols.length], l: 60 + Math.random() * 40 }); }
+    var f = 0;
+    (function tick() {
+      g.clearRect(0, 0, innerWidth, innerHeight); f++;
+      P.forEach(function (p) { p.vy += .22; p.vx *= .985; p.x += p.vx; p.y += p.vy;
+        g.globalAlpha = Math.max(0, 1 - f / p.l); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.283); g.fill(); });
+      if (f < 100) requestAnimationFrame(tick); else c.remove();
+    })();
   }
   function showDoneEvm(ord, hash, side) {
     var C = CH(), sell = side === 'sell', dec = S.dec != null ? S.dec : (sell ? ord.inDec : ord.outDec);
@@ -2034,6 +2060,7 @@ a{color:inherit}
     if (hash) tx.href = C.explorer + '/tx/' + hash;
     doneBoost(sell);
     view('done');
+    cheer(sell);
   }
   /* the people who just bought a token are the people who boost it */
   function doneBoost(sell) {

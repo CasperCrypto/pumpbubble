@@ -41,6 +41,8 @@
      (same origin, so this is really just a DNS/TLS hint for the CDN edge). -->
 <!-- the same URL fetchLive() asks for first, or the browser downloads the feed twice -->
 <link rel="preload" href="/api/tokens?source=pumpfun" as="fetch" crossorigin>
+<!-- the display face (wordmark, headline numbers): Archivo Black, the share cards' font, subset to Latin, 17 KB -->
+<link rel="preload" href="/fonts/archivo-black.woff2" as="font" type="font/woff2" crossorigin>
 
 
 <script type="application/ld+json">
@@ -56,7 +58,11 @@
 }
 </script>
 <style>
+@font-face{font-family:'Archivo Black';src:url(/fonts/archivo-black.woff2) format('woff2');font-display:swap;font-weight:400}
 :root{
+  --display:'Archivo Black',ui-sans-serif,-apple-system,"Segoe UI",sans-serif;
+  --spring:cubic-bezier(.2,1.25,.35,1);
+  --ease:cubic-bezier(.2,.9,.25,1);
   --bg:#040508;
   --ink:#eef2f7;
   --dim:#7d8699;
@@ -119,6 +125,52 @@ h3 .ic{vertical-align:-.12em}
 .wordmark span{background:linear-gradient(92deg,var(--mint2),#fff 55%,var(--mint2));
   -webkit-background-clip:text;background-clip:text;color:transparent}
 .wordmark i{font-style:normal;color:var(--dim);font-weight:700}
+
+/* ============ polish (2026-12-06) ============
+   The display face is the share cards' own, so a post and the page it links
+   to look like one product. It goes where a number or a name is the point;
+   body text stays the system face, which reads better small. */
+.wordmark{font-family:var(--display);font-weight:400;letter-spacing:-.02em}
+.wordmark i{font-family:var(--display);font-weight:400}
+#stats b,#card #cChg,#card .box b,#tabSheet .tsHead b,.bx-title h3{font-family:var(--display);font-weight:400;letter-spacing:-.01em}
+#card .tk .nm{font-family:var(--display);font-weight:400;letter-spacing:0}
+/* Archivo is wider than the system face: on a narrow phone the wordmark gives ground so BOOST keeps its edge */
+@media (max-width:400px){#top .wordmark{font-size:15px}}
+@media (max-width:370px){#top .wordmark{font-size:12.5px}}
+/* The page breathes: two slow washes of the map's own colours behind
+   everything, moved with transform only (the compositor's job, not a repaint).
+   Still under reduced motion. */
+body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none;
+  background:
+    radial-gradient(38% 32% at 22% 30%,rgba(40,224,140,.075),transparent 70%),
+    radial-gradient(34% 30% at 78% 72%,rgba(124,92,255,.065),transparent 70%),
+    radial-gradient(26% 24% at 62% 18%,rgba(255,201,60,.035),transparent 70%);
+  animation:aurora 38s ease-in-out infinite alternate}
+@keyframes aurora{from{transform:translate3d(-3%,-2%,0) rotate(0deg)}to{transform:translate3d(3%,2%,0) rotate(8deg)}}
+/* Every press answers: a control sinks a little under the finger. */
+.seg button,.iconbtn,.social,.tsT,.pf,#card .acts button,#sheetDone,#tsClose,#cClose{
+  transition:transform .14s var(--ease),background .15s,color .15s,box-shadow .2s,border-color .15s}
+.seg button:active,.iconbtn:active,.social:active,.tsT:active,.pf:active,#card .acts button:active,
+#sheetDone:active,#boostTop:active,#swapTop:active{transform:scale(.94)}
+/* The tab you are on glows in the map's mint and pops when you pick it. */
+#mode .seg button.on{background:linear-gradient(180deg,rgba(40,224,140,.30),rgba(40,224,140,.10));color:#eafff4;
+  box-shadow:0 0 0 1px rgba(95,247,180,.28) inset,0 0 16px rgba(40,224,140,.25);animation:tabpop .38s var(--spring)}
+#mode .seg button.on .ic{color:var(--mint2)}
+@keyframes tabpop{0%{transform:scale(.9)}100%{transform:scale(1)}}
+/* A header figure that just changed flashes once: it is real, it moved. */
+#stats b.bump{animation:bump .7s var(--ease)}
+@keyframes bump{0%{text-shadow:0 0 0 rgba(95,247,180,0)}25%{text-shadow:0 0 14px rgba(95,247,180,.85);transform:scale(1.06)}100%{text-shadow:0 0 0 rgba(95,247,180,0);transform:none}}
+#stats b{display:inline-block}
+/* The card's contents arrive in a quick stagger after the sheet. */
+#card.on>*:not(#cClose):not(.grab){animation:cin .42s var(--ease) both}
+#card.on>:nth-child(4){animation-delay:.03s}#card.on>:nth-child(5){animation-delay:.06s}
+#card.on>:nth-child(6){animation-delay:.09s}#card.on>:nth-child(7){animation-delay:.12s}
+#card.on>:nth-child(n+8){animation-delay:.15s}
+@keyframes cin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#tabSheet.on .tsT{animation:cin .36s var(--ease) both}
+@media (prefers-reduced-motion:reduce){
+  body::before,#mode .seg button.on,#stats b.bump,#card.on>*,#tabSheet.on .tsT{animation:none!important}
+}
 
 .pill{
   display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
@@ -1117,6 +1169,7 @@ body.embed #brandbadge.on{display:flex}
      something every engine animates cleanly, and a card stuck mid-transition
      lands just below the fold where it looks like nothing opened at all */
   #card.on{transform:translateY(0)}
+  #card{transition:transform .5s var(--spring)}
   #card .grab{display:none}
   #sheet{left:auto;right:18px;bottom:18px;width:330px;border-radius:18px;
     border:1px solid var(--line);transform:translateY(calc(100% + 40px))}
@@ -2311,9 +2364,21 @@ function merge(fresh){
   /* Carry physics across a refresh so bubbles keep their place and momentum.
      Boost is deliberately NOT carried: it is paid for, so the server owns it.
      In demo mode there is no server, so the local value stands. */
+  /* A bubble whose figure really moved since the last refresh of the same
+     feed sends out a ring, green or red, stronger for a bigger move — the map
+     visibly ticking. It is a measured difference between two reads, never a
+     tween between them: no number on screen is invented. A move of 5% or more
+     in one refresh also throws a few sparks. Not on a tab switch (a token on
+     two feeds is not a move), not under a table. */
+  const same=S.live&&S.tokensFor===feedId()&&!TABLE_MODES.has(S.mode);
   fresh.forEach(t=>{const o=old.get(t.id);
     if(o){t.x=o.x;t.y=o.y;t.vx=o.vx;t.vy=o.vy;t.r=o.r;t.ph=o.ph;
-      if(!S.live)t.boost=o.boost}});
+      if(!S.live)t.boost=o.boost;
+      if(same&&o.mcap>0&&t.mcap>0){
+        const d=t.mcap/o.mcap-1;
+        if(Math.abs(d)>=.003){t.ping={at:T,up:d>0,k:clamp(Math.abs(d)/.03,.3,1)};
+          if(Math.abs(d)>=.05&&t.x!=null)sparks(t.x,t.y-(t.r||20)*.6,d>0)}
+      }}});
   /* Demo only, like the line above. Live, the server re-adds every paid
      bubble itself; carrying them here kept a boost the server had ended — or
      a token the console had hidden — on screen as gold until a reload, and
@@ -4338,6 +4403,23 @@ function draw(){
     }
   }
 
+  // ---- live rings: a bubble whose figure moved since the last read ----
+  for(const t of v){
+    const pg=t.ping;if(!pg)continue;
+    const age=T-pg.at;
+    if(age>1.15||age<0){t.ping=null;continue}
+    if(t.r<10)continue;
+    const col=pg.gold?'255,214,90':pg.up?'95,247,180':'255,92,118';
+    const rings=pg.k>.7||pg.gold?2:1;
+    for(let i=0;i<rings;i++){
+      const a=age-i*.18;if(a<0)continue;
+      const f=a/1.15;
+      ctx.beginPath();ctx.arc(t.x,t.y,t.r*(1.02+f*(pg.gold?.9:.42)),0,TAU);
+      ctx.strokeStyle=`rgba(${col},${(1-f)*(1-f)*.85*pg.k})`;
+      ctx.lineWidth=Math.max(1.4,t.r*.07*(1-f));ctx.stroke();
+    }
+  }
+
   // ---- particles ----
   for(const p of S.parts){
     ctx.globalAlpha=clamp(p.life/p.max,0,1);
@@ -4385,6 +4467,25 @@ function burst(x,y,n){
       r:1+Math.random()*2.6,life:38+Math.random()*28,max:60,
       c:Math.random()<.5?'#ffd75e':'#fff3c4'});
   }
+}
+
+/* A real move of 5%+ in one refresh: a few sparks in its colour. */
+function sparks(x,y,up){
+  for(let i=0;i<9;i++){
+    const a=-Math.PI/2+(Math.random()-.5)*1.6,s=2+Math.random()*3.5;
+    S.parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:1+Math.random()*1.8,
+      life:26+Math.random()*16,max:42,c:up?(Math.random()<.5?'#5ff7b4':'#d8ffe9'):(Math.random()<.5?'#ff5c76':'#ffd0d8')});
+  }
+}
+/* A paid boost landed: a gold shockwave, a fountain, and a buzz. */
+function celebrate(t){
+  if(!t||t.x==null)return;
+  t.ping={at:T,gold:true,k:1};t.kick=1;
+  burst(t.x,t.y,90);
+  for(let i=0;i<40;i++){const x=Math.random()*W;
+    S.parts.push({x,y:-10-Math.random()*60,vx:(Math.random()-.5)*1.2,vy:1+Math.random()*2,
+      r:1.2+Math.random()*2.4,life:70+Math.random()*40,max:110,c:Math.random()<.6?'#ffd75e':'#fff3c4'})}
+  if(navigator.vibrate)try{navigator.vibrate([18,40,18,40,30])}catch(e){}
 }
 
 /* =========================================================== INTERACTION */
@@ -4454,6 +4555,9 @@ addEventListener('pointerup',e=>{
      while the arena loads, and a tap on one was sent for a token that is not
      in it. */
   if(S.mode==='taps'){if(t.via==='taps')tapHit(t);return}
+  /* the bubble answers the finger: a squish, and a tick on a phone */
+  t.kick=Math.max(t.kick||0,.75);
+  if(TOUCH&&navigator.vibrate)try{navigator.vibrate(8)}catch(e){}
   openCard(t);
 });
 
@@ -5205,6 +5309,17 @@ document.getElementById('sheetDone').onclick=closeAll;
   place();
   (mq.addEventListener?mq.addEventListener('change',place):mq.addListener(place));
 })();
+/* A header figure that changes flashes once (CSS .bump). */
+(function statBump(){
+  document.querySelectorAll('#stats b').forEach(el=>{
+    let last=el.textContent;
+    new MutationObserver(()=>{
+      const now=el.textContent;
+      if(now===last||last==='\u2014'||last==='—'){last=now;return}
+      last=now;el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');
+    }).observe(el,{childList:true,characterData:true,subtree:true});
+  });
+})();
 /* The selected tab may be the ninth in a row that scrolls sideways — on a
    phone pump.fun, the default, loaded off-screen. Keep it in view. */
 function showActiveTab(){
@@ -5574,7 +5689,7 @@ function startPoll(){
         if(st)st.innerHTML='<b style="color:var(--gold)">paid '+ic('check')+' your bubble is gold</b>';
         await refresh(false);
         const t=S.tokens.find(x=>x.mint===order.mint);
-        if(t&&t.x!=null)burst(t.x,t.y,46);
+        celebrate(t);
         setTimeout(closeVeil,1400);
       }else if(j.status==='expired'){
         clearInterval(poll);
@@ -5718,7 +5833,7 @@ async function resumePendingOrder(){
       clearSaved();
       await refresh(false);
       const t=S.tokens.find(x=>x.mint===order.mint);
-      if(t&&t.x!=null)burst(t.x,t.y,46);
+      celebrate(t);
       return;
     }
     if(j.status==='expired'){clearSaved();return}
@@ -6094,6 +6209,10 @@ function tapHit(t){
   if(TAP.key&&TAP.key!==t.key)flushTaps();
   TAP.key=t.key;TAP.n++;TAP.sel=t;
   t.taps=(t.taps||0)+1;t.kick=1;
+  /* every tap lands somewhere you can see and feel */
+  if(t.x!=null)for(let i=0;i<4;i++){const g=Math.random()*TAU,v=1.5+Math.random()*2.5;
+    S.parts.push({x:t.x,y:t.y,vx:Math.cos(g)*v,vy:Math.sin(g)*v-1.5,r:1+Math.random()*1.6,life:22,max:22,c:Math.random()<.5?'#ffd75e':'#fff'})}
+  if(TOUCH&&navigator.vibrate)try{navigator.vibrate(5)}catch(e){}
   if(TAP.n>=25)flushTaps();
   else if(!TAP.timer)TAP.timer=setTimeout(flushTaps,700);
   tapbar();
