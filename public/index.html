@@ -475,6 +475,59 @@ h3 .ic{vertical-align:-.12em}
 #smTable .etfN{font-size:11.5px;color:var(--dim);margin:10px 2px}
 #smTable table.etfG{width:auto;min-width:100%;table-layout:auto}
 @media (max-width:700px){#smTable .etfF td small{display:none}#smTable .etfBig{font-size:26px}}
+/* Perps' liquidation map (renderLiqMap) */
+#smTable .lqC button small{color:var(--dim);font-weight:700}
+#smTable .lqTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+#smTable .lqTop .etfS{margin:10px 2px 6px}
+#smTable .lqZ{margin:0}
+#smTable .lqChart{position:relative;height:280px;background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));border:1px solid var(--line);border-radius:14px;overflow:hidden;touch-action:pan-y}
+#smTable .lqChart svg{position:absolute;inset:26px 0 0 0;width:100%;height:calc(100% - 26px);display:block}
+#smTable .lqChart rect.l{fill:#ff4d6a;opacity:.88}
+#smTable .lqChart rect.s{fill:#26d985;opacity:.88}
+#smTable .lqChart path{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#smTable .lqChart path.cl{stroke:#ffb3c0}
+#smTable .lqChart path.cs{stroke:#a6f5cf}
+#smTable .lqChart line.g{stroke:rgba(255,255,255,.07);stroke-width:1;vector-effect:non-scaling-stroke}
+#smTable .lqChart line.mk{stroke:#ffd166;stroke-width:1.5;stroke-dasharray:5 4;vector-effect:non-scaling-stroke}
+#smTable .lqY{position:absolute;top:6px;left:10px;right:10px;display:flex;justify-content:space-between;font-size:11px;font-weight:800;color:var(--ink);pointer-events:none}
+#smTable .lqY i{font-style:normal;font-weight:600;color:var(--dim)}
+#smTable .lqTip{position:absolute;top:30px;z-index:2;min-width:150px;max-width:190px;padding:8px 10px;border-radius:10px;background:rgba(10,14,22,.94);border:1px solid var(--line);font-size:11.5px;line-height:1.45;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+#smTable .lqTip span{display:block;color:var(--dim)}
+#smTable .lqTip b{color:var(--ink)}
+#smTable .lqX{position:relative;height:30px;margin:4px 0 2px;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+#smTable .lqX span{position:absolute;transform:translateX(-50%);white-space:nowrap;text-align:center;line-height:1.25}
+#smTable .lqX span:first-child{transform:none}#smTable .lqX span:last-child{transform:translateX(-100%)}
+#smTable .lqX b{color:#ffd166;font-weight:900}
+#smTable .lqX i{display:block;font-style:normal;font-size:10px;opacity:.75}
+#smTable .lqLeg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11.5px;color:var(--dim);margin:4px 2px 12px}
+#smTable .lqLeg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+#smTable .lqLeg i.l{background:#ff4d6a}#smTable .lqLeg i.s{background:#26d985}
+#smTable .lqLeg i.ln{height:2px;width:14px;border-radius:0;background:linear-gradient(90deg,#ffb3c0 50%,#a6f5cf 50%);vertical-align:3px}
+#smTable .lqL{background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:6px}
+#smTable .lqLh,#smTable .lqLr{display:grid;grid-template-columns:1fr 54px 1fr;align-items:center;gap:8px}
+#smTable .lqLh{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+#smTable .lqLh span:first-child{text-align:right}#smTable .lqLh span:nth-child(2){text-align:center}
+#smTable .lqLr{padding:3px 0;font-variant-numeric:tabular-nums}
+#smTable .lqLr .p{text-align:center;font-weight:900;font-size:12px;color:var(--ink)}
+#smTable .lqLr .a,#smTable .lqLr .b{display:flex;align-items:center;gap:8px;min-width:0}
+#smTable .lqLr .a{justify-content:flex-end}
+#smTable .lqLr i{display:block;height:9px;border-radius:99px;min-width:2px}
+#smTable .lqLr .a i{background:#ff4d6a}#smTable .lqLr .b i{background:#26d985}
+#smTable .lqLr b{font-size:12.5px;white-space:nowrap}
+#smTable .lqLr .a b{color:#ff8296}#smTable .lqLr .b b{color:#5ff0a8}
+#smTable .lqLf{font-size:11px;color:var(--dim);text-align:center;margin-top:6px}
+#smTable table.lqT td:first-child{width:auto;color:var(--ink)}
+#smTable .lqT th{background:#0b0f18}
+#smTable .lqT th:first-child{min-width:64px}
+#smTable .lqT td small{display:block;font-size:11px;font-weight:700}
+#smTable .lqT td small.c-ph{display:none}
+#smTable .lqT a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--dim);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+#smTable .lqSd{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:900}
+#smTable .lqSd.l{color:#ff8296;background:rgba(255,77,106,.12);border:1px solid rgba(255,77,106,.35)}
+#smTable .lqSd.s{color:#5ff0a8;background:rgba(38,217,133,.1);border:1px solid rgba(38,217,133,.35)}
+@media (max-width:700px){#smTable .lqChart{height:220px}#smTable .lqX{font-size:10px}
+  #smTable .lqLh,#smTable .lqLr{grid-template-columns:1fr 40px 1fr;gap:6px}
+  #smTable .etfH .etfBig{font-size:24px}#smTable .lqT td small.c-ph{display:block}}
 /* Perps' funding table and the Calendar (renderFundingTable, renderCalendar) */
 #smTable table.ppT td small,#smTable table.calT td small{display:block;font-size:11px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #smTable table.ppT td.num small.c-ph{display:none}
@@ -1379,6 +1432,7 @@ body.embed #brandbadge.on{display:flex}
   <div class="seg" id="ppView">
     <button data-ppv="perps" class="on">Bubbles</button>
     <button data-ppv="funding"><span class="sb-full">Funding table</span><span class="sb-short">Funding</span></button>
+    <button data-ppv="liqmap"><span class="sb-full">Liquidation map</span><span class="sb-short">Liqs</span></button>
   </div>
   <div class="seg" id="ppGrp">
     <button data-pg="all" class="on">All</button>
@@ -1672,13 +1726,13 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>
    nothing shorter — DefiLlama has no five-minute candle for a chain. */
 const FLOW_MODES=new Set(['chains','pads','prediction','casinos']);
 /* tabs drawn as tables rather than bubbles, and tabs allowed to be empty */
-const TABLE_MODES=new Set(['etf','funding','calendar','signals','smart','traders','calls','callers','kols','insiders','packs','pulls','hits']);
+const TABLE_MODES=new Set(['etf','funding','liqmap','calendar','signals','smart','traders','calls','callers','kols','insiders','packs','pulls','hits']);
 const EMPTY_MODES=new Set(['etf','calendar','signals','taps','fresh','calls','callers','kols','insiders','cards','packs','pulls','hits']);
 /* the Cards tab's four views, all one feed: the machines as bubbles, their
    value board, the pulls as they land, the big hits */
 const CARD_MODES=new Set(['cards','packs','pulls','hits']);
 /* Perps: the bubbles and the funding table, one feed */
-const PERP_MODES=new Set(['perps','funding']);
+const PERP_MODES=new Set(['perps','funding','liqmap']);
 const FLOW_KINDS=new Set(['chain','pad','pm','casino','trader']);
 /* The Traders tab asks pump.fun for one period at a time, so its timeframe
    pill *is* the query: 24H is the daily board, 1W weekly, 1M monthly. */
@@ -1746,7 +1800,7 @@ function subbar(){
   document.getElementById('cpView').style.display=cp?'':'none';
   document.getElementById('cpGrp').style.display=cp&&!mapOn()?'':'none';
   document.getElementById('ppView').style.display=pp?'':'none';
-  document.getElementById('ppGrp').style.display=pp?'':'none';
+  document.getElementById('ppGrp').style.display=pp&&S.mode!=='liqmap'?'':'none';
   document.getElementById('calView').style.display=cal?'':'none';
   document.getElementById('smView').style.display=sm?'':'none';
   document.getElementById('smBoard').style.display=S.mode==='smart'?'':'none';
@@ -1773,7 +1827,9 @@ function subbar(){
   if(pp){
     document.querySelectorAll('#ppView [data-ppv]').forEach(b=>b.classList.toggle('on',b.dataset.ppv===S.mode));
     document.querySelectorAll('#ppGrp [data-pg]').forEach(b=>b.classList.toggle('on',b.dataset.pg===(S.ppGrp||'all')));
-    document.getElementById('smNote').textContent=S.mode==='funding'
+    document.getElementById('smNote').textContent=S.mode==='liqmap'
+      ?'read from open positions on Hyperliquid, not modelled \u00b7 hover or tap the chart \u00b7 not financial advice'
+      :S.mode==='funding'
       ?'funding is paid every hour between longs and shorts \u00b7 a year is today\u2019s rate held for a year, not a forecast \u00b7 not financial advice'
       :'size: open interest (positions open \u00d7 price) \u00b7 colour: 24h move \u00b7 Hyperliquid perps \u00b7 not financial advice';
     return;
@@ -2287,6 +2343,7 @@ function renderSmartTable(list){
   if(S.mode==='insiders')return renderInsidersTable(box,list);
   if(S.mode==='etf')return renderEtfTable(box);
   if(S.mode==='funding')return renderFundingTable(box,list);
+  if(S.mode==='liqmap')return renderLiqMap(box);
   if(S.mode==='calendar')return renderCalendar(box);
   if(S.mode==='packs')return renderPacksTable(box,list);
   if(S.mode==='pulls'||S.mode==='hits')return renderPullsTable(box);
@@ -2960,7 +3017,7 @@ let PP_SORT='oi';
 const PP_SORTS=[['oi','Open interest'],['hi','Longs pay most'],['lo','Shorts pay most'],['vol','Volume'],['h24','24h move']];
 function perpUrl(){
   try{const u=new URL(location.href);
-    if(PERP_MODES.has(S.mode)){u.searchParams.set('source','perps');if(S.mode==='funding')u.searchParams.set('view','funding');else u.searchParams.delete('view')}
+    if(PERP_MODES.has(S.mode)){u.searchParams.set('source','perps');if(S.mode==='perps')u.searchParams.delete('view');else u.searchParams.set('view',S.mode==='liqmap'?'liquidations':'funding');if(S.mode==='liqmap'&&LQ.coin!=='BTC')u.searchParams.set('coin',LQ.coin);else u.searchParams.delete('coin')}
     history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
 }
 function renderFundingTable(box,list){
@@ -2994,6 +3051,142 @@ function renderFundingTable(box,list){
     +'<p class="etfN">Funding is what one side pays the other every hour to keep the perp near the spot price: positive, longs pay shorts; negative, shorts pay longs. A year is today’s hourly rate held for 8,760 hours, the way traders compare it — rates change every hour. Open interest is the dollar value of every position open now. From Hyperliquid’s public market data; stocks and commodities are its XYZ markets. Not financial advice.</p>'
     +'</div>';
 }
+
+/* ---- Perps: the liquidation map (src/liqmap.mjs, /api/perps/liq) ----
+   Read from real Hyperliquid positions, never modelled from open interest:
+   every bar is a sum of positions whose liquidation price the exchange itself
+   computed. The read covers a stated share of the market, not all of it. */
+const LQ={data:{},at:{},coin:'BTC',zoom:10,sort:'big',busy:{}};
+const LQ_ZOOM={10:.25,25:.5,50:1};
+async function fetchLiq(coin,force){
+  if(LQ.busy[coin])return;
+  if(!force&&LQ.at[coin]&&Date.now()-LQ.at[coin]<60_000)return;
+  LQ.busy[coin]=true;
+  try{
+    const r=await fetch('/api/perps/liq?coin='+encodeURIComponent(coin));
+    const j=await r.json();
+    if(j&&(j.map||j.coins)){LQ.data[coin]=j;LQ.at[coin]=Date.now()}
+    else LQ.data[coin]=LQ.data[coin]||j;
+  }catch(e){LQ.data[coin]=LQ.data[coin]||{coin,coins:[],status:{err:'could not reach the map'},map:null}}
+  finally{LQ.busy[coin]=false}
+  if(S.mode==='liqmap')renderSmartTable([]);
+}
+const lqPx=v=>!(v>0)?'—':v>=1000?'$'+Math.round(v).toLocaleString('en-US'):fmtPrice(v);
+const lqAgo=s=>s==null?'':s<90?'just now':s<5400?Math.round(s/60)+' min ago':Math.round(s/3600)+' h ago';
+/* the server's quarter-percent bins, merged to the zoom's width */
+function lqBins(m,Z){
+  const w=LQ_ZOOM[Z]||.5,n=Math.round(2*Z/w),out=[];
+  for(let k=0;k<n;k++)out.push({lo:k*w-Z,hi:(k+1)*w-Z,l:0,s:0,nl:0,ns:0});
+  m.bins.forEach((b,i)=>{
+    const lo=i*m.step-m.range;
+    if(lo<-Z||lo>=Z)return;
+    const o=out[Math.min(n-1,Math.floor((lo+Z)/w+1e-9))];
+    o.l+=b[0];o.s+=b[1];o.nl+=b[2];o.ns+=b[3];
+  });
+  /* what a move to this level takes out, counted from today's price */
+  let c=0;for(let k=n/2-1;k>=0;k--){c+=out[k].l;out[k].cum=c}
+  c=0;for(let k=n/2;k<n;k++){c+=out[k].s;out[k].cum=c}
+  return out;
+}
+function renderLiqMap(box){
+  const coin=LQ.coin,d=LQ.data[coin];
+  fetchLiq(coin);
+  if(!d){box.innerHTML=emptyNote('Reading Hyperliquid’s positions…');delete box.dataset.lk;return}
+  const PH=matchMedia('(max-width:700px)').matches;
+  const key=[coin,LQ.zoom,LQ.sort,LQ.at[coin]||0,PH].join('|');
+  if(box.dataset.lk===key&&box.querySelector('.lqWrap'))return;
+  box.dataset.lk=key;
+  const st=d.status||{},m=d.map,coins=d.coins||[];
+  const chips=(coins.length?coins:[{coin}]).map(c=>`<button class="${c.coin===coin?'on':''}" data-lqc="${esc(c.coin)}">${esc(c.coin)}${c.cover!=null?'<small>'+Math.round(c.cover*100)+'%</small>':''}</button>`).join('');
+  const head='<div class="etfA lqC">'+chips+'</div>';
+  if(!m){
+    box.innerHTML='<div class="etf lqWrap">'+head+emptyNote(st.err&&!st.read?'Hyperliquid did not answer: '+st.err
+      :st.read?'Not enough of '+coin+' is held by the accounts read to draw it yet.':'Reading Hyperliquid’s accounts — the first pass takes a few minutes.')+'</div>';
+    return;
+  }
+  const Z=LQ.zoom,bins=lqBins(m,Z),mark=m.mark;
+  const pc24=m.prev>0?(mark/m.prev-1)*100:null;
+  const maxBar=Math.max(1,...bins.map(b=>Math.max(b.l,b.s)));
+  const maxCum=Math.max(1,...bins.map(b=>b.cum||0));
+  const W=1000,H=260,bw=W/bins.length;
+  /* bars: longs (red) liquidate below the price, shorts (green) above */
+  let bars='';
+  bins.forEach((b,k)=>{
+    const x=k*bw+bw*.12,w=bw*.76;
+    if(b.l>0){const h=Math.max(1.5,b.l/maxBar*(H-14));bars+=`<rect class="l" x="${x.toFixed(1)}" y="${(H-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"/>`}
+    if(b.s>0){const h=Math.max(1.5,b.s/maxBar*(H-14));bars+=`<rect class="s" x="${x.toFixed(1)}" y="${(H-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"/>`}
+  });
+  /* the running total from the price outward, on its own scale */
+  const half=bins.length/2;
+  const cy=v=>(H-(v/maxCum)*(H-14)).toFixed(1);
+  let pl=`M${(half*bw).toFixed(1)},${H}`,ps=`M${(half*bw).toFixed(1)},${H}`;
+  for(let k=half-1;k>=0;k--)pl+=` L${(k*bw+bw/2).toFixed(1)},${cy(bins[k].cum)} L${(k*bw).toFixed(1)},${cy(bins[k].cum)}`;
+  for(let k=half;k<bins.length;k++)ps+=` L${(k*bw+bw/2).toFixed(1)},${cy(bins[k].cum)} L${((k+1)*bw).toFixed(1)},${cy(bins[k].cum)}`;
+  const grid=[.25,.5,.75].map(f=>`<line class="g" x1="0" x2="${W}" y1="${(H-f*(H-14)).toFixed(1)}" y2="${(H-f*(H-14)).toFixed(1)}"/>`).join('');
+  const ticks=[-Z,-Z/2,0,Z/2,Z].map(p=>`<span style="left:${((p+Z)/(2*Z)*100).toFixed(2)}%">${p===0?'<b>'+esc(lqPx(mark))+'</b>':esc(lqPx(mark*(1+p/100)))+'<i>'+(p>0?'+':'')+p+'%</i>'}</span>`).join('');
+  const chart='<div class="lqChart" data-lqchart>'
+    +`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${esc(coin)} liquidation levels">${grid}${bars}`
+    +`<path class="cl" d="${pl}"/><path class="cs" d="${ps}"/><line class="mk" x1="${W/2}" x2="${W/2}" y1="0" y2="${H}"/></svg>`
+    +`<div class="lqY"><span>${esc(fmtUsd(maxBar))} <i>a bar</i></span><span class="r">${esc(fmtUsd(maxCum))} <i>running total</i></span></div>`
+    +'<div class="lqTip" hidden></div></div>'
+    +'<div class="lqX">'+ticks+'</div>'
+    +'<div class="lqLeg"><span><i class="l"></i>longs liquidated if the price falls there</span><span><i class="s"></i>shorts liquidated if it rises there</span><span><i class="ln"></i>running total from today’s price</span></div>';
+  const zoom='<div class="seg lqZ">'+[10,25,50].map(z=>`<button class="${Z===z?'on':''}" data-lqz="${z}">±${z}%</button>`).join('')+'</div>';
+  /* the ladder: how much each move would take out */
+  const maxStep=Math.max(1,...m.steps.map(s=>Math.max(s.long,s.short)));
+  const ladder='<div class="lqL"><div class="lqLh"><span>If '+esc(coin)+' falls</span><span>move</span><span>If it rises</span></div>'
+    +m.steps.map(s=>`<div class="lqLr"><span class="a"><b>${s.long?esc(fmtUsd(s.long)):'$0'}</b>${s.long?`<i style="width:${(s.long/maxStep*100).toFixed(1)}%"></i>`:''}</span>`
+      +`<span class="p">${s.pct}%</span><span class="b">${s.short?`<i style="width:${(s.short/maxStep*100).toFixed(1)}%"></i>`:''}<b>${s.short?esc(fmtUsd(s.short)):'$0'}</b></span></div>`).join('')
+    +'<div class="lqLf">longs liquidated by the fall · shorts by the rise · among the positions read</div></div>';
+  const pct=v=>v==null?'—':Math.round(v*100)+'%';
+  const tiles='<div class="etfTs">'
+    +`<div class="etfT"><small>${esc(coin)} mark</small><b>${esc(lqPx(mark))}</b><i>${pc24==null?'':'<span class="'+(pc24>=0?'up':'dn')+'">'+esc(fmtPct(pc24))+'</span> 24h'}</i></div>`
+    +`<div class="etfT"><small>Longs read</small><b>${esc(fmtUsd(m.long))}</b><i>${pct(m.coverLong)} of open interest</i></div>`
+    +`<div class="etfT"><small>Shorts read</small><b>${esc(fmtUsd(m.short))}</b><i>${pct(m.coverShort)} of open interest</i></div>`
+    +`<div class="etfT"><small>No liquidation price</small><b>${esc(fmtUsd(m.longSafe+m.shortSafe))}</b><i>margined so no price takes them out</i></div>`
+    +`<div class="etfT"><small>Beyond ±${m.range}%</small><b>${esc(fmtUsd(m.longOut+m.shortOut))}</b><i>${esc(fmtUsd(m.longOut))} long · ${esc(fmtUsd(m.shortOut))} short</i></div>`
+    +'</div>';
+  /* the positions behind the biggest bars */
+  const big=[...(m.big||[])].filter(p=>Math.abs(p.dist)<=Z||LQ.sort==='big');
+  if(LQ.sort==='near')big.sort((a,b)=>Math.abs(a.dist)-Math.abs(b.dist));
+  const addrOk=a=>/^0x[0-9a-f]{40}$/.test(a);
+  const short=a=>a.slice(0,6)+'…'+a.slice(-4);
+  const rows=big.slice(0,25).map(p=>{
+    const side=p.side>0?'<span class="lqSd l">Long</span>':'<span class="lqSd s">Short</span>';
+    const acc=addrOk(p.addr)?`<a href="https://app.hyperliquid.xyz/explorer/address/${p.addr}" target="_blank" rel="noopener">${esc(short(p.addr))}</a>`:'';
+    return `<tr><td>${side}<small class="c-ph">${acc}</small></td><td class="num"><b>${esc(fmtUsd(p.usd))}</b><small class="c-ph">${p.lev?esc(p.lev+'×'):''}</small></td>`
+      +`<td class="num">${esc(lqPx(p.liq))}<small class="${p.side>0?'dn':'up'}">${(p.dist>0?'+':'')+p.dist.toFixed(1)}%</small></td>`
+      +`<td class="num c-dt">${esc(lqPx(p.entry))}</td><td class="num c-dt">${p.lev?esc(p.lev+'×'):'—'}</td><td class="c-dt">${acc}</td></tr>`}).join('');
+  const table='<div class="etfS">Largest positions with a liquidation price <small>within ±'+m.range+'% · open on Hyperliquid now</small></div>'
+    +'<div class="etfA">'+[['big','Largest'],['near','Closest to the price']].map(([k,l])=>`<button class="${LQ.sort===k?'on':''}" data-lqs="${k}">${l}</button>`).join('')+'</div>'
+    +(rows?'<table class="lqT"><thead><tr><th>Side</th><th class="num">Size</th><th class="num">Liquidation</th><th class="num c-dt">Entry</th><th class="num c-dt">Leverage</th><th class="c-dt">Account</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      :emptyNote('No position read has a liquidation price within ±'+Z+'%.'));
+  const ages=m.ageMedS!=null?' · positions read '+lqAgo(m.ageMedS)+' (median)':'';
+  box.innerHTML='<div class="etf lqWrap">'+head
+    +`<div class="etfH"><div class="etfBig">${esc(coin)} liquidations</div><div>where <b>${m.positions.toLocaleString('en-US')}</b> open positions from <b>${(st.read||0).toLocaleString('en-US')}</b> Hyperliquid accounts would be liquidated${esc(ages)}</div></div>`
+    +tiles+'<div class="lqTop"><div class="etfS">Liquidation levels</div>'+zoom+'</div>'+chart+ladder+table
+    +'<p class="etfN">Read, not modelled: every bar is a sum of open positions whose liquidation price Hyperliquid itself computed, from its public account data. The map reads the '
+    +(st.accounts?esc((+st.accounts).toLocaleString('en-US'))+' ':'')+'accounts that traded this week — the largest by account value and the busiest by volume — each read again about every 45 minutes while the map is open. They hold the share of open interest shown on each coin; the rest of the market is not drawn. A cross-margin account’s liquidation price assumes its other positions’ prices stay where they are, so a market-wide move brings it closer. Not financial advice.</p>'
+    +'</div>';
+}
+function lqTip(e){
+  const c=e.target.closest&&e.target.closest('[data-lqchart]');
+  if(!c){const t=document.querySelector('.lqTip:not([hidden])');if(t)t.hidden=true;return}
+  const d=LQ.data[LQ.coin];if(!d||!d.map)return;
+  const r=c.getBoundingClientRect(),f=(e.clientX-r.left)/r.width;
+  if(f<0||f>1)return;
+  const bins=lqBins(d.map,LQ.zoom),b=bins[Math.min(bins.length-1,Math.floor(f*bins.length))],mk=d.map.mark;
+  const tip=c.querySelector('.lqTip');
+  const below=b.hi<=0;
+  tip.innerHTML=`<b>${esc(lqPx(mk*(1+b.lo/100)))} – ${esc(lqPx(mk*(1+b.hi/100)))}</b><span>${(b.lo>0?'+':'')+b.lo}% to ${(b.hi>0?'+':'')+b.hi}%</span>`
+    +(below?`<span class="dn">${b.l>0?esc(fmtUsd(b.l))+' of longs':'no longs'}${b.nl?' · '+b.nl+' position'+(b.nl>1?'s':''):''}</span><span>a fall to here takes out <b>${esc(b.cum?fmtUsd(b.cum):'$0')}</b></span>`
+      :`<span class="up">${b.s>0?esc(fmtUsd(b.s))+' of shorts':'no shorts'}${b.ns?' · '+b.ns+' position'+(b.ns>1?'s':''):''}</span><span>a rise to here takes out <b>${esc(b.cum?fmtUsd(b.cum):'$0')}</b></span>`);
+  tip.hidden=false;
+  const x=Math.min(r.width-170,Math.max(4,e.clientX-r.left+12));
+  tip.style.left=x+'px';
+}
+document.addEventListener('pointermove',e=>{if(S.mode==='liqmap')lqTip(e)},{passive:true});
+document.addEventListener('pointerdown',e=>{if(S.mode==='liqmap')lqTip(e)},{passive:true});
 
 /* ---- Calendar: FOMC, releases, earnings (src/calendar.mjs) ---- */
 const CAL_FLAG={US:'United States',EU:'Euro area',DE:'Germany',UK:'United Kingdom',JP:'Japan',CN:'China',CA:'Canada',AU:'Australia',CH:'Switzerland'};
@@ -3340,7 +3533,13 @@ document.getElementById('smTable').addEventListener('click',e=>{
   const hi=e.target.closest('[data-isort]');
   if(hi){IN_SORT=hi.dataset.isort;rebuild();return}
   const hp=e.target.closest('[data-psort]');
-  if(hp){PK_SORT=hp.dataset.psort;rebuild();return}
+  if(hp&&S.mode==='packs'){PK_SORT=hp.dataset.psort;rebuild();return}
+  const lc=e.target.closest('[data-lqc]');
+  if(lc){LQ.coin=lc.dataset.lqc;perpUrl();rebuild();return}
+  const lz=e.target.closest('[data-lqz]');
+  if(lz){LQ.zoom=+lz.dataset.lqz||10;rebuild();return}
+  const ls=e.target.closest('[data-lqs]');
+  if(ls){LQ.sort=ls.dataset.lqs;rebuild();return}
   const hl=e.target.closest('[data-lsort]');
   if(hl){PL_SORT[S.mode]=hl.dataset.lsort;rebuild();return}
   /* a pull is a card on Collector Crypt: its row opens it there */
@@ -5882,7 +6081,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             casinos:'casinos',casino:'casinos',gamble:'casinos',gambling:'casinos',pumpfun:'pumpfun',majors:'majors',crypto:'majors',market:'majors',stocks:'stocks',robinhood:'robinhood',
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
             etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
-            perps:'perps',perp:'perps',hyperliquid:'perps',hl:'perps',futures:'perps',liquidations:'perps',funding:'funding',
+            perps:'perps',perp:'perps',hyperliquid:'perps',hl:'perps',futures:'perps',liquidations:'liqmap',liquidation:'liqmap',liqs:'liqmap',liqmap:'liqmap',funding:'funding',
             calendar:'calendar',fomc:'calendar',fed:'calendar',macro:'calendar',economic:'calendar',earnings:'calendar',events:'calendar',
             insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders',berkshire:'insiders',buffett:'insiders',ark:'insiders',citadel:'insiders',bridgewater:'insiders',soros:'insiders',fidelity:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
@@ -5894,6 +6093,8 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   if(S.mode==='etf'&&/^[A-Z]{2,5}$/.test(aq))S.etfAsset=aq;
   /* ?source=perps&view=funding opens the funding table; ?source=fomc the Fed's meetings */
   if(S.mode==='perps'&&(q.get('view')||'').toLowerCase()==='funding')S.mode='funding';
+  if(S.mode==='perps'&&/^liq/.test((q.get('view')||'').toLowerCase()))S.mode='liqmap';
+  if(S.mode==='liqmap'&&/^[A-Za-z0-9]{1,16}$/.test(q.get('coin')||''))LQ.coin=/^[a-z0-9]+$/.test(q.get('coin'))?q.get('coin').toUpperCase():q.get('coin');
   if(src==='fomc'||src==='fed')S.calView='fomc';
   if(src==='earnings')S.calView='earn';
   /* ?grp=memory opens Compute on one group */

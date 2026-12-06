@@ -1463,14 +1463,54 @@ perpetual futures as bubbles, with a **Funding table** view (`S.mode='funding'`,
   companies, none for indices, commodities and Asian or unlisted names (`NOT_STOCK`) — a request
   known to fail is an invocation spent. Card button **Trade** → `app.hyperliquid.xyz/trade/<name>`;
   no share card (a ticker card would print a perp's move under a coin's name).
-- **Not built yet: the liquidation map.** Hyperliquid publishes no liquidation levels, only each
-  account's positions (`clearinghouseState`, weight 2, `liquidationPx` per position). A measured map
-  means a Durable Object that streams the 39 MB leaderboard (`stats-data.hyperliquid.xyz/Mainnet/
-  leaderboard`, 47,576 accounts) once a day without `JSON.parse`, reads the top few hundred accounts'
-  positions ~40 a tick, buckets notional by liquidation price, and **states coverage as a share of
-  open interest** — CoinGlass-style heatmaps are modelled from leverage guesses, this would be read.
-  Also open: a Hyperliquid referral code on Trade (`app.hyperliquid.xyz/join/<code>`), the
+- A Hyperliquid referral code on Trade (`app.hyperliquid.xyz/join/<code>`) is still open, the
   operator's to create.
+
+### The liquidation map (2026-12-06)
+
+`src/liqmap.mjs` (`LiqBook`, `liqView`), the `LiqDO` (`env.LIQ`, migration `v12-liq`),
+`/api/perps/liq?coin=BTC`, the Perps sub-bar's third view **Liquidation map** (`S.mode='liqmap'`,
+`renderLiqMap`, state in `LQ`), `?source=liquidations` / `&view=liquidations&coin=ETH`.
+`scripts/liqmap.test.mjs`. Asked as "liquidation maps is great", then "make great UI — maybe BTC
+only? what else and why?".
+
+- **Read, not modelled.** CoinGlass-style heatmaps guess leverage from open interest. Hyperliquid
+  publishes every account's positions with the liquidation price it computed itself
+  (`clearinghouseState`, weight 2), so this map adds up real positions and **states its coverage
+  as a share of open interest** on every coin chip and tile. The part of the market not read is not
+  drawn, never extrapolated.
+- **Which accounts** (`pickAccounts`), measured: the leaderboard (`stats-data.hyperliquid.xyz/
+  Mainnet/leaderboard`, 39 MB pretty-printed, 47,584 rows) is scanned as a stream with one regex
+  (`rowScanner`, whitespace-tolerant — the compact pattern matched 0 rows; ~60 ms, never parsed,
+  never held whole). The 800 largest accounts that traded this week hold ~25% of BTC's open
+  interest but run low effective leverage — most of their liquidations sit 25%+ away and none
+  within 5%. The 400 busiest by week volume (over $1,000) add ~2% of open interest and most of
+  what sits near the price. 1,200 together: **BTC 28%, ETH 29%, HYPE 22%, SOL 22%**.
+- **BTC is the default, the rest is free**: one account read lists every coin it holds, so a coin
+  gets a chip when the read covers ≥8% of its open interest and ≥$2M (`MIN_COVER`,
+  `MIN_COVERED_USD`), at most eight, BTC first. Crypto perps only; XYZ positions need a second
+  read per account.
+- **Clock**: the leaderboard once a day (that tick reads nothing else), otherwise the market plus
+  40 accounts (ten at a time; a 429 stops the tick) — a full pass is 30 ticks. Every 90 s while
+  someone viewed in the last three hours, every 10 minutes otherwise; a view pulls an idle alarm in.
+  A read older than three hours is not counted. One storage key (`liq`, ~270 KB) per tick. The cron
+  ticks it with the other watchers; `/api/health/do` → `liq`, `busy.objects.liq`.
+- **The view** (`liqView`, computed in the object on request, 30 s isolate cache): quarter-percent
+  bins over ±50% of the mark; a long's liquidation below the price and a short's above — one read
+  before the price passed it is drawn at the price ("due now"), never on the wrong side. Positions
+  with no liquidation price (margined so no price takes them out) are counted, shown apart, never
+  drawn. Ladder `steps` at 1/2/5/10/20/50%: what a fall takes out of longs and a rise of shorts.
+  The 40 largest positions in range, with distance, leverage and account (explorer link).
+- **The page**: coin chips with coverage, tiles (mark, longs/shorts read with coverage, no
+  liquidation price, beyond ±50%), an SVG bar chart (red longs below, green shorts above, the
+  running total from today's price as a line on its own scale, the mark dashed gold) with ±10 /
+  ±25 / ±50% zoom (bins merged to 0.25 / 0.5 / 1%), a hover/tap tooltip per bin, the ladder, the
+  positions table (Largest / Closest). Redrawn only when the coin, zoom, sort or data changes
+  (`box.dataset.lk`), so the 15 s refresh never eats a tooltip. Fetched at most once a minute.
+- A cross-margin liquidation price assumes the account's other positions stay put; the footnote
+  says a market-wide move brings it closer. Addresses are Hyperliquid's own public accounts.
+- Found on the way: the packs table's `data-psort` handler caught every `data-psort` click first,
+  so the funding table's sort chips did nothing. It is scoped to `packs` now.
 
 ## Calendar (2026-12-06)
 

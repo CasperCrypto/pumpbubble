@@ -36,6 +36,7 @@ import { ISSUERS as INS_ISSUERS, SEC_UA, CONGRESS, OC, congressRows, congressKey
   form4Feed, form4Entries, form4Text, parseForm4, fromForm4, mergeRows, holdingFrom, withPrices, peopleFrom, withThemes,
   yahooSym, priceUrl, priceFrom } from '../src/insiders.mjs';
 import { BigMoney } from '../src/bigmoney.mjs';
+import { LiqBook, coinOk as liqCoinOk } from '../src/liqmap.mjs';
 
 /* ------------------------------------------------------------- Tap wars */
 /* One Durable Object holds the whole arena. Taps are counter increments and
@@ -1028,6 +1029,7 @@ async function makeCtx(env, execCtx) {
     callers: callersClient(env),
     busy: () => doBusy(env),
     launch: launchClient(env),
+    liq: env.LIQ ? async (op, q = '') => (await env.LIQ.get(env.LIQ.idFromName('liq')).fetch('https://liq/' + op + q)).json() : null,
     computeSites: env.COMPUTE ? async () => (await env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/sites')).json() : null,
     fetchImage: imageFetcher(execCtx),
     /* lets counting flush after the response is sent, off the critical path */
@@ -1098,15 +1100,50 @@ export class ComputeDO {
   }
 }
 
+/* The liquidation map (src/liqmap.mjs): Hyperliquid's leaderboard once a
+   day, then forty accounts' positions a tick. Every 90 seconds while someone
+   has looked in the last three hours — a full pass over 1,200 accounts is 45
+   minutes — and every ten minutes otherwise, so the map is never cold and
+   costs little while nobody is on it. */
+const LIQ_BUSY = 90_000, LIQ_IDLE = 600_000, LIQ_SEEN = 3 * 3600e3;
+export class LiqDO {
+  constructor(state, env) { this.state = state; this.env = env; this.book = new LiqBook(state.storage); this.seenAt = 0; this.running = null; }
+  async next() {
+    if (!this.seenAt) { try { this.seenAt = (await this.state.storage.get('seenAt')) || 0; } catch { /* none */ } }
+    const ms = Date.now() - this.seenAt < LIQ_SEEN ? LIQ_BUSY : LIQ_IDLE;
+    try { await this.state.storage.setAlarm(Date.now() + ms); } catch { /* reported by diag */ }
+  }
+  async alarm() {
+    if (!this.running) this.running = this.book.tick(Date.now(), fetch).finally(() => { this.running = null; });
+    await this.running;
+    await this.next();
+  }
+  async fetch(request) {
+    const url = new URL(request.url);
+    await this.book.load();
+    const op = url.pathname.slice(1);
+    if (op === 'tick') { await rearm(this.state, 1000); return Response.json({ ok: true, ...this.book.status() }); }
+    if (op === 'diag') return Response.json({ ...(await doDiag(this.state)), ...this.book.status(), seenAt: this.seenAt || null });
+    /* a view: someone is looking, so the clock speeds up */
+    const now = Date.now();
+    if (now - this.seenAt > 600_000) { this.seenAt = now; try { await this.state.storage.put('seenAt', now); } catch { /* next view */ } }
+    const r = await rearm(this.state, 1000);
+    /* idle pace while someone looks: pull the alarm in */
+    if (r.at && r.at - now > LIQ_BUSY + 5000) { try { await this.state.storage.setAlarm(now + 2000); } catch { /* diag */ } }
+    const coin = url.searchParams.get('coin') || 'BTC';
+    return Response.json(this.book.view(liqCoinOk(coin) ? coin : 'BTC', now));
+  }
+}
+
 /* Every object class is metered (src/dometer.mjs): the free plan's 13,000
    GB-s a day is shared by all of them, and on 2026-10-17 it ran out before
    18:00 UTC with nothing to say which object spent it. */
-for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO, TapArena, CallersDO, StoreDO, ComputeDO, LaunchDO]) meterClass(C);
+for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO, TapArena, CallersDO, StoreDO, ComputeDO, LaunchDO, LiqDO]) meterClass(C);
 
 async function doBusy(env) {
   const list = [['sol', env.SOL, 'solana'], ['callers', env.CALLERS, 'callers'], ['insiders', env.INSIDERS, 'insiders'],
     ['store', env.STORE, 'store'], ['cards', env.CARDS, 'cards'], ['audience', env.AUDIENCE, 'audience'], ['arena', env.ARENA, 'arena'],
-    ['compute', env.COMPUTE, 'compute'], ['launch', env.LAUNCH, 'launch'], ['evmBase', env.EVM, 'base'], ['evmEthereum', env.EVM, 'ethereum'], ['evmRobinhood', env.EVM, 'robinhood']];
+    ['compute', env.COMPUTE, 'compute'], ['launch', env.LAUNCH, 'launch'], ['liq', env.LIQ, 'liq'], ['evmBase', env.EVM, 'base'], ['evmEthereum', env.EVM, 'ethereum'], ['evmRobinhood', env.EVM, 'robinhood']];
   const out = {};
   await Promise.all(list.map(async ([k, ns, name]) => {
     if (!ns) return;
@@ -1247,7 +1284,7 @@ export default {
         case 0:
           /* first: make sure every polling object is running — a tick cut off
              later must not leave them stopped */
-          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick')]
+          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick'), ctx.liq && ctx.liq('tick')]
             .filter(Boolean).map(p => p.catch(() => null)));
           await run('tokens', () => hit('/api/tokens'));
           /* Keep the whole-market feed warm too. /market renders from it. */

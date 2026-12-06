@@ -21,6 +21,7 @@ import { memoryCallers, defaultHttp as callersHttp } from '../src/callers.mjs';
 import { withKols } from '../src/kols.mjs';
 import { PowerKeeper } from '../src/powerlive.mjs';
 import { readAkashSites } from '../src/computemap.mjs';
+import { LiqBook } from '../src/liqmap.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { altGateways } from '../src/core.mjs';
 import { etfTick } from '../src/etfflows.mjs';
@@ -79,6 +80,21 @@ const ctx = {
   launch: (() => {
     const m = new Map(), B = new LaunchBook({ get: async k => m.get(k), put: async (k, v) => { m.set(k, v); } });
     return async (op, b = {}) => launchOp(B, { ...b, op });
+  })(),
+  /* the liquidation map — production keeps the book in the LiqDO on its own
+     alarm; here a view starts the next tick when 20 s have passed, so a page
+     left open fills the map locally within a few minutes */
+  liq: (() => {
+    const mem = new Map(), book = new LiqBook({ get: async k => mem.get(k), put: async (k, v) => { mem.set(k, v); } });
+    let at = 0, running = null;
+    return async (op, q = '') => {
+      await book.load();
+      if (op === 'diag' || op === 'tick') return book.status();
+      if (!running && Date.now() - at > (+process.env.LIQ_TICK_MS || 20_000)) { at = Date.now(); running = book.tick().finally(() => { running = null; }); }
+      if (!book.s.accounts.length && running) await running;
+      const coin = new URLSearchParams(q.replace(/^\?/, '')).get('coin') || 'BTC';
+      return book.view(coin);
+    };
   })(),
   /* Akash's providers for /compute-map — production reads them in the ComputeDO */
   computeSites: (() => {

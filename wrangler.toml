@@ -232,6 +232,16 @@ class_name = "LaunchDO"
 tag = "v11-launch"
 new_sqlite_classes = ["LaunchDO"]
 
+# The Perps tab's liquidation map (src/liqmap.mjs): Hyperliquid's leaderboard
+# once a day and forty accounts' positions a tick.
+[[durable_objects.bindings]]
+name = "LIQ"
+class_name = "LiqDO"
+
+[[migrations]]
+tag = "v12-liq"
+new_sqlite_classes = ["LiqDO"]
+
 # Created by `wrangler kv namespace create BUBBLE_KV` — paste the id it prints.
 [[kv_namespaces]]
 binding = "BUBBLE_KV"

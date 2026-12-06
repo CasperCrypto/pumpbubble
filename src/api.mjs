@@ -1067,6 +1067,7 @@ async function gpuBoardCached(ctx) {
    answer is more parsing than a Worker request's CPU allows) and kept here
    ten minutes; six seconds of waiting at most, then the last copy or none. */
 let sitesMem = { at: 0, v: null };
+const liqMem = new Map();
 async function computeSitesCached(ctx) {
   if (sitesMem.v && Date.now() - sitesMem.at < 10 * 60_000) return sitesMem.v;
   if (!ctx.computeSites) return sitesMem.v;
@@ -1451,6 +1452,22 @@ export async function handle(req, ctx) {
       return renderToken(ctx, url, mint);
     }
 
+    /* The Perps tab's liquidation map (src/liqmap.mjs): read from the LiqDO,
+       which holds the positions; kept 30 s per coin per isolate. */
+    if (path === '/api/perps/liq') {
+      const limited = rateLimit(req, 'liq', 60, 60_000);
+      if (limited) return limited;
+      const coin = String(url.searchParams.get('coin') || 'BTC');
+      if (!/^[A-Za-z0-9]{1,16}$/.test(coin)) return json({ error: 'bad coin' }, 400);
+      if (!ctx.liq) return json({ coin, coins: [], status: { off: true }, map: null });
+      const hit = liqMem.get(coin);
+      if (hit && Date.now() - hit.at < 30_000) return json(hit.v, 200, { 'cache-control': 'public, max-age=30' });
+      const v = await within(ctx.liq('view', '?coin=' + encodeURIComponent(coin)).catch(e => ({ error: String((e && e.message) || e).slice(0, 120) })), 8000, null);
+      if (!v || v.error) return hit ? json(hit.v) : json({ coin, coins: [], status: { err: (v && v.error) || 'timeout' }, map: null }, 503);
+      liqMem.set(coin, { at: Date.now(), v });
+      if (liqMem.size > 40) liqMem.delete(liqMem.keys().next().value);
+      return json(v, 200, { 'cache-control': 'public, max-age=30' });
+    }
     if (path === '/api/compute/map') {
       const limited = rateLimit(req, 'cmap', 60, 60_000);
       if (limited) return limited;
@@ -3330,14 +3347,14 @@ export async function handle(req, ctx) {
       const pick = d => d && { alarmInS: d.alarmInS, writeErr: d.writeErr || '', error: d.error || '',
         lastOkS: d.okAt ? Math.round((Date.now() - d.okAt) / 1000) : d.lastOk ? Math.round((Date.now() - d.lastOk) / 1000) : null,
         ticks: d.ticks ?? d.polls ?? null, lastError: String(d.lastError || d.err || '').slice(0, 120) };
-      const [sol, callers, insiders] = await Promise.all([
-        ask(ctx.sol, 'diag'), ask(ctx.callers, 'diag'), ask(ctx.insiders, 'diag'),
+      const [sol, callers, insiders, liq] = await Promise.all([
+        ask(ctx.sol, 'diag'), ask(ctx.callers, 'diag'), ask(ctx.insiders, 'diag'), ask(ctx.liq, 'diag'),
       ]);
       /* how long each object has been awake today, against the free plan's
          13,000 GB-s shared by all of them (src/dometer.mjs) */
       const busy = ctx.busy ? await ctx.busy().catch(() => null) : null;
       const used = busy ? Object.values(busy).reduce((n, b) => n + ((b && b.gbs) || 0), 0) : null;
-      doHealthMem = { at: Date.now(), v: { ok: true, sol: pick(sol), callers: pick(callers), insiders: pick(insiders),
+      doHealthMem = { at: Date.now(), v: { ok: true, sol: pick(sol), callers: pick(callers), insiders: pick(insiders), liq: pick(liq),
         busy: busy ? { gbsToday: used, gbsFree: 13_000, objects: busy } : null } };
       return json(doHealthMem.v);
     }
