@@ -824,6 +824,49 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   border:1px solid var(--line);box-shadow:0 18px 50px rgba(0,0,0,.65);
 }
 #tip.on{opacity:1;transform:translateY(0)}
+/* the preview wears the bubble's colour too */
+#tip,#card{--tc:95,247,180}
+#tip[data-tone=dn],#card[data-tone=dn]{--tc:255,92,118}
+#tip[data-tone=gold],#card[data-tone=gold]{--tc:255,201,60}
+#tip[data-tone=fire],#card[data-tone=fire]{--tc:255,138,40}
+#tip[data-tone=flat],#card[data-tone=flat]{--tc:125,134,153}
+#tip{width:252px;padding:12px 12px 10px;border-radius:16px;transform:translateY(6px) scale(.97);transform-origin:top left;
+  transition:opacity .14s,transform .18s cubic-bezier(.2,1.25,.35,1);
+  background:radial-gradient(120% 70% at 0% 0%,rgba(var(--tc),.16),transparent 60%),rgba(10,13,19,.94);
+  border-color:rgba(var(--tc),.28);box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.03) inset}
+#tip.on{transform:none}
+#tip .tph{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+#tip .tph .im{width:38px;height:38px;border-radius:50%;object-fit:cover;flex:0 0 auto;display:grid;place-items:center;
+  font-weight:900;color:#08110c;box-shadow:0 0 0 2px rgba(var(--tc),.5),0 0 16px rgba(var(--tc),.3)}
+#tip .tpn{min-width:0;flex:1}
+#tip .tpn .nm{font-family:var(--display);font-weight:400;font-size:14.5px;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tip .tpn .sb{font-size:11px;color:var(--dim);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tip .tpc{text-align:right;flex:0 0 auto}
+#tip .tpc b{display:block;font-family:var(--display);font-weight:400;font-size:18px;line-height:1.05;font-variant-numeric:tabular-nums}
+#tip .tpc small{font-size:10px;color:var(--dim);font-weight:700}
+#tip .tpw{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;margin-bottom:8px}
+#tip .tpw span{display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 2px;border-radius:9px;
+  background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums}
+#tip .tpw span i{font-style:normal;font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:800}
+#tip .tpw span.na{color:var(--dim)}
+#tip .tpw span.on{border-color:rgba(var(--tc),.55);background:rgba(var(--tc),.10)}
+#tip .tpk{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#tip .tpk div{padding:5px 7px;border-radius:9px;background:rgba(255,255,255,.03)}
+#tip .tpk u{display:block;text-decoration:none;font-size:9px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:800}
+#tip .tpk b{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+#tip .tpk em{font-style:normal;color:var(--rose);font-size:10px}
+#tip .tpb{margin-top:7px;padding:5px 8px;border-radius:8px;font-size:10.5px;font-weight:800;color:var(--gold);
+  background:rgba(255,201,60,.08);border:1px solid rgba(255,201,60,.25)}
+#tip .hint{margin-top:8px;padding-top:7px}
+/* the token card's header: the bubble's colour behind it, a ring round the picture */
+#card::before{content:'';position:absolute;left:0;right:0;top:0;height:170px;pointer-events:none;border-radius:inherit;
+  background:radial-gradient(110% 100% at 12% 0%,rgba(var(--tc),.17),transparent 70%)}
+#card>*:not(#cClose){position:relative}
+#card .tk .im{width:48px;height:48px;font-size:17px;box-shadow:0 0 0 2px rgba(var(--tc),.55),0 0 24px rgba(var(--tc),.35)}
+#card>.tk{padding-right:44px}
+#card .chead{font-family:var(--display);font-weight:400;font-size:27px;line-height:1.05;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+#card .box{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02))}
+@media (prefers-reduced-motion:reduce){#tip{transition:opacity .12s}}
 .tk{display:flex;align-items:center;gap:9px;margin-bottom:9px}
 .tk .im{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:0 0 auto;
   display:grid;place-items:center;font-weight:900;font-size:12px;color:#08110c}
@@ -1114,6 +1157,21 @@ body.embed #brandbadge.on{display:flex}
 .bp-b{width:var(--r,56px);height:var(--r,56px);font-size:12px;font-weight:900;color:#2b1c00;
   background:radial-gradient(circle at 35% 30%,#fff3c2,var(--gold) 45%,#b27d00);box-shadow:0 0 22px rgba(255,201,60,.45)}
 .bp-arrow{color:var(--dim);font-weight:900}
+.bp-b i{font-style:normal}
+/* the boost window is gold from the top, like the bubble it sells */
+.modal.bx{background:radial-gradient(90% 260px at 20% 0%,rgba(255,201,60,.10),transparent 70%),linear-gradient(180deg,rgba(19,23,32,.99),rgba(8,10,15,.99))}
+/* with the token's own picture: today's bubble, then the same art gold and grown */
+.bp-a.art{background:var(--art) center/cover;box-shadow:0 0 0 1.5px rgba(95,247,180,.6)}
+.bp-b.art{background:var(--art) center/cover;align-items:end;
+  box-shadow:0 0 0 2.5px var(--gold),0 0 0 6px rgba(255,201,60,.18),0 0 30px rgba(255,201,60,.55)}
+.bp-b.art i{transform:translateY(9px);padding:1px 7px;border-radius:99px;background:var(--gold);color:#2b1c00;font-size:10.5px;line-height:1.5;
+  box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.bp-b{animation:gpulse 2.4s ease-in-out infinite}
+.bp-b.pop{animation:bpop .45s cubic-bezier(.2,1.25,.35,1),gpulse 2.4s ease-in-out .45s infinite}
+@keyframes bpop{from{transform:scale(.8)}to{transform:none}}
+@keyframes gpulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.12)}}
+.bt.on{animation:tabpop .34s cubic-bezier(.2,1.25,.35,1)}
+@media (prefers-reduced-motion:reduce){.bp-b,.bp-b.pop,.bt.on{animation:none}}
 #bxPrevTxt{margin:0;font-size:12px;line-height:1.5;color:var(--dim);font-weight:700}
 #bxPrevTxt b{color:var(--ink)}
 .bx .pay{margin-top:0}
@@ -1626,7 +1684,7 @@ body.embed #brandbadge.on{display:flex}
     <div class="im" id="cIm">?</div>
     <div><div class="nm" id="cSym">—</div><div class="sb" id="cName">—</div></div>
     <div style="margin-left:auto;text-align:right">
-      <div style="font-size:22px;font-weight:900" id="cChg">—</div>
+      <div class="chead" id="cChg">—</div>
       <div class="sb" id="cTf">1h</div>
     </div>
   </div>
@@ -2141,6 +2199,27 @@ const WARN={
   /* Jupiter's audit: its top-holder share, stated as Jupiter's */
   tophold:t=>`top holders own ${Math.round(t.topHold)}% of supply`
 };
+/* which colour a window card wears (the bubble's own rule: paid, then hot, then direction) */
+function toneKey(t,w){
+  if(t.boost>0)return'gold';
+  if(t.hot)return'fire';
+  const v=w&&t.pc?t.pc[w]:null;
+  return v==null||!Number.isFinite(+v)?'flat':+v>=0?'up':'dn';
+}
+/* the windows an asset class actually carries, in the card's own order */
+function winsFor(t){
+  const id=String(t.id||'');
+  return id.startsWith('stock:')?[['h24','24h'],['d30','1M'],['y1','1Y']]
+    :id.startsWith('cg:')?[['h1','1h'],['h24','24h'],['d7','7d'],['d30','30d']]
+    :[['m5','5m'],['h1','1h'],['h6','6h'],['h24','24h']];
+}
+/* a chain, launchpad or venue publishes a day, a week, a month — show those, not four dashes */
+function winsShown(t){
+  const W=winsFor(t),ok=w=>t.pc&&t.pc[w[0]]!=null&&Number.isFinite(+t.pc[w[0]]);
+  if(W.filter(ok).length>=2)return W;
+  const L=[['h24','24h'],['d7','7d'],['d30','30d'],['y1','1Y']].filter(ok);
+  return L.length>W.filter(ok).length?L:W;
+}
 function warnLine(t){
   const f=(t.flags||[]).filter(k=>WARN[k]);
   if(!f.length)return'';
@@ -4506,20 +4585,27 @@ cv.addEventListener('pointermove',e=>{
   if(!t){tip.classList.remove('on');return}
   const av=t.img?`<img class="im" src="${esc(t.img)}" alt="">`
     :`<div class="im" style="background:hsl(${hue(t.sym)},38%,50%)">${esc(initial(t))}</div>`;
-  /* `null >= 0` is true, so a window with no figure printed its dash in green */
-  const k=(l,n)=>`<div class="kv"><span>${l}</span><b class="${n==null?'':n>=0?'up':'dn'}">${fmtPct(n)}</b></div>`;
-  tip.innerHTML=`<div class="tk">${av}<div><div class="nm">${esc(t.sym)}${t.boost>0?' '+ic('star','f gold'):''}</div>
-      <div class="sb">${esc((t.name||'').slice(0,24))}</div></div></div>
-    ${t.mach?machineTip(t):`<div class="kv"><span>Mcap</span><b>${fmtUsd(t.mcap)}</b></div>
-    <div class="kv"><span>Liquidity</span><b>${fmtUsd(t.liq)}${t.mcLiq?` <span style="color:${t.mcLiq>120?'var(--dn)':'var(--dim)'}">${Math.round(t.mcLiq)}×</span>`:''}</b></div>
-    <div class="kv"><span>Vol 24h</span><b>${fmtUsd(t.vol)}</b></div>
-    ${k('5m',t.pc.m5)}${k('1h',t.pc.h1)}${k('6h',t.pc.h6)}${k('24h',t.pc.h24)}`}
-    ${t.boost>0?`<div class="kv"><span>Boost</span><b style="color:var(--gold)">×${(1+t.boost).toFixed(1)}</b></div>`:''}
+  /* the preview, at a glance: who, the move that matters, every window as a
+     pill (the selected one lit), then size, depth and volume. `null >= 0` is
+     true, so a window with no figure is checked before it is coloured. */
+  const okv=v=>v!=null&&Number.isFinite(+v);
+  const W=winsShown(t),hw=okv(t.pc&&t.pc[S.tf])?S.tf:(W.map(w=>w[0]).find(w=>okv(t.pc&&t.pc[w]))||'');
+  const LBL={m5:'5 min',h1:'1 hour',h6:'6 hours',h24:'24 hours',d7:'7 days',d30:'30 days',y1:'1 year'};
+  tip.dataset.tone=toneKey(t,hw);
+  const head=hw?`<b class="${+t.pc[hw]>=0?'up':'dn'}">${esc(fmtPct(+t.pc[hw]))}</b><small>${LBL[hw]||''}</small>`:'<b class="sb">—</b>';
+  const pills=W.map(([w,l])=>{const v=t.pc?t.pc[w]:null;
+    return `<span class="${w===S.tf?'on ':''}${okv(v)?(+v>=0?'up':'dn'):'na'}"><i>${l}</i>${okv(v)?esc(fmtPct(+v)):'—'}</span>`}).join('');
+  const cell=(l,v)=>`<div><u>${l}</u><b>${v}</b></div>`;
+  tip.innerHTML=`<div class="tph">${av}<div class="tpn"><div class="nm">${esc(t.sym)}${t.boost>0?' '+ic('star','f gold'):''}</div>
+      <div class="sb">${esc((t.name||'').slice(0,24))}</div></div><div class="tpc">${head}</div></div>
+    ${t.mach?machineTip(t):`<div class="tpw">${pills}</div>
+    <div class="tpk">${cell('Mcap',esc(fmtUsd(t.mcap)))}${cell('Liquidity',t.liq>0?esc(fmtUsd(t.liq))+(t.mcLiq>120?' <em>'+Math.round(t.mcLiq)+'×</em>':''):'—')}${cell('Vol 24h',t.vol>0?esc(fmtUsd(t.vol)):'—')}</div>`}
+    ${t.boost>0?`<div class="tpb">${ic('star','f')} ${t.tapGold?'golden by taps':'boosted'} · ×${(1+t.boost).toFixed(1)} size · paid, not mcap</div>`:''}
     ${warnLine(t)}
-    <div class="hint">${t.mach?'click → odds, best hit and the machine':'click → details &amp; boost · drag to move · shift-click boosts directly'}</div>`;
+    <div class="hint">${t.mach?'click → odds, best hit and the machine':'click for details &amp; boost · drag to move'}</div>`;
   const st=document.getElementById('stage');
   let lx=p.x+20,ly=p.y+16;
-  if(lx+220>st.clientWidth)lx=p.x-230;
+  if(lx+262>st.clientWidth)lx=p.x-272;
   if(ly+250>st.clientHeight)ly=Math.max(6,p.y-250);
   tip.style.left=lx+'px';tip.style.top=ly+'px';tip.classList.add('on');
 });
@@ -4630,7 +4716,10 @@ function openCard(t){
   const has=w=>t.pc&&t.pc[w]!=null&&Number.isFinite(+t.pc[w]);
   const hw=has(S.tf)?S.tf:['h1','h24','d7','d30','y1'].find(has);
   e('cChg').textContent=hw?fmtPct(+t.pc[hw]):'—';
-  e('cChg').className=hw?(+t.pc[hw]>=0?'up':'dn'):'sb';
+  e('cChg').className='chead '+(hw?(+t.pc[hw]>=0?'up':'dn'):'sb');
+  /* the card wears the bubble's colour: a glow behind the header and a ring
+     round the picture, gold when paid, flame when trending */
+  card.dataset.tone=toneKey(t,hw);
   e('cTf').textContent=t.mach?'card value vs price':TFL[hw||S.tf]||S.tf;
   /* `fmtPct(null)` throws — `null >= 0` is true, so the guard passes and
      `null.toFixed` does not exist. Chains and launchpads publish a day and a
@@ -5462,7 +5551,8 @@ function renderTiers(){
   const grow=1+.6*(tier.mult-1);
   const b=document.getElementById('bpB');
   b.style.setProperty('--r',Math.round(Math.min(78,30*grow))+'px');
-  b.textContent='×'+tier.mult;
+  b.innerHTML='<i>×'+esc(String(tier.mult))+'</i>';
+  b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');
   document.getElementById('bxPrevTxt').innerHTML='<b>'+esc(tier.label)+'</b> — '+esc(PERKS[tier.id]||'a gold shell')
     +' for <b>'+esc(String(tier.hours))+' hours</b>, then it fades. Boosts on one token add up.';
   if(!order)renderSummary();
@@ -5484,8 +5574,16 @@ function renderSummary(){
   goBtn.disabled=false;
   goBtn.innerHTML=ic('bolt','f')+' Boost '+(sym?'$'+esc(sym)+' ':'')+'· $'+esc(String(tier.usd));
 }
+/* The size preview shows the token itself: today's bubble, and the same art
+   gold and grown. Our own image proxy only (same origin), never a raw URL. */
+function prevArt(t){
+  const u=t&&typeof t.img==='string'&&/^\/api\/img\?/.test(t.img)?'url("'+t.img.replace(/["\\\n]/g,'')+'")':'';
+  for(const id of ['bpA','bpB']){const el=document.getElementById(id);if(!el)continue;
+    el.classList.toggle('art',!!u);if(u)el.style.setProperty('--art',u);else el.style.removeProperty('--art')}
+}
 function tokChip(t){
   const box=document.getElementById('bxTok');
+  prevArt(t);
   if(!t){box.hidden=true;box.innerHTML='';return}
   const av=t.img?`<img src="${esc(t.img)}" alt="">`:`<span class="av" style="background:hsl(${hue(t.sym||'?')},45%,55%)">${esc((t.sym||'?')[0])}</span>`;
   box.innerHTML=`${av}<div class="who"><b>$${esc(t.sym||'')}</b><span>${esc(t.name||'')}${t.mcap?' · '+esc(fmtUsd(t.mcap)):''}</span></div>`;
@@ -5729,7 +5827,8 @@ if(window.visualViewport){
    one when someone pastes twice. */
 const caPre=document.getElementById('mcaPre');
 let caSeq=0,caTimer=null,caToken=null;
-function clearPreview(){caPre.className='capre';caPre.innerHTML='';caToken=null}
+function clearPreview(){caPre.className='capre';caPre.innerHTML='';caToken=null;
+  prevArt(S.target&&(S.target.mint||S.target.addr)?S.target:null)}
 function lookupCA(mint){
   clearTimeout(caTimer);
   const seq=++caSeq;
@@ -5741,7 +5840,7 @@ function lookupCA(mint){
       const j=await jget('/api/token?mint='+encodeURIComponent(mint),9000);
       if(seq!==caSeq)return;                       // a newer paste already won
       if(!j.ok||!j.token)throw new Error(j.error||'not found');
-      const t=j.token;caToken=t;
+      const t=j.token;caToken=t;prevArt(t);
       const av=t.img
         ? `<img src="${esc(t.img)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'av',textContent:'${esc((t.sym||'?')[0])}'}))">`
         : `<span class="av" style="background:hsl(${hue(t.sym||'?')},45%,55%)">${esc((t.sym||'?')[0])}</span>`;

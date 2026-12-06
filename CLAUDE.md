@@ -344,6 +344,16 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   it (`pyftsubset src/assets/archivo-black.ttf … --flavor=woff2`), used for the wordmark, header
   figures and the card's numbers — not on the canvas, whose bubble labels are sized for the
   narrower system face. It is wider, so the wordmark shrinks under 400px to keep BOOST on screen.
+- **The windows wear the bubble's colour** (2026-12-06, asked as "improve the windows — preview,
+  token details, boosts"). `toneKey(t, window)` is the map's own order — paid gold, then trending
+  fire, then the direction of the window shown, grey where unmeasured — and sets `data-tone` on the
+  hover preview (`#tip`) and the token card, whose CSS reads it as `--tc`: a glow behind the
+  header and a ring round the picture. The preview is a header (picture, name, the headline move
+  under its window), every window as a pill with the selected one lit (`winsFor()` — the asset
+  class's own windows, `winsShown()` falling back to 24h/7d/30d for venues that publish nothing
+  shorter), then Mcap / Liquidity / Vol 24h and a "boosted · paid, not mcap" line. The boost
+  window's size preview draws **the token's own picture**, today's and then gold and grown
+  (`prevArt()`, our `/api/img` proxy URLs only, never a raw link), with the multiplier as a badge.
 - **Icons, not emoji, in the site's UI.** One hand-drawn line-icon sprite sits at the top of
   `public/index.html`'s body (`<symbol id="i-…">`), used through `ic(name, cls)`; the canvas draws
   the same shapes from the same path data (`icon2d`, `faceLabel`), so a bubble's face and a button
