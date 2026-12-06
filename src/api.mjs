@@ -61,6 +61,7 @@ import { activityStatus } from './activity.mjs';
 import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
 import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
+import { calendarData } from './calendar.mjs';
 import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, botPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
@@ -689,6 +690,18 @@ async function etfSnapshot(ctx) {
     source: 'etf', sourceLabel: 'ETF flows', boostable: false, tokens: [], etf: etfView(st, ctx.env),
   };
 }
+/* Calendar (src/calendar.mjs): FOMC meetings, economic releases and big
+   earnings, drawn as a table from `calendar`. Each upstream read is
+   remembered on its own clock inside calendar.mjs; a build that reads
+   nothing at all throws, so the snapshot keeps its last good copy. */
+async function calendarSnapshot() {
+  const cal = await calendarData();
+  if (!cal.events.length && !cal.earnings.length && !cal.fomc) throw new Error('calendar: every read failed');
+  return {
+    ts: Date.now(), sol: 0, count: 0, enriched: 0, withArt: 0, sampleArt: '', solid: 0, signed: true,
+    source: 'calendar', sourceLabel: 'Calendar', boostable: false, tokens: [], calendar: cal,
+  };
+}
 /* Cards (src/cards.mjs): Collector Crypt's machines as bubbles, sized by
    what they sold in the window and coloured by expected card value against
    the price; the pulls and the big hits ride along for the tables. The pulls
@@ -775,11 +788,11 @@ async function signalsSnapshot(ctx) {
 }
 
 /* feeds whose empty answer is a state (nothing yet), not an outage */
-const EMPTY_OK = new Set(['etf', 'taps', 'fresh', 'signals', 'calls', 'callers-daily', 'callers-weekly', 'callers-monthly', 'insiders',
+const EMPTY_OK = new Set(['etf', 'calendar', 'taps', 'fresh', 'signals', 'calls', 'callers-daily', 'callers-weekly', 'callers-monthly', 'insiders',
   'kols-all', 'kols-1m', 'kols-1w', 'kols-1d', 'cards']);
 /* feeds drawn as tables of people or calls, where a re-added paid bubble
    would be a stray row rather than a gold bubble */
-const TABLE_FEED = id => id === 'etf' || id === 'calls' || id === 'insiders' || id === 'signals' || id.startsWith('callers-') || id.startsWith('traders-') || id.startsWith('kols-');
+const TABLE_FEED = id => id === 'etf' || id === 'calendar' || id === 'calls' || id === 'insiders' || id === 'signals' || id.startsWith('callers-') || id.startsWith('traders-') || id.startsWith('kols-');
 
 async function snapshot(ctx, source, force = false) {
   const src = typeof source === 'string' ? sourceOf(source) : (source || sourceOf(DEFAULT_SOURCE));
@@ -884,6 +897,8 @@ async function snapshot(ctx, source, force = false) {
         ? await cardsSnapshot(ctx)
         : src.id === 'etf'
         ? await etfSnapshot(ctx)
+        : src.id === 'calendar'
+        ? await calendarSnapshot()
         : src.id.startsWith('callers-')
         ? await callersSnapshot(ctx, src.id.slice(8))
         : src.id.startsWith('kols-')
@@ -1716,6 +1731,8 @@ export async function handle(req, ctx) {
         /* ETF flows only: the table's data; on every feed, whether the tab shows */
         etf: snap.etf || undefined,
         etfOn: etfOn(ctx.env) || undefined,
+        /* Calendar only: FOMC, releases, earnings */
+        calendar: snap.calendar || undefined,
         events: snap.events || undefined,
         arena: snap.arena || undefined,
         goldShare: goldShare(visibleSet(tokens, byMint)),

@@ -1439,6 +1439,71 @@ a bar per session, the funds (share, premium) and the day-by-day grid in US$ mil
   — the response shapes are from SoSoValue's docs (`/etfs`, `/etfs/summary-history`,
   `/etfs/<ticker>/history`); `/api/tokens?source=etf` → `etf.lastError` names a mismatch.
 
+## Perps (2026-12-06)
+
+`src/perps.mjs`, source `perps`, the **Perps** tab (bolt icon, after ETF flows): Hyperliquid's
+perpetual futures as bubbles, with a **Funding table** view (`S.mode='funding'`, same feed,
+`PERP_MODES`). Asked for as "Hyperliquid and perps is interesting, liquidations maps etc".
+`?source=perps|hyperliquid|funding|futures`, `&view=funding`. `scripts/perps.test.mjs`.
+
+- **Two keyless reads a build**: `POST api.hyperliquid.xyz/info` `{type:"metaAndAssetCtxs"}` (the
+  crypto perps) and the same with `dex:"xyz"` (XYZ's perps on stocks, indices, commodities:
+  `xyz:NVDA`, `xyz:SP500`, `xyz:GOLD`, Anthropic pre-IPO as `xyz:ANT`). Weight 20 each of the 1,200 a
+  minute Hyperliquid allows an IP. The stock market failing leaves the crypto one; the crypto one
+  failing fails the build. Hyperliquid's docs restrict only the rate; its terms page renders only
+  in a browser and was not read.
+- **Size is open interest in dollars** (contracts × mark), carried in `mcap`, so `history: false`.
+  Colour is the mark against `prevDayPx` — the **only** window; every other is null, and the tab is
+  pinned to 24H (`fixTf`) with the timeframe and size pills hidden. Measured on the first read:
+  $9.9B open across 160 markets, $3.9B of it on XYZ.
+- **Funding is hourly** (Hyperliquid settles every hour). The card and table also print it held a
+  year (× 8,760), labelled as that and "not a forecast"; positive = longs pay shorts. Premium is mark
+  against oracle, in percent. `kPEPE`-style tickers are priced per thousand (`perp.kilo`, "/1K").
+- Logos: CoinCap for crypto (as the Crypto tab; ~27 newer coins draw a letter), FMP for XYZ
+  companies, none for indices, commodities and Asian or unlisted names (`NOT_STOCK`) — a request
+  known to fail is an invocation spent. Card button **Trade** → `app.hyperliquid.xyz/trade/<name>`;
+  no share card (a ticker card would print a perp's move under a coin's name).
+- **Not built yet: the liquidation map.** Hyperliquid publishes no liquidation levels, only each
+  account's positions (`clearinghouseState`, weight 2, `liquidationPx` per position). A measured map
+  means a Durable Object that streams the 39 MB leaderboard (`stats-data.hyperliquid.xyz/Mainnet/
+  leaderboard`, 47,576 accounts) once a day without `JSON.parse`, reads the top few hundred accounts'
+  positions ~40 a tick, buckets notional by liquidation price, and **states coverage as a share of
+  open interest** — CoinGlass-style heatmaps are modelled from leverage guesses, this would be read.
+  Also open: a Hyperliquid referral code on Trade (`app.hyperliquid.xyz/join/<code>`), the
+  operator's to create.
+
+## Calendar (2026-12-06)
+
+`src/calendar.mjs`, source `calendar`, the **Calendar** tab (a table; views Market movers · All US
+releases · Earnings · FOMC, `S.calView`). Asked for as "FOMC, market calendars". `?source=calendar|
+fomc|fed|macro|earnings`. `scripts/calendar.test.mjs`.
+
+- **FOMC** from the Fed's own page (`fomccalendars.htm`, parsed by `parseFomc`: `Apr/May 30-1` ends
+  in May, `*` = projections, a one-day notation vote is not a meeting). Decision at 2:00 pm New York
+  on the second day. The next decision heads every view with a countdown and Nasdaq's consensus and
+  previous rate when its row is in range. **No rate-cut odds**: CME FedWatch is licensed, and Kalshi's
+  and Polymarket's terms forbid redistributing their market data (checked 2026-12-06).
+- **Releases** from `api.nasdaq.com/api/calendar/economicevents?date=` (~60 rows a day, 20
+  countries, times in US Eastern). **It files each day's events under the next day's date** —
+  `date=2026-12-10` held the FOMC statement of Wed 9 Dec, `date=2025-11-20` the Wednesday MBA
+  index, every Tuesday release sat under a Wednesday. The earnings calendar is not shifted (NVDA
+  under 2025-11-19, the day it reported). `measureShift()` re-measures it on every build from MBA
+  Mortgage Applications (Wednesdays only) and assumes one day otherwise. Kept: nine economies;
+  outside the US only what `importance()` flags (central banks 3, CPI/jobs/GDP/retail 2). Some
+  releases are two rows (month and year) Nasdaq names identically — the footnote says so.
+- **Earnings** from `api.nasdaq.com/api/calendar/earnings?date=`, weekdays only, companies of $5B+
+  (`EARN_MIN_CAP`); $100B+ names ride on the day's header in Market movers.
+- **ET without a library**: `usDst()` is the US rule (2:00 on the second Sunday of March to 2:00 on
+  the first Sunday of November), `etToUtc()` turns "14:00" on a day into epoch ms, the page prints
+  the visitor's own time. "24H" rows have no time. A release not out yet is `a: null` ("awaiting"
+  once its time has passed), never a number.
+- Each read is remembered on its own clock in the module (Fed 12 h, today's releases 10 min, later
+  days 2 h, earnings 3 h; a failed read serves the last answer up to a day). Measured: a cold build
+  ~0.6 s, 8 + 5 + 1 requests in groups of four. A build that reads nothing throws, so the snapshot
+  keeps its last copy; partial failures are counted in `calendar.errors`. The header strip reads
+  Next Fed decision · Market movers ahead · Next up. Day headers' colspan follows the viewport — a
+  `display:none` column still counts in a colspan, which squeezed the phone table to 210 px.
+
 ## Compute
 
 `src/compute.mjs`, source `compute`, the Compute tab (chip icon, after Insiders). Asked for on

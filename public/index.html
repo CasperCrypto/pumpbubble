@@ -475,6 +475,20 @@ h3 .ic{vertical-align:-.12em}
 #smTable .etfN{font-size:11.5px;color:var(--dim);margin:10px 2px}
 #smTable table.etfG{width:auto;min-width:100%;table-layout:auto}
 @media (max-width:700px){#smTable .etfF td small{display:none}#smTable .etfBig{font-size:26px}}
+/* Perps' funding table and the Calendar (renderFundingTable, renderCalendar) */
+#smTable table.ppT td small,#smTable table.calT td small{display:block;font-size:11px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#smTable table.ppT td.num small.c-ph{display:none}
+#smTable .calNext{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 2px 10px;padding:12px 14px;border:1px solid rgba(40,224,140,.35);background:rgba(40,224,140,.07);border-radius:12px;font-size:13px;color:var(--dim)}
+#smTable .calNext b{color:var(--ink)}
+#smTable .calBig{font-size:18px;font-weight:900;color:var(--ink)}
+#smTable table.calT{table-layout:auto}
+#smTable .calT tr.calDay td{text-align:left;background:#0b0f18;color:var(--ink);font-weight:800;font-size:12px;letter-spacing:.02em;padding-top:12px}
+#smTable .calT tr.calDay small{display:inline;font-weight:600}
+#smTable .calT .cc{display:inline-block;min-width:24px;margin-right:7px;padding:1px 5px;border-radius:5px;border:1px solid var(--line);font-size:10.5px;font-weight:800;color:var(--dim);text-align:center}
+#smTable .calT tr.calCb td b{color:var(--mint)}
+#smTable .calT tr.calPast td{opacity:.5}
+#smTable .calT tr.calOn td{background:rgba(40,224,140,.08)}
+@media (max-width:700px){#smTable table.calT{table-layout:fixed}#smTable .calT th:first-child{width:66px}#smTable .calT th.c-ph{width:92px}#smTable .calT td{white-space:normal}#smTable .calT td:first-child{text-align:left;font-size:11.5px}#smTable .calT td.c-ph small{white-space:normal}#smTable table.ppT td.num small.c-ph{display:block}#smTable .calT .cc{min-width:0;margin-right:5px}#smTable .calBig{font-size:16px}}
 #smTable .stk b,#smTable .stk small{display:block}
 #smTable .stk small{font-size:11px;font-weight:700;margin-top:2px}
 #smTable th [data-sort],#smTable th [data-tsort]{cursor:pointer}
@@ -1148,6 +1162,7 @@ body.embed #brandbadge.on{display:flex}
 <symbol id="i-landmark" viewBox="0 0 24 24"><path d="M3.5 10h17L12 4.5zM5.5 10v7M9.5 10v7M14.5 10v7M18.5 10v7M4.5 17.5h15M3 20.5h18"/></symbol>
 <symbol id="i-brief" viewBox="0 0 24 24"><path d="M4 8h16a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 4 8zM9 8V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v2M2.5 12.5h19"/></symbol>
 <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5.5 21V4M5.5 4.5h11.5l-2.2 4 2.2 4H5.5"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><path d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5v10.5A2.5 2.5 0 0 1 18 20.5H6A2.5 2.5 0 0 1 3.5 18V7.5A2.5 2.5 0 0 1 6 5zM3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2"/></symbol>
 <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M12 15l-3-3c1.6-4.3 4.6-7.7 10-9 0 0 .3 5.8-7 12zM9 12H5.5L8 8.5h4M12 15v3.5l3.5-2.5V12M7 17c-1.5.5-2.5 2-3 4 2-.5 3.5-1.5 4-3"/></symbol>
 <symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM3.5 9h17M3.5 15h17M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9c-2.6-2.4-3.9-5.4-3.9-9s1.3-6.6 3.9-9z"/></symbol>
 <symbol id="i-chip" viewBox="0 0 24 24"><path d="M8 7h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM10 10h4v4h-4zM10 4v3M14 4v3M10 17v3M14 17v3M4 10h3M4 14h3M17 10h3M17 14h3"/></symbol>
@@ -1228,6 +1243,8 @@ body.embed #brandbadge.on{display:flex}
     <button data-mode="insiders"><svg class="ic" aria-hidden="true"><use href="#i-landmark"/></svg>Insiders</button>
     <!-- spot crypto ETF flows (src/etfflows.mjs): Bitcoin keyless, the other assets with SOSO_API_KEY -->
     <button data-mode="etf" title="Money into and out of the US spot Bitcoin ETFs (and Ether, Solana, XRP…), fund by fund, day by day"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>ETF flows</button>
+    <button data-mode="perps" title="Hyperliquid perpetual futures: open interest, funding and the 24h move, for crypto, stocks and commodities"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Perps</button>
+    <button data-mode="calendar" title="FOMC meetings, economic releases (CPI, jobs, GDP, central banks) and big earnings this week"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg>Calendar</button>
     <button data-mode="compute"><svg class="ic" aria-hidden="true"><use href="#i-chip"/></svg>Compute</button>
     <button data-mode="pumpfun" class="on">pump.fun</button>
     <button data-mode="majors">Crypto</button>
@@ -1357,6 +1374,23 @@ body.embed #brandbadge.on{display:flex}
     <button data-cg="hardware"><span class="sb-full">Servers &amp; networks</span><span class="sb-short">Servers</span></button>
     <button data-cg="clouds"><span class="sb-full">Clouds &amp; data centers</span><span class="sb-short">Clouds</span></button>
     <button data-cg="tokens">Tokens</button>
+  </div>
+  <!-- Perps: bubbles by open interest, or the funding table -->
+  <div class="seg" id="ppView">
+    <button data-ppv="perps" class="on">Bubbles</button>
+    <button data-ppv="funding"><span class="sb-full">Funding table</span><span class="sb-short">Funding</span></button>
+  </div>
+  <div class="seg" id="ppGrp">
+    <button data-pg="all" class="on">All</button>
+    <button data-pg="crypto">Crypto</button>
+    <button data-pg="tradfi"><span class="sb-full">Stocks &amp; commodities</span><span class="sb-short">Stocks</span></button>
+  </div>
+  <!-- Calendar: what moves markets, everything from the US, earnings, the Fed -->
+  <div class="seg" id="calView">
+    <button data-calv="key" class="on"><span class="sb-full">Market movers</span><span class="sb-short">Key</span></button>
+    <button data-calv="us"><span class="sb-full">All US releases</span><span class="sb-short">US</span></button>
+    <button data-calv="earn">Earnings</button>
+    <button data-calv="fomc">FOMC</button>
   </div>
   <span class="subnote" id="smNote"></span>
 </div>
@@ -1638,11 +1672,13 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>
    nothing shorter — DefiLlama has no five-minute candle for a chain. */
 const FLOW_MODES=new Set(['chains','pads','prediction','casinos']);
 /* tabs drawn as tables rather than bubbles, and tabs allowed to be empty */
-const TABLE_MODES=new Set(['etf','signals','smart','traders','calls','callers','kols','insiders','packs','pulls','hits']);
-const EMPTY_MODES=new Set(['etf','signals','taps','fresh','calls','callers','kols','insiders','cards','packs','pulls','hits']);
+const TABLE_MODES=new Set(['etf','funding','calendar','signals','smart','traders','calls','callers','kols','insiders','packs','pulls','hits']);
+const EMPTY_MODES=new Set(['etf','calendar','signals','taps','fresh','calls','callers','kols','insiders','cards','packs','pulls','hits']);
 /* the Cards tab's four views, all one feed: the machines as bubbles, their
    value board, the pulls as they land, the big hits */
 const CARD_MODES=new Set(['cards','packs','pulls','hits']);
+/* Perps: the bubbles and the funding table, one feed */
+const PERP_MODES=new Set(['perps','funding']);
 const FLOW_KINDS=new Set(['chain','pad','pm','casino','trader']);
 /* The Traders tab asks pump.fun for one period at a time, so its timeframe
    pill *is* the query: 24H is the daily board, 1W weekly, 1M monthly. */
@@ -1655,11 +1691,12 @@ function feedId(){
   if(S.mode==='kols')return 'kols-'+(S.kolWin||'all');
   if(S.mode==='smart')return S.smartBoard&&S.smartBoard!=='all'?'smart-'+S.smartBoard:'smart';
   if(CARD_MODES.has(S.mode))return 'cards';
+  if(PERP_MODES.has(S.mode))return 'perps';
   return S.mode;
 }
 /* Top traders lives under the Smart money tab, so either view lights it */
 function lightMode(){
-  const m=S.mode==='traders'?'smart':(S.mode==='callers'||S.mode==='kols')?'calls':CARD_MODES.has(S.mode)?'cards':S.mode;
+  const m=S.mode==='traders'?'smart':(S.mode==='callers'||S.mode==='kols')?'calls':CARD_MODES.has(S.mode)?'cards':PERP_MODES.has(S.mode)?'perps':S.mode;
   document.querySelectorAll('#mode [data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   if(typeof showActiveTab==='function')requestAnimationFrame(showActiveTab);
 }
@@ -1690,7 +1727,7 @@ function mapUrl(){
 }
 function subbar(){
   const el=document.getElementById('subbar');if(!el)return;
-  const sm=S.mode==='smart'||S.mode==='traders',cl=S.mode==='calls'||S.mode==='callers'||S.mode==='kols',ins=S.mode==='insiders',cp=S.mode==='compute',cc=CARD_MODES.has(S.mode);
+  const sm=S.mode==='smart'||S.mode==='traders',cl=S.mode==='calls'||S.mode==='callers'||S.mode==='kols',ins=S.mode==='insiders',cp=S.mode==='compute',cc=CARD_MODES.has(S.mode),pp=PERP_MODES.has(S.mode),cal=S.mode==='calendar';
   renderGpuBoard();
   syncMap();
   /* A pack has a price and an expected value, not a 1H or a 1Y, and its
@@ -1701,13 +1738,16 @@ function subbar(){
   /* on Traders the last pill is pump.fun's all-time board, not a year */
   const y1=document.querySelector('#tf [data-tf="y1"]');
   if(y1){y1.textContent=S.mode==='traders'?'All':'1Y';y1.title=S.mode==='traders'?'All time — pump.fun’s all-time profit board':''}
-  const sg=S.mode==='signals'||S.mode==='etf'||cl||ins;
+  const sg=S.mode==='signals'||S.mode==='etf'||cl||ins||pp||cal;
   document.getElementById('tf').style.display=cc||sg?'none':'';
   document.getElementById('sz').style.display=cc||sg?'none':'';
-  el.hidden=!(sm||cl||ins||cp||cc);if(el.hidden)return;
+  el.hidden=!(sm||cl||ins||cp||cc||pp||cal);if(el.hidden)return;
   document.getElementById('ccView').style.display=cc?'':'none';
   document.getElementById('cpView').style.display=cp?'':'none';
   document.getElementById('cpGrp').style.display=cp&&!mapOn()?'':'none';
+  document.getElementById('ppView').style.display=pp?'':'none';
+  document.getElementById('ppGrp').style.display=pp?'':'none';
+  document.getElementById('calView').style.display=cal?'':'none';
   document.getElementById('smView').style.display=sm?'':'none';
   document.getElementById('smBoard').style.display=S.mode==='smart'?'':'none';
   document.getElementById('clView').style.display=cl?'':'none';
@@ -1728,6 +1768,19 @@ function subbar(){
       :S.mode==='packs'
       ?'card value: the expected insured value of the next pack at today’s stock · sold back: what you get if you sell the card straight back · not financial advice'
       :'size: packs sold in the last '+win+' · colour: expected card value against the pack price · selling back pays 85–93% of it';
+    return;
+  }
+  if(pp){
+    document.querySelectorAll('#ppView [data-ppv]').forEach(b=>b.classList.toggle('on',b.dataset.ppv===S.mode));
+    document.querySelectorAll('#ppGrp [data-pg]').forEach(b=>b.classList.toggle('on',b.dataset.pg===(S.ppGrp||'all')));
+    document.getElementById('smNote').textContent=S.mode==='funding'
+      ?'funding is paid every hour between longs and shorts \u00b7 a year is today\u2019s rate held for a year, not a forecast \u00b7 not financial advice'
+      :'size: open interest (positions open \u00d7 price) \u00b7 colour: 24h move \u00b7 Hyperliquid perps \u00b7 not financial advice';
+    return;
+  }
+  if(cal){
+    document.querySelectorAll('#calView [data-calv]').forEach(b=>b.classList.toggle('on',b.dataset.calv===(S.calView||'key')));
+    document.getElementById('smNote').textContent='times in your time zone \u00b7 from the Fed\u2019s own schedule and Nasdaq\u2019s calendars \u00b7 not financial advice';
     return;
   }
   if(cp){
@@ -1805,6 +1858,13 @@ function fixTf(){
      window both carry, so half the map is not grey on arrival */
   if(S.mode==='compute'){
     if(S.tf==='h24'||S.tf==='d30'||S.tf==='y1')return;
+    S.tf='h24';
+    document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='h24'));
+    return;
+  }
+  /* Perps carry one window, the 24h move of the mark price */
+  if(PERP_MODES.has(S.mode)){
+    if(S.tf==='h24')return;
     S.tf='h24';
     document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='h24'));
     return;
@@ -1921,6 +1981,7 @@ async function fetchLive(){
   if(src==='signals')S.sigMeta=j.signals||null;
   /* ETF flows: the whole table rides the feed; a response without it keeps the last */
   if(src==='etf')S.etfMeta=j.etf||S.etfMeta||null;
+  if(src==='calendar')S.calMeta=j.calendar||S.calMeta||null;
   const eb=document.querySelector('#mode [data-mode="etf"]');
   if(eb)eb.hidden=!j.etfOn&&S.mode!=='etf';
   if(String(src).startsWith('traders-'))S.earnMeta=j.earnings||null;
@@ -1980,6 +2041,8 @@ async function fetchLive(){
     ins:t.ins&&typeof t.ins==='object'?t.ins:null,
     /* a Collector Crypt pack machine (src/cards.mjs), escaped wherever it is written */
     mach:t.mach&&typeof t.mach==='object'?t.mach:null,
+    /* a Hyperliquid perp (src/perps.mjs): open interest, funding, premium, null where not given */
+    perp:t.perp&&typeof t.perp==='object'?{mark:NN(t.price),oi:+t.perp.oi||0,funding:NN(t.perp.funding),fundingApr:NN(t.perp.fundingApr),premium:NN(t.perp.premium),lev:+t.perp.lev||null,kilo:!!t.perp.kilo,dex:String(t.perp.dex||'')}:null,
     fees24h:NN(t.fees24h), wagered24h:NN(t.wagered24h),
     fees30d:NN(t.fees30d), feesAll:NN(t.feesAll), rev24h:NN(t.rev24h), rev30d:NN(t.rev30d), traded24h:NN(t.traded24h), chains:Array.isArray(t.chains)?t.chains:[],
     via:t.via||'', wallets:+t.wallets||0, walletsRead:+t.walletsRead||0, site:t.site||'',
@@ -2139,6 +2202,8 @@ function rebuild(){
   }else S.hidden=0;
   /* Compute's groups: chips, memory, servers, clouds, tokens */
   if(S.mode==='compute'&&S.cpGrp&&S.cpGrp!=='all')L=L.filter(t=>t.grp===S.cpGrp);
+  /* Perps: crypto, or stocks and commodities */
+  if(PERP_MODES.has(S.mode)&&S.ppGrp&&S.ppGrp!=='all')L=L.filter(t=>t.grp===S.ppGrp);
   if(S.q){const q=S.q.toLowerCase();
     L=L.filter(t=>t.sym.toLowerCase().includes(q)||(t.name||'').toLowerCase().includes(q))}
   /* A window with no data is not a flat window. pump.fun tokens carry nothing
@@ -2221,6 +2286,8 @@ function renderSmartTable(list){
   if(S.mode==='kols'){renderKolTable(box,list);return lookFirst(box)}
   if(S.mode==='insiders')return renderInsidersTable(box,list);
   if(S.mode==='etf')return renderEtfTable(box);
+  if(S.mode==='funding')return renderFundingTable(box,list);
+  if(S.mode==='calendar')return renderCalendar(box);
   if(S.mode==='packs')return renderPacksTable(box,list);
   if(S.mode==='pulls'||S.mode==='hits')return renderPullsTable(box);
   const key={held:t=>(t.smartN||0)*1e3+(t.heat||0),mcap:t=>t.mcap||0,
@@ -2888,6 +2955,137 @@ function renderEtfTable(box){
       +(m.credit?' Bitcoin flows: <a href="'+esc(m.credit.url)+'" target="_blank" rel="noopener">'+esc(m.credit.text)+'</a>, <a href="'+esc(m.credit.licenseUrl)+'" target="_blank" rel="noopener">'+esc(m.credit.license)+'</a>.':'')+'</p>'
     +'</div>';
 }
+/* ---- Perps: the funding table (src/perps.mjs) ---- */
+let PP_SORT='oi';
+const PP_SORTS=[['oi','Open interest'],['hi','Longs pay most'],['lo','Shorts pay most'],['vol','Volume'],['h24','24h move']];
+function perpUrl(){
+  try{const u=new URL(location.href);
+    if(PERP_MODES.has(S.mode)){u.searchParams.set('source','perps');if(S.mode==='funding')u.searchParams.set('view','funding');else u.searchParams.delete('view')}
+    history.replaceState(null,'',u.pathname+(u.search||'')+u.hash)}catch(e){}
+}
+function renderFundingTable(box,list){
+  const rows=(list||[]).filter(t=>t.perp);
+  if(!rows.length){box.innerHTML=emptyNote(S.q?'No market matches that search.':'Reading Hyperliquid…');return}
+  const nul=v=>v==null||!Number.isFinite(+v);
+  const K={oi:t=>t.perp.oi||0,vol:t=>t.vol||0,h24:t=>nul(t.pc.h24)?-1e9:t.pc.h24,
+    hi:t=>nul(t.perp.funding)?-1e9:t.perp.funding,lo:t=>nul(t.perp.funding)?-1e9:-t.perp.funding};
+  const key=K[PP_SORT]||K.oi;
+  const r=[...rows].sort((a,b)=>key(b)-key(a));
+  const dash='<span style="color:var(--dim)">—</span>';
+  const sg=(v,d,suf)=>nul(v)?dash:`<span class="${v>=0?'up':'dn'}">${esc((v>=0?'+':'')+(+v).toFixed(d)+suf)}</span>`;
+  let oi=0,wf=0,lp=0,sp=0;
+  for(const t of rows){const f=t.perp;oi+=f.oi||0;if(!nul(f.fundingApr))wf+=f.fundingApr*(f.oi||0);if(f.funding>0)lp++;else if(f.funding<0)sp++}
+  const avg=oi>0?wf/oi:null;
+  const th=(k,label,cls='')=>`<th class="${cls}${PP_SORT===k?' on':''}" ${k?'data-psort="'+k+'"':''}>${label}${PP_SORT===k?' ↓':''}</th>`;
+  box.innerHTML='<div class="etf">'
+    +'<div class="etfA">'+PP_SORTS.map(([k,l])=>`<button class="${PP_SORT===k?'on':''}" data-psort="${k}">${esc(l)}</button>`).join('')+'</div>'
+    +`<div class="etfH"><div class="etfBig">${esc(fmtUsd(oi))}</div><div>open on ${rows.length} Hyperliquid perps · longs pay on <b>${lp}</b>, shorts pay on <b>${sp}</b>`
+    +(avg==null?'':` · funding weighted by open interest <b class="${avg>=0?'up':'dn'}">${esc((avg>=0?'+':'')+avg.toFixed(1))}%</b> a year`)+'</div></div>'
+    +'<table class="ppT"><thead><tr>'+th('','#')+th('','Market')+th('hi','Funding / h','num c-dt')+th('hi','A year','num')
+    +th('oi','Open interest','num')+th('vol','Volume 24h','num c-dt')+th('h24','24H','num c-dt')+th('','vs spot','num c-dt')+th('','Max','num c-dt')+'</tr></thead><tbody>'
+    +r.map((t,i)=>{const f=t.perp;
+      return `<tr data-id="${esc(t.id)}"><td>${i+1}</td><td><b>${esc(t.sym)}</b><small>${esc(t.name)}</small></td>`
+        +`<td class="num c-dt">${sg(nul(f.funding)?null:f.funding*100,4,'%')}</td>`
+        +`<td class="num">${sg(f.fundingApr,1,'%')}<small class="c-ph">${nul(t.pc.h24)?'':esc(fmtPct(t.pc.h24))+' 24h'}</small></td>`
+        +`<td class="num">${esc(fmtUsd(f.oi))}<small class="c-ph">${t.vol>0?esc(fmtUsd(t.vol))+' traded':''}</small></td>`
+        +`<td class="num c-dt">${t.vol>0?esc(fmtUsd(t.vol)):dash}</td><td class="num c-dt">${sg(t.pc.h24,2,'%')}</td>`
+        +`<td class="num c-dt">${sg(f.premium,3,'%')}</td><td class="num c-dt">${f.lev?esc(f.lev+'×'):dash}</td></tr>`}).join('')
+    +'</tbody></table>'
+    +'<p class="etfN">Funding is what one side pays the other every hour to keep the perp near the spot price: positive, longs pay shorts; negative, shorts pay longs. A year is today’s hourly rate held for 8,760 hours, the way traders compare it — rates change every hour. Open interest is the dollar value of every position open now. From Hyperliquid’s public market data; stocks and commodities are its XYZ markets. Not financial advice.</p>'
+    +'</div>';
+}
+
+/* ---- Calendar: FOMC, releases, earnings (src/calendar.mjs) ---- */
+const CAL_FLAG={US:'United States',EU:'Euro area',DE:'Germany',UK:'United Kingdom',JP:'Japan',CN:'China',CA:'Canada',AU:'Australia',CH:'Switzerland'};
+function calIn(ms){
+  const d=ms-Date.now();if(d<=0)return'';
+  const m=Math.round(d/6e4);
+  if(m<60)return'in '+m+'m';
+  const h=Math.floor(m/60);if(h<48)return'in '+h+'h '+(m%60)+'m';
+  return'in '+Math.floor(h/24)+'d '+(h%24)+'h';
+}
+const calTime=ms=>new Date(ms).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const calDayKey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function calDayLabel(k){
+  const now=calDayKey(Date.now()),tm=calDayKey(Date.now()+864e5),ys=calDayKey(Date.now()-864e5);
+  const d=new Date(k+'T12:00:00');
+  const s=d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'});
+  return k===now?'Today · '+s:k===tm?'Tomorrow · '+s:k===ys?'Yesterday · '+s:s;
+}
+/* actual against consensus, in words and without a verdict: whether higher is
+   good depends on the release, so the table says only which side it landed on */
+function calVs(a,f){
+  if(a==null||f==null)return'';
+  const u=x=>String(x).replace(/[\d.,\-+\s]/g,''),n=x=>parseFloat(String(x).replace(/,/g,''));
+  if(u(a)!==u(f)||!Number.isFinite(n(a))||!Number.isFinite(n(f)))return'';
+  return n(a)>n(f)?'above':n(a)<n(f)?'below':'in line';
+}
+function renderCalendar(box){
+  const m=S.calMeta;
+  if(!m){box.innerHTML=emptyNote('Reading the calendars…');return}
+  const v=S.calView||'key',now=Date.now();
+  /* a day's header row spans the columns the screen shows: a hidden column still counts in a colspan */
+  const PH=matchMedia('(max-width:700px)').matches;
+  const dash='<span style="color:var(--dim)">—</span>';
+  const evs=(m.events||[]);
+  /* the next Fed decision leads every view: it is the one date the whole market plans around */
+  const fo=m.fomc,nx=fo&&fo.next;
+  const rate=evs.find(e=>e.c==='US'&&/^Fed Interest Rate Decision$/.test(e.n)&&nx&&e.d===nx.end);
+  let head='';
+  if(nx){
+    const live=nx.decision<=now;
+    head=`<div class="calNext"><div class="calBig">${live?'Fed decision':'Next Fed decision'}</div><div>`
+      +`<b>${esc(new Date(nx.decision).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}, ${esc(calTime(nx.decision))}</b>`
+      +(live?' · <b class="up">out</b>':' · <b>'+esc(calIn(nx.decision))+'</b>')
+      +` · meeting ${esc(etfDay(nx.start))}–${esc(etfDay(nx.end))}`+(nx.sep?' · with new projections (dot plot)':'')
+      +(rate&&(rate.a||rate.f||rate.p)?` · rate${rate.a?' <b>'+esc(rate.a)+'</b>':''}${rate.f?' · consensus '+esc(rate.f):''}${rate.p?' · before '+esc(rate.p):''}`:'')
+      +'</div></div>';
+  }
+  const up=evs.filter(e=>e.imp>=2&&e.t&&e.t>now).sort((a,b)=>a.t-b.t)[0];
+  if(up&&v!=='fomc')head+=`<div class="etfH" style="margin-top:0">Next market mover: <b>${esc(CAL_FLAG[up.c]||up.c)} ${esc(up.n)}</b> ${esc(calIn(up.t))}${up.f?' · consensus '+esc(up.f):''}</div>`;
+  if(v==='fomc'){
+    const list=[...(fo&&fo.year||[]),...(fo&&fo.upcoming||[])].filter((x,i,a)=>a.findIndex(y=>y.end===x.end)===i).sort((a,b)=>a.decision-b.decision);
+    box.innerHTML='<div class="etf cal">'+head+(list.length?'<table class="calT"><thead><tr><th>Meeting</th><th>Decision, your time</th><th class="c-dt">Projections</th><th class="num">When</th></tr></thead><tbody>'
+      +list.map(x=>`<tr class="${x.decision<now?'calPast':''}${nx&&x.end===nx.end?' calOn':''}"><td><b>${esc(etfDay(x.start))}–${esc(etfDay(x.end))}</b> ${esc(x.end.slice(0,4))}</td>`
+        +`<td>${esc(new Date(x.decision).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}, ${esc(calTime(x.decision))}</td>`
+        +`<td class="c-dt">${x.sep?'yes — dot plot':dash}</td><td class="num">${x.decision<now?'held':esc(calIn(x.decision))}</td></tr>`).join('')
+      +'</tbody></table>':emptyNote(m.errors&&m.errors.fomc?'The Fed’s schedule did not load. It is retried every few minutes.':'No meetings found.'))
+      +'<p class="etfN">The Federal Open Market Committee sets US interest rates eight times a year. The statement comes at 2:00 pm New York time on the meeting’s second day, the chair’s press conference half an hour later; meetings with projections publish the “dot plot” of where members expect rates to go. Schedule from <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener">federalreserve.gov</a>. Not financial advice.</p></div>';
+    return;
+  }
+  if(v==='earn'){
+    const er=(m.earnings||[]).filter(x=>!S.q||(x.sym+' '+x.name).toLowerCase().includes(S.q.toLowerCase()));
+    const days=[...new Set(er.map(x=>x.d))].sort();
+    const W={pre:'Before open',post:'After close'};
+    box.innerHTML='<div class="etf cal">'+head+(days.length?'<table class="calT"><thead><tr><th>When</th><th>Company</th><th class="num c-dt">Market cap</th><th class="num c-dt">EPS forecast</th><th class="num c-dt">Analysts</th><th class="num c-dt">A year ago</th><th class="num c-ph">Value</th></tr></thead><tbody>'
+      +days.map(d=>`<tr class="calDay"><td colspan="${PH?3:6}">${esc(calDayLabel(d))}</td></tr>`+er.filter(x=>x.d===d).map(x=>
+        `<tr><td>${x.when?esc(W[x.when]):dash}</td><td><b>${esc(x.sym)}</b><small>${esc(x.name)}${x.q?' · quarter to '+esc(x.q):''}</small></td><td class="num c-dt">${esc(fmtUsd(x.cap))}</td>`
+        +`<td class="num c-dt">${x.eps?esc(x.eps):dash}</td><td class="num c-dt">${x.ests||dash}</td><td class="num c-dt">${x.lastEps?esc(x.lastEps):dash}</td>`
+        +`<td class="num c-ph"><b>${esc(fmtUsd(x.cap))}</b><small>${x.eps?'EPS '+esc(x.eps):''}</small></td></tr>`).join('')).join('')
+      +'</tbody></table>':emptyNote(m.errors&&m.errors.earnings?'The earnings calendar did not load. It is retried every few minutes.':'No company over $5B reports in the next few days.'))
+      +'<p class="etfN">Companies worth $5 billion or more reporting in the next five trading days, from Nasdaq’s earnings calendar. EPS is earnings per share; the forecast is the analysts’ consensus. Not financial advice.</p></div>';
+    return;
+  }
+  const keep=v==='us'?(e=>e.c==='US'):(e=>e.imp>=2);
+  const q=(S.q||'').toLowerCase();
+  const rows=evs.filter(keep).filter(e=>!q||(e.n+' '+(CAL_FLAG[e.c]||e.c)).toLowerCase().includes(q))
+    .map(e=>({...e,k:e.t?calDayKey(e.t):e.d})).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:(a.t||0)-(b.t||0));
+  const days=[...new Set(rows.map(e=>e.k))];
+  /* the biggest names reporting that day ride on the day's own line */
+  const big=d=>(m.earnings||[]).filter(x=>x.d===d&&x.cap>=1e11).slice(0,5).map(x=>'$'+x.sym);
+  box.innerHTML='<div class="etf cal">'+head+(rows.length?'<table class="calT"><thead><tr><th>Time</th><th>Release</th><th class="num c-dt">Actual</th><th class="num c-dt">Consensus</th><th class="num c-dt">Previous</th><th class="num c-ph">Actual</th></tr></thead><tbody>'
+    +days.map(d=>{const b=big(d);return `<tr class="calDay"><td colspan="${PH?3:5}">${esc(calDayLabel(d))}${b.length?' <small>· reporting '+esc(b.join(', '))+'</small>':''}</td></tr>`
+      +rows.filter(e=>e.k===d).map(e=>{const vs=calVs(e.a,e.f),pend=!e.a&&e.t&&e.t<=now;
+        const act=e.a?'<b>'+esc(e.a)+'</b>'+(vs?'<small>'+vs+' consensus</small>':''):pend?'<span style="color:var(--dim)">awaiting</span>':dash;
+        return `<tr class="${e.imp>=3?'calCb':''}"><td>${e.t?esc(calTime(e.t)):'all day'}${e.t&&e.t>now&&e.t-now<864e5?'<small>'+esc(calIn(e.t))+'</small>':''}</td>`
+          +`<td><span class="cc">${esc(e.c)}</span><b>${esc(e.n)}</b></td>`
+          +`<td class="num c-dt">${act}</td>`
+          +`<td class="num c-dt">${e.f?esc(e.f):dash}</td><td class="num c-dt">${e.p?esc(e.p):dash}</td>`
+          +`<td class="num c-ph">${e.a?'<b>'+esc(e.a)+'</b>':pend?'<span style="color:var(--dim)">awaiting</span>':dash}<small>${e.f?'cons. '+esc(e.f):e.p?'before '+esc(e.p):''}</small></td></tr>`}).join('')}).join('')
+    +'</tbody></table>':emptyNote(m.errors&&m.errors.economic?'The economic calendar did not load. It is retried every few minutes.':'Nothing scheduled.'))
+    +'<p class="etfN">'+(v==='us'?'Every US release Nasdaq lists.':'The releases markets move on: central-bank decisions, inflation, jobs, growth and spending, for the US, the euro area, the UK, Japan, China, Canada, Australia and Switzerland.')
+    +' Some releases come as two rows (month on month and year on year). Times in your time zone; consensus is the economists’ forecast. From Nasdaq’s economic calendar. Not financial advice.</p></div>';
+}
 /* the managers the feed carries, biggest book first (the server sends them in
    that order); built only when the set changes so a refresh never resets a scroll */
 const FUND_SHORT={'Berkshire Hathaway':'Berkshire','Renaissance Technologies':'Renaissance','Duquesne (Druckenmiller)':'Druckenmiller','Soros Fund Management':'Soros','Pershing Square':'Pershing'};
@@ -3156,6 +3354,8 @@ document.getElementById('smTable').addEventListener('click',e=>{
   if(hk){KL_SORT=hk.dataset.ksort;rebuild();return}
   const ht=e.target.closest('[data-tsort]');
   if(ht){TR_SORT=ht.dataset.tsort;rebuild();return}
+  const ps=e.target.closest('[data-psort]');
+  if(ps){PP_SORT=ps.dataset.psort;rebuild();return}
   const h=e.target.closest('[data-sort]');
   if(h){SM_SORT=h.dataset.sort;rebuild();return}
   const r=e.target.closest('tr[data-id]');if(!r)return;
@@ -3173,6 +3373,29 @@ function stats(){
      banker — the biggest percentage there is a total return on whatever was
      spent, which crowns a $200 flip over a $1.7M month. */
   const lab=(id,txt)=>{const u=document.getElementById(id);const l=u&&u.previousElementSibling;if(l)l.textContent=txt};
+  /* Perps: the money open, which side pays funding, and the biggest move —
+     read from the feed, so the funding table (a table, no bubbles) says it too */
+  if(PERP_MODES.has(S.mode)){
+    const ps=S.tokens.filter(t=>t.perp&&(!S.ppGrp||S.ppGrp==='all'||t.grp===S.ppGrp));
+    if(ps.length){
+      lab('stCap','Open interest');lab('stGR','Longs / shorts pay');lab('stTop','Top mover');
+      const top=ps.filter(t=>t.pc.h24!=null).reduce((a,t)=>!a||t.pc.h24>a.pc.h24?t:a,null);
+      document.getElementById('stCap').textContent=fmtUsd(ps.reduce((a,t)=>a+(t.perp.oi||0),0));
+      document.getElementById('stGR').innerHTML=`<span class="up">${ps.filter(t=>t.perp.funding>0).length}</span> / <span class="dn">${ps.filter(t=>t.perp.funding<0).length}</span>`;
+      document.getElementById('stTop').innerHTML=top?`${esc(top.sym)} <span class="${top.pc.h24>=0?'up':'dn'}">${esc(fmtPct(top.pc.h24))}</span>`:'<span class="sb">\u2014</span>';
+      return;
+    }
+  }
+  /* Calendar: the next Fed decision, this week's market movers, the next one */
+  if(S.mode==='calendar'&&S.calMeta){
+    const m=S.calMeta,nx=m.fomc&&m.fomc.next,now=Date.now();
+    const key=(m.events||[]).filter(e=>e.imp>=2),up=key.filter(e=>e.t&&e.t>now).sort((a,b)=>a.t-b.t)[0];
+    lab('stCap','Next Fed decision');lab('stGR','Market movers ahead');lab('stTop','Next up');
+    document.getElementById('stCap').textContent=nx?(nx.decision>now?calIn(nx.decision):'today'):'\u2014';
+    document.getElementById('stGR').textContent=String(key.filter(e=>e.t&&e.t>now).length);
+    document.getElementById('stTop').innerHTML=up?`${esc(up.c)} ${esc(up.n.length>18?up.n.slice(0,17)+'\u2026':up.n)} <span class="sb">${esc(calIn(up.t))}</span>`:'<span class="sb">\u2014</span>';
+    return;
+  }
   /* An empty tab (an arena nobody has added to yet) says nothing, rather than
      keeping the last tab's numbers under this tab's name. */
   if(!v.length){
@@ -3963,10 +4186,10 @@ function openCard(t){
   /* "Chart" is wrong for a chain: chartUrl sends it to its DefiLlama page,
      which is where the number came from and what the reader wants next. */
   const co=e('cOpen');
-  if(co)co.textContent=(t.kind==='trader'||t.kind==='caller'||t.kind==='kol')?'Profile':(FLOW_KINDS.has(t.kind)||t.mach)?'Open':'Chart';
+  if(co)co.textContent=(t.kind==='trader'||t.kind==='caller'||t.kind==='kol')?'Profile':(FLOW_KINDS.has(t.kind)||t.mach)?'Open':t.perp?'Trade':'Chart';
   /* a pack machine has no share card: the card renderer draws a price move */
   const cs=document.getElementById('cShare');
-  if(cs)cs.style.display=t.mach?'none':'';
+  if(cs)cs.style.display=t.mach||t.perp?'none':'';
   /* a trader, caller or KOL: what they banked trading against what pump.fun paid them to call */
   const cl=document.getElementById('cLook');
   if(cl)cl.style.display=(t.kind==='trader'||t.kind==='caller'||t.kind==='kol')&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t.wallet||'')?'':'none';
@@ -4053,6 +4276,17 @@ function openCard(t){
     e('cVol').innerHTML=c.mcapAtCall?esc(fmtUsd(c.mcapAtCall)):dash;
     e('cA').innerHTML='<span class="'+multCls(c.peak)+'">'+mult(c.peak)+'</span>';
     e('cB').innerHTML='<span class="'+multCls(c.now)+'">'+mult(c.now)+'</span>';
+  }else if(t.perp){
+    /* A perp: the money in the market, what traded, funding (hourly, and the
+       same rate held a year), and the mark against the spot price */
+    const f=t.perp,fp=v=>v==null?dash:`<span class="${v>=0?'up':'dn'}">${esc((v>=0?'+':'')+v.toFixed(4)+'%')}</span>`;
+    lab('cMc','Open interest');
+    lab('cVol','24h volume');
+    lab('cA','Funding / hour');
+    lab('cB','Funding, a year');
+    e('cVol').innerHTML=t.vol>0?esc(fmtUsd(t.vol)):dash;
+    e('cA').innerHTML=fp(f.funding==null?null:f.funding*100);
+    e('cB').innerHTML=f.fundingApr==null?dash:`<span class="${f.fundingApr>=0?'up':'dn'}">${esc((f.fundingApr>=0?'+':'')+f.fundingApr.toFixed(1)+'%')}</span>`;
   }else if(t.mach){
     /* a pack machine: what it costs, what the next pack is worth in card
        value, what selling that card straight back returns, what it sold */
@@ -4258,7 +4492,12 @@ function cardExtras(t){
   }
   /* stats: only for tokens, only what was measured */
   const st=[];
-  if(!PEOPLE.has(t.kind)&&!FLOW_KINDS.has(t.kind)&&!t.mach){
+  if(t.perp){
+    const f=t.perp;
+    if(f.mark>0)st.push(['Mark',fmtPrice(f.mark)+(f.kilo?' /1K':'')]);
+    if(f.premium!=null)st.push(['vs spot',(f.premium>=0?'+':'')+f.premium.toFixed(3)+'%']);
+    if(f.lev)st.push(['Max leverage',f.lev+'\u00d7']);
+  }else if(!PEOPLE.has(t.kind)&&!FLOW_KINDS.has(t.kind)&&!t.mach){
     if(t.liq>0)st.push(['Liquidity',fmtUsd(t.liq)]);
     if(t.holders!=null&&t.holders>0)st.push(['Holders',Math.round(t.holders).toLocaleString('en-US')]);
     const ageH=t.ageH!=null?t.ageH:(t.created>0?(Date.now()-t.created)/36e5:null);
@@ -4388,6 +4627,8 @@ function chartUrl(t){
   /* A pack machine opens on Collector Crypt's gacha site. Its own page has no
      link we have checked, so the site, not a guessed path. */
   if(id.startsWith('cc:'))return 'https://gacha.collectorcrypt.com/';
+  /* a perp trades on Hyperliquid, under the market's own name (xyz:NVDA) */
+  if(id.startsWith('hl:'))return 'https://app.hyperliquid.xyz/trade/'+encodeURIComponent(id.slice(3)).replace(/%3A/g,':');
   /* A coin from the wider market charts where its numbers come from, even when
      it carries a mint for the Buy button: RENDER's mint is not a pump.fun coin. */
   if(id.startsWith('cg:'))return 'https://coinpaprika.com/coin/'+encodeURIComponent(id.slice(3))+'/';
@@ -5274,6 +5515,9 @@ document.getElementById('subbar').addEventListener('click',e=>{
   if(b.dataset.ccv&&b.dataset.ccv!==S.mode){S.mode=b.dataset.ccv;fixTf();subbar();lightMode();shareTenBtn();rebuild();return}
   if(b.dataset.cpv){S.cpView=b.dataset.cpv==='map'?'map':'';subbar();shareTenBtn();mapUrl();return}
   if(b.dataset.cg){S.cpGrp=b.dataset.cg;subbar();rebuild();return}
+  if(b.dataset.ppv&&b.dataset.ppv!==S.mode){S.mode=b.dataset.ppv;subbar();lightMode();shareTenBtn();rebuild();perpUrl();return}
+  if(b.dataset.pg){S.ppGrp=b.dataset.pg;subbar();rebuild();return}
+  if(b.dataset.calv){S.calView=b.dataset.calv;subbar();rebuild();return}
   if(b.dataset.im){S.insMode=b.dataset.im;S.insPerson='';subbar();rebuild();return}
   /* funds file the same week, so newest-first is noise there: biggest moves lead */
   if(b.dataset.iv){S.insWho=b.dataset.iv;S.insPerson='';if(S.insWho==='funds')IN_SORT='size';subbar();rebuild();return}
@@ -5638,6 +5882,8 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             casinos:'casinos',casino:'casinos',gamble:'casinos',gambling:'casinos',pumpfun:'pumpfun',majors:'majors',crypto:'majors',market:'majors',stocks:'stocks',robinhood:'robinhood',
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
             etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
+            perps:'perps',perp:'perps',hyperliquid:'perps',hl:'perps',futures:'perps',liquidations:'perps',funding:'funding',
+            calendar:'calendar',fomc:'calendar',fed:'calendar',macro:'calendar',economic:'calendar',earnings:'calendar',events:'calendar',
             insiders:'insiders',politicians:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders',berkshire:'insiders',buffett:'insiders',ark:'insiders',citadel:'insiders',bridgewater:'insiders',soros:'insiders',fidelity:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
             minerals:'compute','rare-earths':'compute',rareearths:'compute','critical-minerals':'compute',
@@ -5646,6 +5892,10 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   /* ?source=etf&asset=eth opens one asset's funds; eth-etf says it by itself */
   const aq=(q.get('asset')||(src==='eth-etf'?'eth':'')).toUpperCase();
   if(S.mode==='etf'&&/^[A-Z]{2,5}$/.test(aq))S.etfAsset=aq;
+  /* ?source=perps&view=funding opens the funding table; ?source=fomc the Fed's meetings */
+  if(S.mode==='perps'&&(q.get('view')||'').toLowerCase()==='funding')S.mode='funding';
+  if(src==='fomc'||src==='fed')S.calView='fomc';
+  if(src==='earnings')S.calView='earn';
   /* ?grp=memory opens Compute on one group */
   const gq=(q.get('grp')||'').toLowerCase();
   if(['chips','memory','hardware','clouds','tokens'].includes(gq)){S.mode='compute';S.cpGrp=gq}

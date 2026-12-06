@@ -25,6 +25,7 @@ import { loadRegistry, discover, priceAll, prune } from './rhchain.mjs';
 import { baseTokens } from './basechain.mjs';
 import { chainTokens, padTokens, predictionTokens, casinoTokens } from './flows.mjs';
 import { pickCompute } from './compute.mjs';
+import { perpTokens } from './perps.mjs';
 
 const CG = 'https://api.coingecko.com/api/v3';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0';
@@ -410,6 +411,20 @@ export const SOURCES = {
     chain: 'mixed', ttl: 120_000, enrich: false, boostable: false, quality: 'major', history: false,
     fetch: () => [],
   },
+  /* Hyperliquid's perps, sized by open interest — src/perps.mjs. Two keyless
+     reads a build; `mcap` carries open interest, so `history: false`. */
+  perps: {
+    id: 'perps', label: 'Perps', group: 'Perps',
+    chain: 'mixed', ttl: 60_000, enrich: false, boostable: false, quality: 'major', history: false,
+    fetch: () => perpTokens(),
+  },
+  /* FOMC, economic releases and earnings — src/calendar.mjs. A table; the
+     feed carries no rows, the data rides in `calendar`. */
+  calendar: {
+    id: 'calendar', label: 'Calendar', group: 'Calendar',
+    chain: 'mixed', ttl: 300_000, enrich: false, boostable: false, quality: 'major', history: false,
+    fetch: () => [],
+  },
   'callers-daily': {
     id: 'callers-daily', label: 'Top callers', group: 'Callers',
     chain: 'mixed', ttl: 60_000, enrich: false, boostable: false, quality: 'major', history: false,
@@ -663,6 +678,8 @@ const ALIASES = {
   casino: 'casinos', gamble: 'casinos', gambling: 'casinos', graduated: 'pumpfun', pump: 'pumpfun',
   smartmoney: 'smart', radar: 'signals', alerts: 'signals', tap: 'taps', tapwars: 'taps', arena: 'taps', rh: 'robinhood',
   etfs: 'etf', etfflows: 'etf', 'etf-flows': 'etf', flowsetf: 'etf', 'btc-etf': 'etf', 'eth-etf': 'etf', farside: 'etf',
+  perp: 'perps', hyperliquid: 'perps', hl: 'perps', funding: 'perps', futures: 'perps', liquidations: 'perps',
+  fomc: 'calendar', fed: 'calendar', macro: 'calendar', economic: 'calendar', earnings: 'calendar', events: 'calendar',
 };
 /* The source an alias names, or null — for callers that must tell "unknown"
    from "the default". */
