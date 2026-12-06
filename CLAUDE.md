@@ -346,9 +346,17 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   page sideways onto a strip of it; the root is `overflow:hidden` too, the app scrolls in its own boxes). All of it stops
   under `prefers-reduced-motion`. The display face is **Archivo Black** (the share cards' font),
   subset to Latin, 17 KB, self-hosted at `/fonts/archivo-black.woff2` with its OFL licence beside
-  it (`pyftsubset src/assets/archivo-black.ttf … --flavor=woff2`), used for the wordmark, header
-  figures and the card's numbers — not on the canvas, whose bubble labels are sized for the
-  narrower system face. It is wider, so the wordmark shrinks under 400px to keep BOOST on screen.
+  it (`pyftsubset src/assets/archivo-black.ttf … --flavor=woff2`), used for **the wordmark only**
+  (it was on the header figures, the card's numbers and the preview too, and on 2026-12-06 the
+  verdict was "too many text and too bold fonts, looks ugly"). It is wider, so the wordmark shrinks
+  under 400px to keep BOOST on screen.
+- **Type is regular and semibold, not heavy** (2026-12-06, same verdict). Body text is 400; every CSS
+  weight was moved down a step (900→700, 800→600, 700→600, 600→500 — about 170 rules) and the
+  canvas labels one step (ticker 800, figure 700). Do not reach for 800/900 on a new control: a
+  page where everything shouts reads as noise. **Less copy on screen**: the sub-bar note is one
+  line (tap for the rest), a table's summary folds to three lines with **More** on every width,
+  the hover preview's hint is "click for details", and the boost window, its pay box and the card's
+  organic-activity line say the same in fewer words (the long form sits in a `title`).
 - **The windows wear the bubble's colour** (2026-12-06, asked as "improve the windows — preview,
   token details, boosts"). `toneKey(t, window)` is the map's own order — paid gold, then trending
   fire, then the direction of the window shown, grey where unmeasured — and sets `data-tone` on the
