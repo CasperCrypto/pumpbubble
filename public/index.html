@@ -477,6 +477,9 @@ h3 .ic{vertical-align:-.12em}
 @media (max-width:700px){#smTable .etfF td small{display:none}#smTable .etfBig{font-size:26px}}
 /* Perps' liquidation map (renderLiqMap) */
 #smTable .lqC button small{color:var(--dim);font-weight:700}
+#smTable .lqWarm{margin:0 2px 10px;padding:9px 12px;border-radius:12px;border:1px solid rgba(255,209,102,.35);background:rgba(255,209,102,.07);font-size:12.5px;color:var(--dim)}
+#smTable .lqWarm b{color:var(--ink)}
+#smTable .lqNone{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 20px;color:var(--dim);font-weight:700;font-size:13px;pointer-events:none}
 #smTable .lqTop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
 #smTable .lqTop .etfS{margin:10px 2px 6px}
 #smTable .lqZ{margin:0}
@@ -3097,8 +3100,14 @@ function renderLiqMap(box){
   if(box.dataset.lk===key&&box.querySelector('.lqWrap'))return;
   box.dataset.lk=key;
   const st=d.status||{},m=d.map,coins=d.coins||[];
-  const chips=(coins.length?coins:[{coin}]).map(c=>`<button class="${c.coin===coin?'on':''}" data-lqc="${esc(c.coin)}">${esc(c.coin)}${c.cover!=null?'<small>'+Math.round(c.cover*100)+'%</small>':''}</button>`).join('');
-  const head='<div class="etfA lqC">'+chips+'</div>';
+  /* the coin on screen always has its chip, and BTC always leads, even while
+     the first pass is still under the coverage bar */
+  const cl=[...coins];
+  for(const c of [coin,'BTC'])if(!cl.some(x=>x.coin===c))cl.unshift({coin:c});
+  cl.sort((a,b)=>(b.coin==='BTC')-(a.coin==='BTC'));
+  const chips=cl.map(c=>`<button class="${c.coin===coin?'on':''}" data-lqc="${esc(c.coin)}">${esc(c.coin)}${c.cover!=null?'<small>'+Math.round(c.cover*100)+'%</small>':''}</button>`).join('');
+  const warm=st.accounts&&st.read<st.accounts*.9?'<div class="lqWarm">First pass: <b>'+(st.read||0).toLocaleString('en-US')+'</b> of '+(+st.accounts).toLocaleString('en-US')+' accounts read so far — the map fills in over about 45 minutes, and coverage grows with it.</div>':'';
+  const head='<div class="etfA lqC">'+chips+'</div>'+warm;
   if(!m){
     box.innerHTML='<div class="etf lqWrap">'+head+emptyNote(st.err&&!st.read?'Hyperliquid did not answer: '+st.err
       :st.read?'Not enough of '+coin+' is held by the accounts read to draw it yet.':'Reading Hyperliquid’s accounts — the first pass takes a few minutes.')+'</div>';
@@ -3127,7 +3136,8 @@ function renderLiqMap(box){
   const chart='<div class="lqChart" data-lqchart>'
     +`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="${esc(coin)} liquidation levels">${grid}${bars}`
     +`<path class="cl" d="${pl}"/><path class="cs" d="${ps}"/><line class="mk" x1="${W/2}" x2="${W/2}" y1="0" y2="${H}"/></svg>`
-    +`<div class="lqY"><span>${esc(fmtUsd(maxBar))} <i>a bar</i></span><span class="r">${esc(fmtUsd(maxCum))} <i>running total</i></span></div>`
+    +(maxBar>1?`<div class="lqY"><span>${esc(fmtUsd(maxBar))} <i>a bar</i></span><span class="r">${esc(fmtUsd(maxCum))} <i>running total</i></span></div>`
+      :`<div class="lqNone">No position read is liquidated within ±${Z}% — try a wider range.</div>`)
     +'<div class="lqTip" hidden></div></div>'
     +'<div class="lqX">'+ticks+'</div>'
     +'<div class="lqLeg"><span><i class="l"></i>longs liquidated if the price falls there</span><span><i class="s"></i>shorts liquidated if it rises there</span><span><i class="ln"></i>running total from today’s price</span></div>';
@@ -3141,10 +3151,10 @@ function renderLiqMap(box){
   const pct=v=>v==null?'—':Math.round(v*100)+'%';
   const tiles='<div class="etfTs">'
     +`<div class="etfT"><small>${esc(coin)} mark</small><b>${esc(lqPx(mark))}</b><i>${pc24==null?'':'<span class="'+(pc24>=0?'up':'dn')+'">'+esc(fmtPct(pc24))+'</span> 24h'}</i></div>`
-    +`<div class="etfT"><small>Longs read</small><b>${esc(fmtUsd(m.long))}</b><i>${pct(m.coverLong)} of open interest</i></div>`
-    +`<div class="etfT"><small>Shorts read</small><b>${esc(fmtUsd(m.short))}</b><i>${pct(m.coverShort)} of open interest</i></div>`
-    +`<div class="etfT"><small>No liquidation price</small><b>${esc(fmtUsd(m.longSafe+m.shortSafe))}</b><i>margined so no price takes them out</i></div>`
-    +`<div class="etfT"><small>Beyond ±${m.range}%</small><b>${esc(fmtUsd(m.longOut+m.shortOut))}</b><i>${esc(fmtUsd(m.longOut))} long · ${esc(fmtUsd(m.shortOut))} short</i></div>`
+    +`<div class="etfT"><small>Longs read</small><b>${m.long?esc(fmtUsd(m.long)):'$0'}</b><i>${pct(m.coverLong)} of open interest</i></div>`
+    +`<div class="etfT"><small>Shorts read</small><b>${m.short?esc(fmtUsd(m.short)):'$0'}</b><i>${pct(m.coverShort)} of open interest</i></div>`
+    +`<div class="etfT"><small>No liquidation price</small><b>${m.longSafe+m.shortSafe?esc(fmtUsd(m.longSafe+m.shortSafe)):'$0'}</b><i>margined so no price takes them out</i></div>`
+    +`<div class="etfT"><small>Beyond ±${m.range}%</small><b>${m.longOut+m.shortOut?esc(fmtUsd(m.longOut+m.shortOut)):'$0'}</b><i>${m.longOut?esc(fmtUsd(m.longOut)):'$0'} long · ${m.shortOut?esc(fmtUsd(m.shortOut)):'$0'} short</i></div>`
     +'</div>';
   /* the positions behind the biggest bars */
   const big=[...(m.big||[])].filter(p=>Math.abs(p.dist)<=Z||LQ.sort==='big');
