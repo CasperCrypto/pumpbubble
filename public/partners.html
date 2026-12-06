@@ -22,7 +22,8 @@
 body{margin:0;background:var(--bg);color:var(--ink);
   font:15px/1.6 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;
   -webkit-font-smoothing:antialiased;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:-20% -10% auto auto;width:70vw;height:70vw;max-width:900px;max-height:900px;
+html{overflow-x:hidden}
+body::before{content:"";position:fixed;top:-20%;right:0;width:70vw;height:70vw;max-width:900px;max-height:900px;
   background:radial-gradient(circle,rgba(40,224,140,.10),transparent 62%);pointer-events:none;z-index:-1}
 a{color:var(--mint2)}
 .wrap{max-width:1000px;margin:0 auto;padding:0 20px 80px}

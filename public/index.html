@@ -77,7 +77,7 @@
   --safe:env(safe-area-inset-bottom,0px);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overscroll-behavior:none}
+html,body{height:100%;margin:0;overscroll-behavior:none;overflow:hidden}
 body{
   background:var(--bg);color:var(--ink);
   font:500 14px/1.35 ui-sans-serif,-apple-system,"SF Pro Text","Segoe UI",Inter,Roboto,sans-serif;
@@ -137,16 +137,14 @@ h3 .ic{vertical-align:-.12em}
 /* Archivo is wider than the system face: on a narrow phone the wordmark gives ground so BOOST keeps its edge */
 @media (max-width:400px){#top .wordmark{font-size:15px}}
 @media (max-width:370px){#top .wordmark{font-size:12.5px}}
-/* The page breathes: two slow washes of the map's own colours behind
-   everything, moved with transform only (the compositor's job, not a repaint).
-   Still under reduced motion. */
-body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none;
-  background:
-    radial-gradient(38% 32% at 22% 30%,rgba(40,224,140,.075),transparent 70%),
-    radial-gradient(34% 30% at 78% 72%,rgba(124,92,255,.065),transparent 70%),
-    radial-gradient(26% 24% at 62% 18%,rgba(255,201,60,.035),transparent 70%);
-  animation:aurora 38s ease-in-out infinite alternate}
-@keyframes aurora{from{transform:translate3d(-3%,-2%,0) rotate(0deg)}to{transform:translate3d(3%,2%,0) rotate(8deg)}}
+/* The page breathes: the ambient blobs drift, inside #aura, whose fixed box
+   is the screen and clips them. A layer bigger than the screen must never sit
+   outside a clipping box: on a phone the whole page could be swiped sideways
+   onto it (2026-12-06, "a strip behind the screen when I swipe left"). */
+#aura b{will-change:transform;animation:aurora 38s ease-in-out infinite alternate}
+#aura b:nth-child(2){animation-duration:46s;animation-direction:alternate-reverse}
+#aura b:nth-child(3){animation-duration:31s}
+@keyframes aurora{from{transform:translate3d(-4vmax,-3vmax,0)}to{transform:translate3d(5vmax,4vmax,0)}}
 /* Every press answers: a control sinks a little under the finger. */
 .seg button,.iconbtn,.social,.tsT,.pf,#card .acts button,#sheetDone,#tsClose,#cClose{
   transition:transform .14s var(--ease),background .15s,color .15s,box-shadow .2s,border-color .15s}
@@ -169,7 +167,7 @@ body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none
 @keyframes cin{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 #tabSheet.on .tsT{animation:cin .36s var(--ease) both}
 @media (prefers-reduced-motion:reduce){
-  body::before,#mode .seg button.on,#stats b.bump,#card.on>*,#tabSheet.on .tsT{animation:none!important}
+  #aura b,#mode .seg button.on,#stats b.bump,#card.on>*,#tabSheet.on .tsT{animation:none!important}
 }
 
 .pill{
@@ -476,6 +474,13 @@ body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none
 /* the summary and filters above a people table */
 #smTable .tbar{max-width:1100px;margin:2px auto 4px;display:flex;flex-direction:column;gap:7px}
 #smTable .tsum{font-size:12px;color:var(--dim);font-weight:700;line-height:1.55}
+.tmore{display:none}
+@media (max-width:819px){
+  #smTable .tsum:not(.open){max-height:6.3em;overflow:hidden;
+    -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);mask-image:linear-gradient(180deg,#000 55%,transparent)}
+  .tmore{display:inline-flex;align-items:center;gap:4px;margin:2px 0 4px;padding:4px 11px;border-radius:999px;
+    border:1px solid var(--line);background:var(--glass);color:var(--mint2);font:inherit;font-size:11.5px;font-weight:800;cursor:pointer}
+}
 #smTable .tsum b{color:var(--ink)}
 #smTable .tsum .old{color:#e8b04a}
 #smTable .tseg{align-self:flex-start;flex-wrap:wrap;border-radius:16px}
@@ -725,7 +730,7 @@ body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none
 @media (max-width:819px){
   /* the grid button stays at the left edge while the row scrolls under it */
   #allTabs{display:inline-flex;position:sticky;left:0;z-index:3;width:44px;padding:0;justify-content:center;
-    background:#0c1017;box-shadow:0 0 0 5px #0a0d12,-14px 0 0 5px #0a0d12,14px 0 14px -4px #0a0d12}
+    background:#0c1017;box-shadow:0 0 0 6px #0a0d12,-16px 0 0 6px #0a0d12,18px 0 16px -2px #0a0d12}
   #allTabs .ic{width:18px;height:18px}
 }
 #tabSheet{
@@ -793,8 +798,8 @@ body::before{content:'';position:fixed;inset:-25%;z-index:-1;pointer-events:none
     mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);scroll-padding-inline:24px}
   #chips::-webkit-scrollbar{display:none}
 }
-#sheet .morelinks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#sheet .morelinks .iconbtn{justify-content:center;height:44px;display:inline-flex}
+#sheet .morelinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#sheet .morelinks .iconbtn{justify-content:center;height:44px;display:inline-flex;min-width:0;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
 #sheet #szRow .seg{display:inline-flex}
 #sheet #szRow .seg button{min-width:64px}
 
@@ -1149,6 +1154,8 @@ body.embed #brandbadge.on{display:flex}
 .bt-p{margin-top:5px;font-size:15px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}
 .bt .pop{position:absolute;top:-8px;right:8px;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:900;letter-spacing:.04em;
   text-transform:uppercase;color:#2b1c00;background:var(--gold)}
+.bt .pop{white-space:nowrap}
+@media (max-width:360px){.bt .pop{right:50%;transform:translateX(50%);font-size:8.5px;padding:1px 6px}}
 .bx-prev{margin-top:10px;padding:10px 12px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.02);
   display:flex;align-items:center;gap:14px}
 .bp-row{display:flex;align-items:center;gap:10px;flex:0 0 auto;height:78px}
@@ -1189,6 +1196,9 @@ body.embed #brandbadge.on{display:flex}
 .pay .paystat a{color:#7fd7ff;text-decoration:none;margin-left:6px}
 .mbtns button.go{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .mbtns button.go .ic{width:16px;height:16px}
+/* the pay button carries the ticker and the price: give it the room, on one line */
+.mbtns #mcancel{flex:0 0 auto;padding:0 18px}
+.mbtns button.go{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
 .mbtns button.go img{width:18px;height:18px;border-radius:5px}
 @media (max-width:400px){.bt-m{font-size:19px}.bx-prev{flex-direction:column;align-items:flex-start;gap:4px}}
 
@@ -1976,6 +1986,8 @@ function syncMap(){
   const box=document.getElementById('cmView'),on=mapOn();
   box.hidden=!on;
   document.getElementById('cv').style.visibility=on||TABLE_MODES.has(S.mode)?'hidden':'';
+  /* "prices 5m old · 14 unbacked hidden" describes bubbles; over a table it covered a row */
+  const hn=document.getElementById('hiddenNote');if(hn)hn.style.visibility=on||TABLE_MODES.has(S.mode)?'hidden':'';
   if(!on){if(window.ComputeMap)window.ComputeMap.hide();return}
   if(window.ComputeMap){window.ComputeMap.show(box);return}
   if(syncMap.loading)return;
@@ -2695,7 +2707,18 @@ function renderSignalsTable(box,list){
     +'</tbody></table>';
 }
 /* The bar above a people table: what the table adds up to, and its filters. */
-function tbar(sum,chips){return '<div class="tbar">'+(sum?'<div class="tsum">'+sum+'</div>':'')+(chips?'<div class="seg tseg">'+chips+'</div>':'')+'</div>'}
+/* On a phone a table's summary folds to a few lines: Paid KOLs' ran to a
+   whole screen before the first row. One choice for every table, kept across
+   the 15 s re-render (the tables are rebuilt, the choice is not). */
+let TSUM_OPEN=false;
+const tsumHtml=sum=>sum?'<div class="tsum'+(TSUM_OPEN?' open':'')+'">'+sum+'</div><button type="button" class="tmore">'+(TSUM_OPEN?'Less':'More')+'</button>':'';
+document.addEventListener('click',e=>{
+  const b=e.target.closest('.tmore');if(!b)return;
+  TSUM_OPEN=!TSUM_OPEN;
+  document.querySelectorAll('.tsum').forEach(x=>x.classList.toggle('open',TSUM_OPEN));
+  document.querySelectorAll('.tmore').forEach(x=>{x.textContent=TSUM_OPEN?'Less':'More'});
+});
+function tbar(sum,chips){return '<div class="tbar">'+tsumHtml(sum)+(chips?'<div class="seg tseg">'+chips+'</div>':'')+'</div>'}
 /* A table's controls in plain sight: what it adds up to, a "Show" row of
    filters and a "Sort" row kept apart (a sort sitting among filters read as
    one more filter), one line saying what the current choice means — a
@@ -2703,7 +2726,7 @@ function tbar(sum,chips){return '<div class="tbar">'+(sum?'<div class="tsum">'+s
 function tbarRows(sum,show,sort,desc,legend){
   /* Top traders, Best callers and Paid KOLs open on the way to look anyone up */
   const look=(S.mode==='traders'||S.mode==='callers'||S.mode==='kols')?LOOK_BTN:'';
-  return '<div class="tbar">'+look+(sum?'<div class="tsum">'+sum+'</div>':'')
+  return '<div class="tbar">'+look+tsumHtml(sum)
     +(show?'<div class="tctl"><span class="tlab">Show</span><div class="seg tseg">'+show+'</div></div>':'')
     +(sort?'<div class="tctl"><span class="tlab">Sort</span><div class="seg tseg">'+sort+'</div></div>':'')
     +(desc?'<div class="tdesc">'+desc+'</div>':'')
