@@ -482,8 +482,17 @@ export async function refreshFlows(store, force = false) {
   /* Half an answer must not overwrite a whole one: if a side came back empty
      and we already had it, keep what we had. */
   const keep = (fresh, name) => fresh.length ? fresh : ((have && have[name]) || []);
+  /* Only a refresh where every upstream answered counts as fresh. A failed
+     side keeps its last rows (below), and stamping those with today's time
+     hid them from the next tick for twenty minutes: on 2026-12-05 every read
+     ran out of subrequests and the old chains were re-stamped for hours. */
+  const whole = !!(D && F && P);
+  if (!D && !F && !P) {
+    const why = [dexs, fees, protos].map(r => r.reason && (r.reason.message || r.reason)).filter(Boolean)[0];
+    return { chains: 0, pads: 0, prediction: 0, casinos: 0, error: 'every upstream failed: ' + String(why || '').slice(0, 160) };
+  }
   const next = {
-    at: Date.now(),
+    at: whole ? Date.now() : ((have && have.at) || 0),
     chains: keep(chains, 'chains'),
     pads: keep(pads, 'pads'),
     prediction: keep(prediction, 'prediction'),

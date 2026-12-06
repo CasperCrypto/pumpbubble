@@ -1966,7 +1966,12 @@ most overdue of the top 30 on each flows refresh (every 20 min), kept in the flo
 Read chains also take that page's volume, so size and colour come from one answer.
 
 The two responses are 1.8MB and 4.1MB, so a cron tick aggregates them to a few KB in KV and the map
-reads that. A side that comes back empty never overwrites a side we already had.
+reads that. A side that comes back empty never overwrites a side we already had. **Only a
+refresh where all three answered is stamped fresh** (2026-12-06): one where a side failed keeps
+that side's rows *and the old time*, so the next tick retries. Run after the Base sweep in the
+same cron minute, every DefiLlama read hit "Too many subrequests", the old rows were re-stamped
+as new, and the chains tab kept its pre-fix colours for hours. Flows now run first in group 2,
+and `/api/flows/refresh` answers 502 when every upstream failed.
 
 **`fmtPct(null)` threw, and the symptom was a bubble that would not open.**
 `null >= 0` is true in JavaScript, so the sign guard passed and `null.toFixed`

@@ -1,6 +1,6 @@
 /* Launchpads, chains and prediction markets: the week and month moves are
    period against period, never DefiLlama's one-day-against-one-day change_7d. */
-import { padsFrom, chainsFrom, predictionFrom, chainVolumes, chainMove, readChainMoves, CHAIN_PER_TICK } from '../src/flows.mjs';
+import { refreshFlows, padsFrom, chainsFrom, predictionFrom, chainVolumes, chainMove, readChainMoves, CHAIN_PER_TICK } from '../src/flows.mjs';
 
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log('  PASS  ' + m); } else { fail++; console.log('  FAIL  ' + m); } };
@@ -61,6 +61,22 @@ ok(!asked.some(u => /dexs\/ethereum\?/.test(u)), 'a chain read minutes ago is no
 
 const pm = predictionFrom({ protocols: [{ ...pump, name: 'Kalshi', slug: 'kalshi', category: 'Prediction Market' }] }, null);
 ok(pm[0].change7d === 9.03 && pm[0].change30d === -28.03, 'prediction markets: week and month over the period before');
+
+/* a refresh where an upstream failed is not fresh */
+{
+  const m = new Map(); const store = { get: async k => m.get(k), put: async (k, v) => m.set(k, v) };
+  const old = { at: 5, chains: [{ sym: 'Old' }], pads: [], prediction: [], casinos: [], chainMoves: {} };
+  m.set('flows', old);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Too many subrequests'); };
+  const r = await refreshFlows(store, true);
+  ok(/every upstream failed/.test(r.error) && m.get('flows') === old, 'every upstream failing writes nothing and says why');
+  globalThis.fetch = async url => /fees/.test(String(url)) ? { ok: true, status: 200, json: async () => ({ protocols: [pump] }) } : (() => { throw new Error('down'); })();
+  const r2 = await refreshFlows(store, true);
+  ok(m.get('flows').at === 5 && m.get('flows').chains[0].sym === 'Old' && m.get('flows').pads.length === 1,
+    'a partial refresh keeps the old rows and the old time, so the next tick retries (' + JSON.stringify(r2).slice(0, 80) + ')');
+  globalThis.fetch = realFetch;
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

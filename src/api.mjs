@@ -3149,7 +3149,8 @@ export async function handle(req, ctx) {
        map build. See src/flows.mjs. */
     if (path === '/api/flows/refresh') {
       try {
-        return json({ ok: true, ...(await refreshFlows(ctx.store)) });
+        const r = await refreshFlows(ctx.store);
+        return json({ ok: !r.error, ...r }, r.error ? 502 : 200);
       } catch (e) {
         return json({ ok: false, error: String(e && e.message || e) }, 502);
       }

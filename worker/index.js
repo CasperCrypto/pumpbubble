@@ -1265,11 +1265,13 @@ export default {
           await run('rh-discover', () => hit('/api/robinhood/discover'));
           break;
         case 2:
+          /* Chain, launchpad, prediction and casino flows, every twenty
+             minutes, plus a few chains' own pages for their moves. First:
+             after the Base sweep it ran out of subrequests, and every
+             DefiLlama read failed. */
+          await run('flows', () => hit('/api/flows/refresh'));
           /* One slice of Base pricing, and the token list once a day. */
           await run('base-sweep', () => hit('/api/base/sweep'));
-          /* Chain, launchpad, prediction and casino flows, every twenty
-             minutes, plus a few chains' own pages for their moves. */
-          await run('flows', () => hit('/api/flows/refresh'));
           /* Every crypto long window, once a day. */
           await run('majors-windows', () => hit('/api/majors/windows'));
           break;
