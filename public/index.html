@@ -327,6 +327,8 @@ h3 .ic{vertical-align:-.12em}
 #subbar{position:relative;z-index:17;flex:0 0 auto;display:flex;align-items:center;gap:8px;
   padding:6px 12px;overflow-x:auto;border-bottom:1px solid var(--line);background:rgba(255,255,255,.012)}
 #subbar[hidden]{display:none}
+#subbar .subrow{display:contents}
+#subbar .subrow[hidden]{display:none}
 /* Smart money's holdings, as a table over the stage */
 #smTable{position:absolute;inset:0;z-index:12;overflow:auto;padding:8px 10px 70px;-webkit-overflow-scrolling:touch}
 #smTable[hidden]{display:none}
@@ -582,7 +584,27 @@ h3 .ic{vertical-align:-.12em}
   #subbar{flex-wrap:wrap;overflow:visible;padding:6px 10px 7px;gap:6px}
   #subbar .seg{flex:1 1 100%;min-width:0}
   #subbar .seg button{flex:1 1 0;min-width:0;min-height:40px;padding:0 6px;justify-content:center}
-  #subbar .subnote{flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:10.5px}
+  /* The second-level filters (a board, a sector, a side) share ONE row that
+     scrolls sideways, as compact pills: Insiders took four full-width rows,
+     about 200px, before the first trade showed. The view switch above them
+     stays full width — it is the choice that changes what the page is. */
+  #subbar .subrow{flex:1 1 100%;min-width:0;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;
+    margin:0 -10px;padding:0 10px;scroll-padding-inline:10px;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent);
+    mask-image:linear-gradient(90deg,#000 calc(100% - 24px),transparent)}
+  #subbar .subrow::-webkit-scrollbar{display:none}
+  #subbar .subrow .seg{flex:0 0 auto}
+  #subbar .subrow .seg button{flex:0 0 auto;min-height:34px;padding:0 11px;font-size:12px}
+  #subbar .subrow .seg:last-child{margin-right:18px}
+  /* the note says what the numbers mean: two lines, the rest a tap away */
+  #subbar #smNote{flex:1 1 100%;min-width:0;font-size:10.5px;line-height:1.4;white-space:normal;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+  #subbar #smNote.open{display:block}
+  /* the tab row: 40px pills, the group names a tap into All tabs */
+  #mode .seg button{min-height:40px;padding:0 12px}
+  #chips{padding-top:7px;padding-bottom:7px}
+  #allTabs{height:40px;width:40px}
+  .tgl{cursor:pointer;padding:0 4px 0 8px;font-size:9px}
   .sb-full{display:none}
   .sb-short{display:inline}
 }
@@ -1418,11 +1440,13 @@ body.embed #brandbadge.on{display:flex}
     <button data-sv="smart" class="on"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg>What they hold</button>
     <button data-sv="traders"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>Top traders</button>
   </div>
+  <div class="subrow">
   <div class="seg" id="smBoard">
     <button data-sb="all" class="on"><span class="sb-full">All boards</span><span class="sb-short">All</span></button>
     <button data-sb="daily"><span class="sb-full">Today’s</span><span class="sb-short">Today</span></button>
     <button data-sb="weekly"><span class="sb-full">This week’s</span><span class="sb-short">Week</span></button>
     <button data-sb="monthly"><span class="sb-full">This month’s</span><span class="sb-short">Month</span></button>
+  </div>
   </div>
   <!-- Callers: the calls as they are made, and who makes the good ones -->
   <div class="seg" id="clView">
@@ -1430,6 +1454,7 @@ body.embed #brandbadge.on{display:flex}
     <button data-cv="callers" title="Callers ranked by how often their calls reach 2×"><svg class="ic" aria-hidden="true"><use href="#i-trophy"/></svg>Best callers</button>
     <button data-cv="kols" title="KOLs ranked by what pump.fun paid them for calling"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>Paid KOLs</button>
   </div>
+  <div class="subrow">
   <div class="seg" id="kolWin">
     <button data-kw="all" class="on"><span class="sb-full">All time</span><span class="sb-short">All</span></button>
     <button data-kw="1m"><span class="sb-full">30 days</span><span class="sb-short">30D</span></button>
@@ -1441,11 +1466,13 @@ body.embed #brandbadge.on{display:flex}
     <button data-cw="weekly" class="on"><span class="sb-full">This week</span><span class="sb-short">Week</span></button>
     <button data-cw="monthly"><span class="sb-full">This month</span><span class="sb-short">Month</span></button>
   </div>
+  </div>
   <!-- Insiders: trades or portfolios, whose, and which side -->
   <div class="seg" id="inMode">
     <button data-im="trades" class="on">Trades</button>
     <button data-im="people">Portfolios</button>
   </div>
+  <div class="subrow">
   <div class="seg" id="inView">
     <button data-iv="all" class="on"><span class="sb-full">Everyone</span><span class="sb-short">All</span></button>
     <button data-iv="congress">Congress</button>
@@ -1471,6 +1498,7 @@ body.embed #brandbadge.on{display:flex}
     <button data-is="buy">Buys</button>
     <button data-is="sell">Sells</button>
   </div>
+  </div>
   <!-- Cards: the machines as bubbles, their value board, the pulls as they land, the big hits -->
   <div class="seg" id="ccView">
     <button data-ccv="cards" class="on">Bubbles</button>
@@ -1484,6 +1512,7 @@ body.embed #brandbadge.on{display:flex}
     <button data-cpv="map"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg> Map</button>
   </div>
   <!-- Compute: who sells it, by what they sell -->
+  <div class="subrow">
   <div class="seg" id="cpGrp">
     <button data-cg="all" class="on">All</button>
     <button data-cg="chips">Chips</button>
@@ -1492,15 +1521,18 @@ body.embed #brandbadge.on{display:flex}
     <button data-cg="clouds"><span class="sb-full">Clouds &amp; data centers</span><span class="sb-short">Clouds</span></button>
     <button data-cg="tokens">Tokens</button>
   </div>
+  </div>
   <!-- Perps: bubbles by open interest, or the funding table -->
   <div class="seg" id="ppView">
     <button data-ppv="perps" class="on">Bubbles</button>
     <button data-ppv="funding"><span class="sb-full">Funding table</span><span class="sb-short">Funding</span></button>
   </div>
+  <div class="subrow">
   <div class="seg" id="ppGrp">
     <button data-pg="all" class="on">All</button>
     <button data-pg="crypto">Crypto</button>
     <button data-pg="tradfi"><span class="sb-full">Stocks &amp; commodities</span><span class="sb-short">Stocks</span></button>
+  </div>
   </div>
   <!-- Calendar: what moves markets, everything from the US, earnings, the Fed -->
   <div class="seg" id="calView">
@@ -1851,7 +1883,14 @@ function mapUrl(){
     history.replaceState(null,'',u.pathname+(u.search||'')+u.hash);
   }catch(e){}
 }
-function subbar(){
+/* a second-level row with nothing showing in it takes no room */
+function syncSubrows(){
+  document.querySelectorAll('#subbar .subrow').forEach(r=>{
+    r.hidden=![...r.children].some(c=>c.style.display!=='none'&&!c.hidden);
+  });
+}
+function subbar(){subbar0();syncSubrows()}
+function subbar0(){
   const el=document.getElementById('subbar');if(!el)return;
   const sm=S.mode==='smart'||S.mode==='traders',cl=S.mode==='calls'||S.mode==='callers'||S.mode==='kols',ins=S.mode==='insiders',cp=S.mode==='compute',cc=CARD_MODES.has(S.mode),pp=PERP_MODES.has(S.mode),cal=S.mode==='calendar';
   renderGpuBoard();
@@ -5186,18 +5225,27 @@ const TAB_DESC={
   liqmap:'Where leveraged positions get wiped',etf:'Money in and out of crypto ETFs',calendar:'FOMC, CPI, jobs, earnings',
   chains:'DEX volume by chain',pads:'Launchpads by fees earned',prediction:'Prediction markets by volume',casinos:'What crypto casinos hold'
 };
-function openTabs(){
+function openTabs(g){
   const body=document.getElementById('tsBody');
   body.innerHTML=[...document.querySelectorAll('#mode .tgrp')].map(g=>{
     const tiles=[...g.querySelectorAll('button[data-mode]')].filter(b=>!b.hidden).map(b=>{
       const ic=b.querySelector('svg');
       return `<button type="button" class="tsT${b.classList.contains('on')?' on':''}" data-go="${esc(b.dataset.mode)}">${ic?ic.outerHTML:'<i class="tsDot"></i>'}<span><b>${esc(b.textContent.trim())}</b><small>${esc(TAB_DESC[b.dataset.mode]||'')}</small></span></button>`;
     }).join('');
-    return tiles?`<h4>${esc(g.querySelector('.tgl').textContent)}</h4><div class="tsGrid">${tiles}</div>`:'';
+    return tiles?`<h4 data-g="${esc(g.dataset.g)}">${esc(g.querySelector('.tgl').textContent)}</h4><div class="tsGrid">${tiles}</div>`:'';
   }).join('');
-  document.getElementById('tabSheet').classList.add('on');scrim.classList.add('on');
+  const sh=document.getElementById('tabSheet');
+  sh.classList.add('on');scrim.classList.add('on');
+  const h=g&&body.querySelector('h4[data-g="'+CSS.escape(g)+'"]');
+  sh.scrollTop=h?h.offsetTop-56:0;
 }
-document.getElementById('allTabs').onclick=openTabs;
+document.getElementById('allTabs').onclick=()=>openTabs();
+/* a group's name in the row opens All tabs at that group */
+document.getElementById('mode').addEventListener('click',e=>{
+  const l=e.target.closest('.tgl');if(!l||!matchMedia('(max-width:819px)').matches)return;
+  openTabs(l.parentNode.dataset.g);
+});
+document.getElementById('smNote').addEventListener('click',e=>e.currentTarget.classList.toggle('open'));
 document.getElementById('tsClose').onclick=()=>closeAll();
 document.getElementById('tsBody').addEventListener('click',e=>{
   const t=e.target.closest('[data-go]');if(!t)return;

@@ -321,6 +321,14 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   `TAB_DESC`, built from `#mode` when opened, so a new tab appears there by itself — give it a
   `TAB_DESC` line. `wire()` clears `on` across the whole control, not the button's siblings,
   because the tabs no longer share a parent. Markets lead because pump.fun is the default.
+- **The phone's sub-bar is two rows at most** (2026-12-06, asked as "make mobile great UI,
+  organize, easy access"). The view switch (`#smView`, `#inMode`, `#ppView`…) stays a full-width
+  segmented control; every second-level filter (a board, a sector, a side, a group) sits in a
+  `.subrow` that is ONE sideways-scrolling row of compact pills on a phone and `display:contents`
+  on a desktop, so the desktop layout is untouched. Insiders went from four full-width rows
+  (~200px) to two. `syncSubrows()` hides a `.subrow` with nothing showing (`subbar()` wraps
+  `subbar0()` to call it). The note under them is two lines, a tap shows the rest. The tab row's
+  pills are 40px on a phone, and a group's name in the row opens All tabs at that group.
 - **Icons, not emoji, in the site's UI.** One hand-drawn line-icon sprite sits at the top of
   `public/index.html`'s body (`<symbol id="i-…">`), used through `ic(name, cls)`; the canvas draws
   the same shapes from the same path data (`icon2d`, `faceLabel`), so a bubble's face and a button
