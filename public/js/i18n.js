@@ -27,7 +27,7 @@
 
   var SKIP = 'script,style,textarea,input,select,code,pre,[translate="no"],.notr,.nm,.tk b,.tk small,#cName,.slot>b,.tpn .sb';
   /* the rail's own placeholders sit where a token's name would: translate those, never a name */
-  var FORCE = { 'YOUR TOKEN HERE': 1, 'YOUR AD HERE': 1, 'SLOT OPEN': 1 };
+  var FORCE = { 'YOUR TOKEN HERE': 1, 'YOUR AD HERE': 1, 'SLOT OPEN': 1, 'more from trading': 1, 'more from callouts': 1, 'paid KOL': 1 };
   /* sentences that carry a token's name ($SYM): a pattern, the name kept as it is */
   var RX = (window.PB_RX && window.PB_RX[L]) || [];
   /* a number as the page prints it: signed, dollar, thousands, decimals, and the
