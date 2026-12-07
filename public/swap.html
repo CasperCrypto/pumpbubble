@@ -31,6 +31,15 @@
   from outside); wallet icons only as data:image URIs. worker/index.js serves
   the page with its own CSP (SWAP_CSP in src/refs.mjs).
 -->
+<!-- The page in Chinese (public/js/i18n.js + zh.js): ?lang=zh|en, then the saved choice,
+     then the browser's language. Loaded only for a Chinese visit; the body waits up to 2.5 s
+     for the first pass so nobody sees English flash into Chinese. -->
+<script>
+(function(){var L='en';try{var q=new URLSearchParams(location.search).get('lang');if(q==='zh'||q==='en'){localStorage.setItem('pb.lang',q);L=q}else{var s=localStorage.getItem('pb.lang');if(s==='zh'||s==='en')L=s;else if(/^zh/i.test((navigator.languages&&navigator.languages[0])||navigator.language||''))L='zh'}}catch(e){}
+window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.classList.add('i18n-wait');setTimeout(function(){h.classList.remove('i18n-wait')},2500);
+['/js/zh.js','/js/i18n.js'].forEach(function(u){var a=document.createElement('script');a.src=u;a.async=false;document.head.appendChild(a)})}})();
+</script>
+<style>html.i18n-wait body{visibility:hidden}</style>
 <style>
 :root{
   --bg:#040508;--ink:#eef2f7;--dim:#7d8699;--faint:#5d6577;

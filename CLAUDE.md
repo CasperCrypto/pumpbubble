@@ -367,6 +367,24 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   shorter), then Mcap / Liquidity / Vol 24h and a "boosted · paid, not mcap" line. The boost
   window's size preview draws **the token's own picture**, today's and then gold and grown
   (`prevArt()`, our `/api/img` proxy URLs only, never a raw link), with the multiplier as a badge.
+- **The page speaks Chinese** (2026-12-07, asked as "we should be also in Chinese"). Simplified
+  Chinese for the map and `/swap`: `public/js/i18n.js` (the engine) + `public/js/zh.js` (the
+  dictionary, **generated** by `scripts/zh-dict.py` — edit that, then run it). A loader at the top of
+  each page's `<head>` picks the language — `?lang=zh|en` (saved), else the saved choice, else a
+  browser whose first language is Chinese — and loads both files **only for a Chinese visit**; the body
+  waits up to 2.5 s (`html.i18n-wait`) so nobody sees English flash. The engine does not thread a
+  `t()` through the page's hundreds of templates: it translates every text node and
+  placeholder/title/aria-label as it appears (a MutationObserver catches the 15 s re-renders) by
+  exact match, then by template — numbers taken out as `{n}` and put back untouched, so **a figure is
+  never rewritten** — then by `RX` patterns for sentences that carry a token's name. A string not in
+  the dictionary stays English, never guessed. **Names are data**: `.nm`, `.tk b`, `.tk small`,
+  `#cName`, `.slot>b` are skipped (`SKIP`), the rail's three placeholders excepted (`FORCE`). The
+  dictionary was built by crawling every tab, card, sheet and window on the live site for its text
+  (~970 entries, 18 KB gzipped). New interface text needs a `zh-dict.py` line or it shows in English
+  on the Chinese page. The 中文 / English switch is a toolbar link (`#langBtn`; on a phone it moves into
+  the View sheet with the other links); `hreflang` alternates point at `?lang=zh` / `?lang=en`.
+  Canvas labels (tickers, figures) are not translated. Bot messages, share cards and the SEO pages are
+  English.
 - **Icons, not emoji, in the site's UI.** One hand-drawn line-icon sprite sits at the top of
   `public/index.html`'s body (`<symbol id="i-…">`), used through `ic(name, cls)`; the canvas draws
   the same shapes from the same path data (`icon2d`, `faceLabel`), so a bubble's face and a button

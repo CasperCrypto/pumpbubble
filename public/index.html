@@ -12,6 +12,19 @@
 <title>pumpbubble.fun — live pump.fun bubble map</title>
 <meta name="description" content="Live bubble map of pump.fun tokens. Every bubble is a token: size is market cap, colour is price change. Spot movers, filter out unbacked market caps, and watch bonding curves in real time.">
 <link rel="canonical" href="https://pumpbubble.fun/">
+<link rel="alternate" hreflang="en" href="https://pumpbubble.fun/?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://pumpbubble.fun/?lang=zh">
+<link rel="alternate" hreflang="x-default" href="https://pumpbubble.fun/">
+<!-- The page in Chinese (public/js/i18n.js + zh.js): ?lang=zh|en, then the saved choice,
+     then the browser's language. Loaded only for a Chinese visit; the body waits up to 2.5 s
+     for the first pass so nobody sees English flash into Chinese. -->
+<script>
+(function(){var L='en';try{var q=new URLSearchParams(location.search).get('lang');if(q==='zh'||q==='en'){localStorage.setItem('pb.lang',q);L=q}else{var s=localStorage.getItem('pb.lang');if(s==='zh'||s==='en')L=s;else if(/^zh/i.test((navigator.languages&&navigator.languages[0])||navigator.language||''))L='zh'}}catch(e){}
+window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.classList.add('i18n-wait');setTimeout(function(){h.classList.remove('i18n-wait')},2500);
+['/js/zh.js','/js/i18n.js'].forEach(function(u){var a=document.createElement('script');a.src=u;a.async=false;document.head.appendChild(a)})}})();
+</script>
+<style>html.i18n-wait body{visibility:hidden}</style>
+
 <meta name="robots" content="index,follow,max-image-preview:large">
 
 <!-- Social cards. Crypto spreads on Twitter and Telegram, so the share preview
@@ -1547,6 +1560,8 @@ body.embed #brandbadge.on{display:flex}
   <a class="iconbtn" href="/partners" title="Partner with us, or embed a live map on your site"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Partners</a>
   <a class="iconbtn" href="/launch" title="Launch a pump.fun token with its page, a Telegram group and the buy bot"><svg class="ic" aria-hidden="true"><use href="#i-rocket"/></svg>Launch a token</a>
   <a class="iconbtn" href="https://t.me/pumpbubblebot?startgroup=setup&amp;admin=delete_messages+restrict_members+pin_messages+invite_users" target="_blank" rel="noopener" title="Free buy alerts and a captcha for your Telegram group"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg>Free buy bot</a>
+  <!-- the other language, one tap (the loader above remembers the choice) -->
+  <a class="iconbtn" id="langBtn" href="?lang=zh" translate="no" lang="zh-CN"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>中文</a>
   <div class="spacer"></div>
   <div class="hidden-note" id="hiddenNote"></div>
 </div>
@@ -5479,6 +5494,15 @@ document.getElementById('tsBody').addEventListener('click',e=>{
   const b=document.querySelector('#mode [data-mode="'+CSS.escape(t.dataset.go)+'"]');
   if(b&&!b.classList.contains('on'))b.click();
 });
+
+/* 中文 / English: the same page, the other language, the tab kept */
+(function(){
+  const b=document.getElementById('langBtn');if(!b)return;
+  const zh=window.PB_LANG==='zh';
+  b.lastChild.nodeValue=zh?'English':'中文';b.lang=zh?'en':'zh-CN';
+  b.addEventListener('click',e=>{e.preventDefault();
+    const u=new URL(location.href);u.searchParams.set('lang',zh?'en':'zh');location.href=u.pathname+u.search+u.hash});
+})();
 
 function wire(id,fn){
   document.getElementById(id).addEventListener('click',e=>{
