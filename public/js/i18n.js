@@ -32,7 +32,7 @@
   var RX = (window.PB_RX && window.PB_RX[L]) || [];
   /* a number as the page prints it: signed, dollar, thousands, decimals, and the
      unit that rides on it ($1.2M, -3.5%, 0.14×, 9h, 3m, 1.9y, 1,200, #4) */
-  var NUM = /[#$€+\-−]*\d[\d,]*(?:\.\d+)?(?:[KMBT]\b|%|×|x\b|h\b|m\b|s\b|d\b|y\b|w\b)?/g;
+  var NUM = /[#$€+\-−]*\d(?:[\d,]*\d)?(?:\.\d+)?(?:[KMBT]\b|%|×|x\b|h\b|m\b|s\b|d\b|y\b|w\b)?/g;
 
   function tr(s) {
     if (!s) return null;

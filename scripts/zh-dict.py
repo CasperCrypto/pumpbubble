@@ -217,7 +217,7 @@ Z = {
 "The median multiple today for someone who bought at each call price and never sold. Under {n} means they lost money. Below it: the share of calls still above the call price.": "在每次喊单价买入且从未卖出者今天的中位倍数。低于 {n} 意味着亏钱。下方：仍高于喊单价的喊单占比。",
 "Share of the last {n} calls that peaked at {n} or more.": "最近 {n} 次喊单中峰值达到 {n} 或以上的占比。",
 "Share of the last {n} calls that peaked at {n} or more": "最近 {n} 次喊单中峰值达到 {n} 或以上的占比",
-"Callout rewards in the selected period (all time, {n}D, {n}D or {n}H) against what they banked trading in the same period, from pump.fun’s trading-profit board. Not on that board means they banked less than its {n} shown as “under $X”.": "所选时段（全部、{n}D、{n}D 或 {n}H）的喊单奖励，对比同期在 pump.fun 交易利润榜上的已实现利润。不在榜上表示低于其第 {n} 名，显示为“低于 $X”。",
+"Callout rewards in the selected period (all time, {n}D, {n}D or {n}H) against what they banked trading in the same period, from pump.fun’s trading-profit board. Not on that board means they banked less than its {n}, shown as “under $X”.": "所选时段（全部、{n}D、{n}D 或 {n}H）的喊单奖励，对比同期在 pump.fun 交易利润榜上的已实现利润。不在榜上表示低于其第 {n} 名，显示为“低于 $X”。",
 "KOL": "KOL", "Rewards ↓": "奖励 ↓", "Paid ↓": "报酬 ↓", "Paid": "报酬",
 "Spearman rank correlation across these KOLs: {n} means more pay always goes with more of it, {n} with less": "这些 KOL 的斯皮尔曼等级相关：{n} 表示报酬越高它越高，{n} 表示越低",
 "Measured from the calls: someone who bought at the call price and held. Followers who bought after the call paid more, so they did worse.": "按喊单计算：在喊单价买入并持有的人。喊单后买入的跟单者成本更高，结果更差。",
@@ -334,7 +334,12 @@ for i, m in enumerate(MON, 1):
 for d, zd in DOW.items():
     Z["Tomorrow · %s" % d] = "明天 · " + zd
 
-Z.update({"high": "高", "medium": "中", "low": "低"})
+Z.update({"high": "高", "medium": "中", "low": "低",
+  "within ±{n} · open on Hyperliquid now": "±{n} 范围内 · Hyperliquid 当前持仓",
+  "{n} days of outflows in a row": "连续 {n} 天流出", "{n} days of inflows in a row": "连续 {n} 天流入",
+  "{n} day of outflows": "{n} 天流出", "{n} day of inflows": "{n} 天流入", "US$ millions": "百万美元", "First pass:": "第一轮：",
+  "of {n} accounts read so far — the map fills in over about {n} minutes, and coverage grows with it.": "/ {n} 个账户已读取 —— 约 {n} 分钟内填满，覆盖率随之增长。",
+  "Sell": "卖出", "Buy": "买入"})
 
 # sentences with a token's name in them: [regex source, replacement]; $1 is the name, untouched
 RX = [
@@ -345,6 +350,9 @@ RX = [
   [r"^Bought ([\d.,]+[KMB]?) (\$\S+)$", "已买入 $1 $2"],
   [r"^Sold ([\d.,]+[KMB]?) (\$\S+)$", "已卖出 $1 $2"],
   [r"^loading (.+)…$", "正在加载 $1…"],
+  [r"^(.+) · planned sale$", "$1 · 计划内卖出"],
+  [r"^Bought ([A-Z][A-Z0-9.\-]{0,9})$", "买入 $1"],
+  [r"^Sold ([A-Z][A-Z0-9.\-]{0,9})$", "卖出 $1"],
 ]
 out = pathlib.Path(__file__).resolve().parent.parent / "public" / "js" / "zh.js"
 out.write_text(
