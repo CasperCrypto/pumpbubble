@@ -138,6 +138,21 @@ td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-variant-nu
 #login{max-width:340px;margin:12vh auto}
 .hide{display:none}
 code{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin:14px 0 6px;font-weight:600}
+.tscroll{overflow:auto;max-height:460px;margin-top:8px;border:1px solid var(--line);border-radius:10px}
+.tscroll table th{position:sticky;top:0;background:var(--card);z-index:1}
+.tscroll td{white-space:nowrap}
+.two{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:760px){.two{grid-template-columns:1fr 1fr}}
+.hb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center;font-size:13px;padding:4px 0}
+.hb i{grid-column:1/-1;display:block;height:5px;border-radius:3px;background:linear-gradient(90deg,#25c464,#8ff7b4)}
+.hb.gold i{background:linear-gradient(90deg,#c98a12,#ffc93c)}
+.days{display:flex;align-items:flex-end;gap:2px;height:70px;margin-top:6px}
+.days b{flex:1;min-width:3px;background:#25c464;border-radius:2px 2px 0 0;opacity:.85;position:relative}
+.days b:hover{opacity:1;background:#8ff7b4}
+.sub{font-size:11px;color:var(--dim)}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
+.pill.up{border-color:#1d5b36}.pill.gold{color:var(--gold);border-color:#5b4a1d}
 </style></head><body>
 
 <div id="login" class="card">
@@ -253,10 +268,22 @@ code{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:1
   <div class="card">
     <h2>Telegram bot</h2>
     <div id="tg"></div>
-    <h2 style="margin-top:16px">Groups</h2>
-    <div class="dim" style="font-size:12px;margin-bottom:6px">Every group that added the bot. <b style="color:var(--gold)">Not set up</b> means an admin added it and never ran /setup — those are the ones worth a message.</div>
-    <div class="row" style="margin-top:0"><button id="gRefresh">Refresh</button><span class="dim" id="gSum"></span></div>
-    <div style="overflow-x:auto;margin-top:8px"><table id="gTable"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>Groups — where the bot is, who added it, when</h2>
+    <div class="dim" style="font-size:12px;margin-bottom:6px">Every group that added the bot. <b style="color:var(--gold)">Not set up</b> means an admin added it and never ran /setup — those are the ones worth a message.
+      <b>On DM list</b> is how many people that group's captcha brought onto your list (only when the captcha verifies in private chat — Telegram lets a bot DM only people who pressed Start).</div>
+    <div class="row" style="margin-top:0">
+      <button id="gRefresh">Refresh</button>
+      <select id="gStatus"><option value="">every group</option><option value="tracking">tracking</option><option value="not set up">not set up</option><option value="removed">removed</option></select>
+      <input id="gFind" placeholder="filter: group, @username, token, who added it" style="flex:1;min-width:180px">
+      <button id="gCsv">Export CSV</button>
+    </div>
+    <div class="dim" id="gSum" style="margin-top:6px"></div>
+    <div class="tscroll"><table id="gTable"></table></div>
+    <h3>History — every add, removal and promotion, newest first</h3>
+    <div class="tscroll" style="max-height:320px"><table id="gEvents"></table></div>
   </div>
 
   <div class="card">
@@ -270,16 +297,35 @@ code{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:1
   </div>
 
   <div class="card">
+    <h2>DM list — everyone you can message</h2>
+    <div class="dim" style="font-size:12px;margin-bottom:8px">Everyone who pressed Start on the bot: from the menu, a shop or boost link, or by verifying to join a group in private chat.
+      Each was told at that Start that pumpbubble sends updates and promotions; every DM carries Unsubscribe. Telegram lets a bot message nobody else.</div>
+    <div class="grid" id="aStats"></div>
+    <div class="two">
+      <div><h3>Where they came from</h3><div id="aSrc" class="dim">—</div></div>
+      <div><h3>Groups whose captcha brought them</h3><div id="aVia" class="dim">—</div></div>
+    </div>
+    <h3>Joined per day — last 30 days</h3>
+    <div class="days" id="aDays"></div>
+    <div class="row" style="justify-content:space-between;margin-top:2px"><span class="sub" id="aDay0"></span><span class="sub" id="aDayTip"></span><span class="sub">today</span></div>
+  </div>
+
+  <div class="card">
     <h2>Mass DM</h2>
     <div class="dim" id="dmCount">—</div>
-    <textarea id="bText" rows="5" placeholder="HTML allowed: &lt;b&gt;, &lt;i&gt;, &lt;a href&gt;. Goes to everyone who pressed Start on the bot; every message carries an Unsubscribe button." style="width:100%;margin-top:8px;background:#0d1117;color:inherit;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;font-size:13px"></textarea>
+    <div class="row">
+      <span class="dim">Send to</span>
+      <select id="dmSeg" style="flex:1;min-width:220px"></select>
+      <b id="dmSegN" class="up"></b>
+    </div>
+    <textarea id="bText" rows="5" placeholder="HTML allowed: &lt;b&gt;, &lt;i&gt;, &lt;a href&gt;. Every message carries an Unsubscribe button." style="width:100%;margin-top:8px;background:#0d1117;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font:inherit"></textarea>
     <div class="row" style="margin-top:8px">
       <input id="dmBtnText" placeholder="button text (optional)" style="flex:1">
       <input id="dmBtnUrl" placeholder="https://… (optional)" style="flex:2">
     </div>
     <div class="row" style="margin-top:8px">
-      <button class="go" id="bSend">Send to everyone</button>
-      <button class="go" id="dmCancel">Stop the send</button>
+      <button class="go" id="bSend">Send</button>
+      <button id="dmCancel">Stop the send</button>
     </div>
     <div class="dim" id="bOut" style="margin-top:6px"></div>
     <div class="row" style="margin-top:10px">
@@ -290,9 +336,11 @@ code{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:1
     <h2 style="margin-top:16px">Who is on the list</h2>
     <div class="row" style="margin-top:0">
       <button id="uNewest">Newest</button><button id="uAll">Everyone, by id</button>
-      <input id="uFind" placeholder="filter by name, @username or id" style="flex:1;min-width:160px">
+      <select id="uSrc"><option value="">every source</option></select>
+      <input id="uFind" placeholder="name, @username or id — Enter searches the whole list" style="flex:1;min-width:200px">
+      <button id="uCsv">Export CSV</button>
     </div>
-    <div style="overflow:auto;max-height:440px;margin-top:8px"><table id="uTable"></table></div>
+    <div class="tscroll" style="max-height:440px"><table id="uTable"></table></div>
     <div class="row"><button id="uMore" class="hide">Load more</button><span class="dim" id="uSum"></span></div>
     <h2 style="margin-top:16px">Smart money channel</h2>
     <div class="dim" style="margin-bottom:6px">A public Telegram channel where the bot posts every buy of half a SOL or more by pump.fun's top 300 traders, with ⚡ Copy buy — the free feed that brings people to the bot. Make the bot an admin of the channel, then put its @username here (empty to switch off).</div>
@@ -332,12 +380,17 @@ async function api(action,body){
 /* Mass DM: the send runs in the bot's own Durable Object at Telegram's rate,
    so this page only starts it and watches — closing the tab stops nothing. */
 let DM={count:0};
-const jobLine=j=>!j?'':(j.status==='sending'?'sending '+(j.label||'')+': ':j.status+' '+(j.label||'')+': ')
-  +j.sent+' sent of '+j.total+(j.gone?' · '+j.gone+' had blocked the bot and were removed':'')+(j.failed?' · '+j.failed+' failed':'');
+const SRC={start:'pressed Start',chat:'messaged the bot',v:'group captcha',boost:'boost link',optin:'old opt-in list',ad:'ad link',buy:'buy link',
+  track:'wallet tracker link',setup:'setup link',launch:'Launch Kit',help:'help link','?':'unknown'};
+const srcName=k=>SRC[k]||k;
+const segLabel=g=>!g?'everyone':[g.src?'from '+srcName(g.src):'',g.via?'via '+titleOf(g.via):'',g.days?'joined in the last '+(g.days===1?'24 hours':g.days+' days'):''].filter(Boolean).join(', ');
+const jobLine=j=>!j?'':(j.status==='sending'?'sending ':j.status+' ')+(j.label||'')+(j.seg?' ('+segLabel(j.seg)+')':'')+': '
+  +j.sent+' sent of '+j.total+(j.gone?' · '+j.gone+' had blocked the bot and were removed':'')+(j.failed?' · '+j.failed+' failed':'')
+  +(j.startedAt?' · started '+when(j.startedAt):'');
 async function dmLoad(){
   try{
     const r=await api('dm.status');DM=r;
-    $('dmCount').textContent=(r.count||0).toLocaleString()+' people on the list (everyone who pressed Start)';
+    $('dmCount').textContent=(r.count||0).toLocaleString()+' people on the list';
     $('bOut').textContent=jobLine(r.job);
     $('dmReviews').innerHTML=(r.reviews||[]).slice().reverse().map(a=>'<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0">'
       +'<span><b>'+esc(a.title)+'</b> '+esc(a.name||'')+' · $'+esc(a.usd)+' · '+esc((+a.sol||0).toFixed(4))+' SOL from '+esc(String(a.payer||'').slice(0,6))+'… · <a href="'+esc(a.url)+'" target="_blank" rel="noopener">token</a></span>'
@@ -346,37 +399,128 @@ async function dmLoad(){
     if(r.job&&r.job.status==='sending')setTimeout(dmLoad,3000);
   }catch(e){$('dmCount').textContent=e.message}
 }
+/* who a send goes to: everyone, or one slice of the list — the count is read
+   off the records before anything is sent */
+let SEG=null,SEGN=0;
+async function segCount(){
+  SEG=null;try{SEG=JSON.parse($('dmSeg').value||'null')}catch(_){}
+  $('dmSegN').textContent='…';
+  try{SEGN=(await api('dm.segCount',{seg:SEG})).count||0;$('dmSegN').textContent=SEGN.toLocaleString()+(SEGN===1?' person':' people')}
+  catch(e){SEGN=0;$('dmSegN').textContent=e.message}
+}
+$('dmSeg').onchange=segCount;
 $('bSend').onclick=async()=>{
   const text=$('bText').value.trim();if(!text){say('write the message first',true);return}
-  if(!confirm('Send this to '+(DM.count||0)+' people?'))return;
-  try{ await api('dm.send',{text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value}); say('sending'); dmLoad(); }
+  if(!SEGN){say('nobody in that audience',true);return}
+  if(!confirm('Send this to '+SEGN.toLocaleString()+' people ('+segLabel(SEG)+')?'))return;
+  try{ await api('dm.send',{text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value,seg:SEG}); say('sending'); dmLoad(); }
   catch(e){say(e.message,true)}
 };
 $('chSave').onclick=async()=>{try{const r=await api('tg.channel',{channel:$('chName').value});say(r.channel?'posting to '+(r.channel.username?'@'+r.channel.username:r.channel.title):'channel off')}catch(e){say(e.message,true)}};
 $('dmCancel').onclick=async()=>{try{await api('dm.cancel');say('stopped');dmLoad()}catch(e){say(e.message,true)}};
 
 /* Groups: the ones tracking a token, the ones that added the bot and never
-   set it up, and the ones that removed it. Names and member counts are
-   Telegram's own, read live. */
+   set it up, and the ones that removed it — who added each one and when, how
+   many people its captcha brought onto the DM list, and the history of every
+   add and removal. Names and member counts are Telegram's own, read live. */
 const ago=t=>{if(!t)return '—';const s=(Date.now()-t)/1000;
   return s<3600?Math.max(1,Math.round(s/60))+'m ago':s<86400?Math.round(s/3600)+'h ago':Math.round(s/86400)+'d ago'};
+const when=t=>t?new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const whenCell=t=>t?esc(when(t))+'<div class="sub">'+esc(ago(t))+'</div>':'<span class="dim">—</span>';
+let GR={groups:[],events:[]};
+const first=(...a)=>{a=a.filter(Boolean);return a.length?Math.min(...a):0};
+const titleOf=id=>{const g=GR.groups.find(x=>String(x.id)===String(id))||GR.events.find(x=>String(x.id)===String(id));
+  return g&&g.title?g.title:'group '+id};
+const tgLink=(u,label)=>u?'<a href="https://t.me/'+esc(u)+'" target="_blank" rel="noopener">'+label+'</a>':label;
+const byCell=b=>!b?'<span class="dim">—</span>':(b.user?tgLink(b.user,'@'+esc(b.user)):esc(b.name||'—'))
+  +'<div class="sub">'+(b.user&&b.name?esc(b.name)+' · ':'')+'id '+esc(b.id)+(b.id?' <button data-uid="'+esc(b.id)+'" style="padding:1px 6px;font-size:10px">test</button>':'')+'</div>';
+function grpRows(){
+  const st=$('gStatus').value,f=$('gFind').value.trim().toLowerCase().replace(/^[@$]/,'');
+  return GR.groups.filter(x=>(!st||x.status===st)&&(!f||[x.title,x.username,String(x.id),x.token&&x.token.sym,x.by&&x.by.user,x.by&&x.by.name].some(v=>String(v||'').toLowerCase().includes(f))));
+}
+function grpRender(){
+  const g=GR.groups,n=s=>g.filter(x=>x.status===s).length,rows=grpRows();
+  const members=g.filter(x=>x.status!=='removed').reduce((t,x)=>t+(x.members||0),0);
+  const brought=g.reduce((t,x)=>t+(x.brought||0),0);
+  $('gSum').textContent=g.length+' groups ever · '+n('tracking')+' tracking · '+n('not set up')+' not set up · '+n('removed')+' removed · '
+    +members.toLocaleString()+' members in the live ones (first 20 read) · '+brought.toLocaleString()+' people on the DM list via their captchas';
+  $('gTable').innerHTML=rows.length?'<tr><th>Group</th><th>Status</th><th>Token</th><th>Members</th><th>Captcha</th><th>On DM list</th><th>Added</th><th>Added by</th></tr>'+rows.map(x=>{
+    const nm=esc(x.title||'(no title)');
+    const name=(x.username?tgLink(x.username,nm):nm)+'<div class="sub">'+(x.username?'@'+esc(x.username)+' · ':'')+esc(x.type||'group')+' · <code>'+esc(x.id)+'</code></div>';
+    const st=x.status==='tracking'?'<span class="pill up">tracking</span>'+(x.setupAt?'<div class="sub">set up '+esc(ago(x.setupAt))+'</div>':'')
+      :x.status==='not set up'?'<span class="pill gold">not set up</span>':'<span class="pill">removed</span>'+(x.leftAt?'<div class="sub">'+esc(when(x.leftAt))+'</div>':'');
+    const tok=x.token?'$'+esc(x.token.sym||'?')+'<div class="sub">'+esc(x.token.chain)+'</div>':'<span class="dim">—</span>';
+    const cap=x.captcha==='private'?'<span class="up">private chat</span>':x.captcha==='in group'?'<span style="color:var(--gold)">in group</span><div class="sub">brings nobody</div>':'<span class="dim">off</span>';
+    return '<tr><td>'+name+'</td><td>'+st+'</td><td>'+tok+'</td><td>'+(x.members!=null?x.members.toLocaleString():'<span class="dim">—</span>')+'</td><td>'+cap+(x.welcome?'<div class="sub">welcome on</div>':'')+'</td>'
+      +'<td>'+(x.brought?'<b>'+x.brought.toLocaleString()+'</b> <button data-segvia="'+esc(x.id)+'" style="padding:1px 6px;font-size:10px">DM them</button>':'<span class="dim">0</span>')+'</td>'
+      +'<td>'+whenCell(first(x.addedAt,x.setupAt))+'</td><td>'+byCell(x.by)+'</td></tr>'}).join('')
+    :'<tr><td class="dim">'+(g.length?'no group matches':'no groups yet')+'</td></tr>';
+  const what=e=>e.status==='left'?'<span class="dn">removed the bot</span>':e.status==='kicked'?'<span class="dn">kicked the bot</span>'
+    :e.status==='administrator'?(e.was==='member'?'made the bot admin':'<span class="up">added the bot as admin</span>')
+    :e.status==='member'?(e.was==='administrator'?'took admin away':'<span class="up">added the bot</span>'):esc(e.status);
+  $('gEvents').innerHTML=GR.events.length?'<tr><th>When</th><th>What</th><th>Group</th><th>Who</th></tr>'+GR.events.map(e=>
+    '<tr><td>'+whenCell(e.at)+'</td><td>'+what(e)+'</td><td>'+(e.username?tgLink(e.username,esc(e.title||'group')):esc(e.title||'group'))+'<div class="sub"><code>'+esc(e.id)+'</code></div></td>'
+    +'<td>'+(e.by?byCell({id:e.by,name:e.byName,user:e.byUser}):'<span class="dim">—</span>')+'</td></tr>').join('')
+    :'<tr><td class="dim">nothing recorded yet — every add and removal from now on lands here</td></tr>';
+}
 async function grpLoad(fresh){
   try{
-    const g=(await api('tg.groups',{fresh:!!fresh})).groups||[];
-    const n=s=>g.filter(x=>x.status===s).length;
-    $('gSum').textContent=n('tracking')+' tracking · '+n('not set up')+' not set up · '+n('removed')+' removed';
-    $('gTable').innerHTML=g.length?'<tr><th>Group</th><th>Status</th><th>Token</th><th>Members</th><th>Added</th><th>By</th></tr>'+g.map(x=>{
-      const nm=esc(x.title||String(x.id));
-      const name=x.username?'<a href="https://t.me/'+esc(x.username)+'" target="_blank" rel="noopener">'+nm+'</a>':nm;
-      const st=x.status==='tracking'?'<span class="up">tracking</span>'+(x.guard?' <span class="dim">· guard on</span>':'')
-        :x.status==='not set up'?'<span style="color:var(--gold)">not set up</span>':'<span class="dim">removed '+esc(ago(x.leftAt))+'</span>';
-      const tok=x.token?'$'+esc(x.token.sym)+' <span class="dim">'+esc(x.token.chain)+'</span>':'<span class="dim">—</span>';
-      const by=x.by?(x.by.user?'<a href="https://t.me/'+esc(x.by.user)+'" target="_blank" rel="noopener">@'+esc(x.by.user)+'</a>':esc(x.by.name||('id '+x.by.id))):'<span class="dim">—</span>';
-      return '<tr><td>'+name+'</td><td>'+st+'</td><td>'+tok+'</td><td>'+(x.members!=null?x.members.toLocaleString():'—')+'</td><td>'+esc(ago(x.setupAt||x.addedAt))+'</td><td>'+by+'</td></tr>'}).join('')
-      :'<tr><td class="dim">no groups yet</td></tr>';
+    const r=await api('tg.groups',{fresh:!!fresh});
+    GR={groups:r.groups||[],events:r.events||[]};grpRender();aRender();
   }catch(e){$('gSum').textContent=e.message}
 }
 $('gRefresh').onclick=()=>grpLoad(true);
+$('gStatus').onchange=grpRender;
+$('gFind').oninput=grpRender;
+/* a spreadsheet of what the table holds, in this browser — nothing is uploaded */
+function csv(name,head,rows){
+  const q=v=>{v=v==null?'':String(v);return /[",\\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const text=[head].concat(rows).map(r=>r.map(q).join(',')).join('\\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\\ufeff'+text],{type:'text/csv'}));
+  a.download=name+'-'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
+}
+const iso=t=>t?new Date(t).toISOString():'';
+$('gCsv').onclick=()=>csv('pumpbubble-groups',['group id','title','username','type','status','token','chain','members','captcha','on DM list','added','set up','left','added by id','added by name','added by username'],
+  grpRows().map(x=>[x.id,x.title,x.username,x.type,x.status,x.token&&x.token.sym,x.token&&x.token.chain,x.members,x.captcha,x.brought||0,iso(x.addedAt),iso(x.setupAt),iso(x.leftAt),x.by&&x.by.id,x.by&&x.by.name,x.by&&x.by.user]));
+
+/* The list's shape: totals, where people came from, which groups brought
+   them, joins per day — and the audiences a send can pick from. */
+let AS=null;
+async function aLoad(){
+  try{const r=await api('dm.stats');AS={count:r.count||0,...(r.stats||{})};aRender()}
+  catch(e){$('aStats').innerHTML='<div class="dim">'+esc(e.message)+'</div>'}
+}
+function aRender(){
+  if(!AS)return;
+  const day=d=>new Date(Date.now()-d*864e5).toISOString().slice(0,10),bd=AS.byDay||{};
+  const since=d=>Object.entries(bd).filter(([k])=>k>=day(d)).reduce((n,[,v])=>n+v,0);
+  const via=Object.entries(AS.byVia||{}).sort((a,b)=>b[1]-a[1]),src=Object.entries(AS.bySrc||{}).sort((a,b)=>b[1]-a[1]);
+  $('aStats').innerHTML=stat('On the list',(AS.count||0).toLocaleString(),'up')+stat('Joined today',(bd[day(0)]||0).toLocaleString())
+    +stat('Last 7 days',since(6).toLocaleString())+stat('Last 30 days',since(29).toLocaleString())
+    +stat('Via group captcha',((AS.bySrc||{}).v||0).toLocaleString())+stat('Groups that brought people',via.length);
+  const top=Math.max(1,...src.map(x=>x[1]));
+  $('aSrc').innerHTML=src.length?src.map(([k,v])=>'<div class="hb"><span>'+esc(srcName(k))+'</span><b>'+v.toLocaleString()+'</b><i style="width:'+Math.max(2,v/top*100)+'%"></i></div>').join(''):'nobody yet';
+  const topv=Math.max(1,...via.map(x=>x[1]));
+  $('aVia').innerHTML=via.length?via.slice(0,15).map(([k,v])=>'<div class="hb gold"><span>'+esc(titleOf(k))+' <button data-segvia="'+esc(k)+'" style="padding:1px 6px;font-size:10px">DM them</button></span><b>'+v.toLocaleString()+'</b><i style="width:'+Math.max(2,v/topv*100)+'%"></i></div>').join('')
+    :'none yet — a group brings people when its captcha verifies in private chat (on by default for captchas switched on from now)';
+  const days=[];for(let d=29;d>=0;d--)days.push([day(d),bd[day(d)]||0]);
+  const dm=Math.max(1,...days.map(x=>x[1]));
+  $('aDays').innerHTML=days.map(([k,v])=>'<b title="'+esc(k)+': '+v+'" data-day="'+esc(k)+': '+v+' joined" style="height:'+(v?Math.max(4,v/dm*100):1)+'%"></b>').join('');
+  $('aDay0').textContent=days[0][0];
+  /* the audiences a send can pick, with what the list knows right now */
+  const cur=$('dmSeg').value;
+  const opt=(v,l)=>'<option value="'+esc(JSON.stringify(v))+'">'+esc(l)+'</option>';
+  $('dmSeg').innerHTML=opt(null,'Everyone on the list ('+(AS.count||0).toLocaleString()+')')
+    +opt({days:1},'Joined in the last 24 hours')+opt({days:7},'Joined in the last 7 days')+opt({days:30},'Joined in the last 30 days')
+    +src.map(([k,v])=>opt({src:k},'Came from: '+srcName(k)+' ('+v.toLocaleString()+')')).join('')
+    +via.map(([k,v])=>opt({via:+k},'Verified in: '+titleOf(k)+' ('+v.toLocaleString()+')')).join('');
+  if(cur&&[...$('dmSeg').options].some(o=>o.value===cur))$('dmSeg').value=cur;
+  $('uSrc').innerHTML='<option value="">every source</option>'+src.map(([k])=>'<option value="'+esc(k)+'">'+esc(srcName(k))+'</option>').join('');
+  if(!SEGN)segCount();
+}
+$('aDays').onmouseover=e=>{const b=e.target.closest('[data-day]');$('aDayTip').textContent=b?b.dataset.day:''};
+
 
 /* Outreach: who to invite, a message ready to copy, and which ones are done.
    "Done" lives in this browser only — nothing about it is stored on the server. */
@@ -416,31 +560,49 @@ $('oTable').onclick=async e=>{
   if(d){const m=d.dataset.odone;if(O.done[m])delete O.done[m];else O.done[m]=Date.now();oStore('pb_out_done',JSON.stringify(O.done));oRender()}
 };
 
-/* The DM list itself: the newest first, or everyone a page at a time. */
-const SRC={start:'Start',chat:'messaged the bot',v:'group captcha',boost:'boost link',optin:'old opt-in list',ad:'ad link',buy:'buy link'};
+/* The DM list itself: the newest first, everyone a page at a time, or a
+   search across the whole list. */
 let U={rows:[],next:'',mode:'newest'};
 function uRender(){
-  const f=$('uFind').value.trim().toLowerCase().replace(/^@/,'');
-  const rows=f?U.rows.filter(u=>(u.name||'').toLowerCase().includes(f)||(u.user||'').toLowerCase().includes(f)||String(u.id).includes(f)):U.rows;
-  $('uTable').innerHTML='<tr><th>Name</th><th>Username</th><th>Telegram id</th><th>Joined</th><th>Came from</th></tr>'+rows.map(u=>
-    '<tr><td>'+esc(u.name||'—')+'</td><td>'+(u.user?'<a href="https://t.me/'+esc(u.user)+'" target="_blank" rel="noopener">@'+esc(u.user)+'</a>':'<span class="dim">—</span>')+'</td>'
+  const f=U.mode==='search'?'':$('uFind').value.trim().toLowerCase().replace(/^@/,''),sf=$('uSrc').value;
+  const rows=U.rows.filter(u=>(!sf||u.src===sf)&&(!f||(u.name||'').toLowerCase().includes(f)||(u.user||'').toLowerCase().includes(f)||String(u.id).includes(f)));
+  $('uTable').innerHTML='<tr><th>Name</th><th>Username</th><th>Telegram id</th><th>Joined</th><th>Came from</th><th>Group</th></tr>'+rows.map(u=>
+    '<tr><td>'+esc(u.name||'—')+'</td><td>'+(u.user?tgLink(u.user,'@'+esc(u.user)):'<span class="dim">—</span>')+'</td>'
     +'<td><code>'+esc(u.id)+'</code> <button data-uid="'+esc(u.id)+'" style="padding:2px 8px;font-size:11px">test</button></td>'
-    +'<td>'+esc(ago(u.at))+'</td><td class="dim">'+esc(SRC[u.src]||u.src||'—')+'</td></tr>').join('');
-  $('uSum').textContent=rows.length.toLocaleString()+' shown'+(U.mode==='newest'?' (the newest)':'')+(DM.count?' · '+DM.count.toLocaleString()+' on the list':'')
-    +' · names are kept from now on; people who started earlier show theirs the next time they message the bot';
-  $('uMore').classList.toggle('hide',!U.next);
+    +'<td>'+whenCell(u.at)+'</td><td class="dim">'+esc(srcName(u.src||'?'))+'</td><td class="dim">'+(u.via?esc(titleOf(u.via)):'—')+'</td></tr>').join('')
+    +(rows.length?'':'<tr><td colspan="6" class="dim">'+(U.mode==='search'?'nobody on the list matches':'nobody here')+'</td></tr>');
+  $('uSum').textContent=rows.length.toLocaleString()+' shown'+(U.mode==='newest'?' (the newest)':U.mode==='search'?' (searched the whole list)':'')+(DM.count?' · '+DM.count.toLocaleString()+' on the list':'')
+    +' · names are kept from 1 Oct 2026; people who started earlier show theirs the next time they message the bot';
+  $('uMore').classList.toggle('hide',!U.next||U.mode!=='all');
 }
 async function uLoad(mode,more){
   try{
     if(!more)U={rows:[],next:'',mode};
-    const r=await api('dm.list',mode==='newest'?{newest:true,limit:200}:{after:more?U.next:'',limit:200});
+    const r=await api('dm.list',mode==='newest'?{newest:true,limit:300}:{after:more?U.next:'',limit:500});
     U.rows=U.rows.concat(r.rows||[]);U.next=r.next||'';uRender();
   }catch(e){$('uSum').textContent=e.message}
+}
+async function uSearch(){
+  const q=$('uFind').value.trim();if(!q)return uLoad('newest');
+  try{const r=await api('dm.search',{q});U={rows:r.rows||[],next:'',mode:'search'};uRender()}catch(e){$('uSum').textContent=e.message}
 }
 $('uNewest').onclick=()=>uLoad('newest');
 $('uAll').onclick=()=>uLoad('all');
 $('uMore').onclick=()=>uLoad('all',true);
-$('uFind').oninput=uRender;
+$('uSrc').onchange=uRender;
+$('uFind').oninput=()=>{if(U.mode!=='search')uRender()};
+$('uFind').onkeydown=e=>{if(e.key==='Enter')uSearch()};
+/* the whole list as a spreadsheet: read a thousand at a time, saved in this browser */
+$('uCsv').onclick=async()=>{
+  const b=$('uCsv');b.disabled=true;const all=[];let after='';
+  try{
+    for(let i=0;i<500;i++){const r=await api('dm.list',{after,limit:1000});all.push(...(r.rows||[]));b.textContent=all.length.toLocaleString()+'…';if(!r.next)break;after=r.next}
+    csv('pumpbubble-dm-list',['telegram id','name','username','joined','came from','group id','group'],
+      all.map(u=>[u.id,u.name,u.user,iso(u.at),srcName(u.src||'?'),u.via||'',u.via?titleOf(u.via):'']));
+    say(all.length.toLocaleString()+' people exported');
+  }catch(e){say(e.message,true)}
+  b.disabled=false;b.textContent='Export CSV';
+};
 $('dmTest').onclick=async()=>{
   const text=$('bText').value.trim();if(!text){say('write the message first',true);return}
   try{await api('dm.test',{id:$('dmTestId').value.trim(),text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value});say('test sent — check Telegram')}
@@ -516,12 +678,15 @@ async function load(){
     (list.length?list.map(a=>'<code>'+esc(a.slice(0,10))+'…</code> <button class="bad" data-del-seed="'+esc(chain)+'|'+esc(a)+'">x</button>').join(' '):'<span class="dim">none</span>')+
     '</div>').join('');
 
-  const t=d.tg||{};
+  const t=d.tg||{},au=t.audience||null;
   $('tg').innerHTML=!t.enabled
     ?'<div class="dim">not configured — set <code>TG_BOT_TOKEN</code> and the next cron tick registers the webhook</div>'
-    :stat('Groups',t.groups||0)+stat('Subscribers',t.subscribers||0)+stat('Tokens watched',t.mints||0)+
-     '<div class="dim" style="margin-top:8px">telegram webhook: '+(t.telegram&&t.telegram.url?'set'+(t.telegram.lastError?' · last error: '+esc(t.telegram.lastError):''):'not set')+
-     ' · helius: '+(t.helius&&t.helius.exists?(t.helius.addresses+' addresses'):(t.helius&&t.helius.configured?'no webhook yet (created on first /setup)':'no key'))+'</div>';
+    :'<div class="grid">'+stat('Groups tracking',t.groups||0)+stat('People on the DM list',(au?au.count:t.subscribers||0).toLocaleString(),'up')
+     +(au?stat('Joined today',au.today.toLocaleString())+stat('Joined this week',au.d7.toLocaleString())+stat('Via group captcha',au.captcha.toLocaleString()):'')
+     +stat('Tokens watched',t.mints||0)+'</div>'
+     +'<div class="dim" style="margin-top:8px">telegram webhook: '+(t.telegram&&t.telegram.url?'set'+(t.telegram.pending?' · '+t.telegram.pending+' waiting':'')+(t.telegram.lastError?' · last error: '+esc(t.telegram.lastError):''):'not set')
+     +' · helius: '+(t.helius&&t.helius.exists?(t.helius.addresses+' addresses'):(t.helius&&t.helius.configured?'no webhook yet (created on first /setup)':'no key'))
+     +(t.latency?' · alert delay median '+t.latency.medianS+'s, p90 '+t.latency.p90S+'s':'')+'</div>';
   $('xbot').innerHTML='<div class="dim">'+(d.xbot.configured?'configured':'not configured — no credentials set')+
     ' · posted today '+d.xbot.postedToday+'</div>'+
     (d.xbot.would?'<pre style="white-space:pre-wrap;background:#0d1117;border:1px solid var(--line);border-radius:9px;padding:10px;margin-top:8px;font-size:12px">'+esc(d.xbot.would.text)+'</pre>':'');
@@ -530,6 +695,9 @@ async function load(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button'); if(!b)return;
   try{
+    if(b.dataset.segvia){const v=JSON.stringify({via:+b.dataset.segvia});
+      if(![...$('dmSeg').options].some(o=>o.value===v))$('dmSeg').insertAdjacentHTML('beforeend','<option value="'+esc(v)+'">Verified in: '+esc(titleOf(b.dataset.segvia))+'</option>');
+      $('dmSeg').value=v;segCount();$('dmSeg').scrollIntoView({block:'center'});say('audience set — write the message, then Send');return}
     if(b.dataset.uid){$('dmTestId').value=b.dataset.uid;$('dmTestId').scrollIntoView({block:'center'});say('test id set — write the message, then Send a test');return}
     if(b.dataset.delAd){await api('ad.remove',{title:b.dataset.delAd});say('removed');return load()}
     if(b.dataset.delBoost){await api('boost.remove',{mint:b.dataset.delBoost});say('removed');return load()}
@@ -551,7 +719,7 @@ document.addEventListener('click',async e=>{
 
 $('in').onclick=async()=>{
   PW=$('pw').value;
-  try{ await load(); dmLoad(); grpLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
+  try{ await load(); dmLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
     /* unlock ready posts on the map, in this browser */
     try{localStorage.setItem('pb_op','1')}catch(_){}
     opState(); }

@@ -9,7 +9,7 @@
    The sponsored DM carries only the token and is marked as sponsored.
    ========================================================================== */
 
-import { Audience, memoryStorage, BATCH, sponsoredDm } from '../src/audience.mjs';
+import { Audience, memoryStorage, BATCH, sponsoredDm, audienceOp, segMatch, cleanSeg } from '../src/audience.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -71,6 +71,91 @@ console.log('\nthe fan-out queue');
   is('the queue empties', r.more, false);
   is('a blocked account is forgotten', await a.count(), 29);
   is('nothing to queue is refused', (await a.enqueue({ uids: [], html: 'x' })).ok, false);
+}
+
+console.log('\nwhere the list came from');
+{
+  const st = memoryStorage();
+  /* people who joined before the totals existed: counted from their records */
+  await st.put('u:' + String(11).padStart(15, '0'), { at: Date.parse('2026-11-01T10:00:00Z'), src: 'start' });
+  await st.put('u:' + String(12).padStart(15, '0'), { at: Date.parse('2026-11-01T11:00:00Z'), src: 'v' });
+  await st.put('n', 2);
+  const a = new Audience(st);
+  let s = await a.stats();
+  is('old records are counted once on the first read', s.n, 2);
+  is('by source', s.bySrc.start === 1 && s.bySrc.v === 1, true);
+  is('by day', s.byDay['2026-11-01'], 2);
+  await a.add(20, 'v', { name: 'Ann', via: -1001 });
+  await a.add(21, 'v', { via: -1001 });
+  await a.add(22, 'v', { via: -1002 });
+  await a.add(23, 'start', { via: 55 });
+  s = await a.stats();
+  is('a captcha Start is credited to its group', s.byVia['-1001'], 2);
+  is('a positive id is not a group', (await a.list({ newest: true })).rows.find(r => r.id === 23).via, undefined);
+  is('totals follow every join', s.n, 6);
+  await a.add(11, 'v', { via: -1002 });
+  s = await a.stats();
+  is('someone already on the list who verifies later is credited to that group', s.byVia['-1002'], 2);
+  is('…without counting them twice', s.n, 6);
+  await a.add(20, 'v', { via: -1002 });
+  is('first group wins', (await a.list({ newest: true })).rows.find(r => r.id === 20).via, -1001);
+  await a.remove(21);
+  s = await a.stats();
+  is('leaving takes them out of every total', s.n === 5 && s.byVia['-1001'] === 1 && s.bySrc.v === 3, true);
+  is('the count stays in step', await a.count(), 5);
+  const re = await a.stats({ rebuild: true });
+  const norm = o => JSON.stringify(Object.entries(o).sort());
+  is('a recount agrees with the running totals', [re.n, norm(re.bySrc), norm(re.byVia)].join('|'), [s.n, norm(s.bySrc), norm(s.byVia)].join('|'));
+  const op = await audienceOp(a, { op: 'stats' });
+  is('the dispatcher serves the totals', op.ok && op.count === 5 && op.stats.n === 5, true);
+}
+
+console.log('\nfinding people');
+{
+  const a = new Audience(memoryStorage());
+  await a.add(777, 'start', { name: 'Kacey Moon', user: 'kmoon_x' });
+  await a.add(778, 'start', { name: 'Bob' });
+  is('by @username', (await a.search('@KMOON')).rows.map(r => r.id).join(), '777');
+  is('by part of a name', (await a.search('moon')).rows.length, 1);
+  is('by id', (await a.search('778')).rows[0].name, 'Bob');
+  is('nothing for nothing', (await a.search('  ')).rows.length, 0);
+}
+
+console.log('\nsending to part of the list');
+{
+  is('no segment is everyone', cleanSeg({}), null);
+  is('a segment keeps only what it knows', JSON.stringify(cleanSeg({ via: '-100', src: 'v<b>', days: 7.9, x: 1 })), JSON.stringify({ src: 'vb', via: -100, days: 7 }));
+  is('a positive group id is dropped', cleanSeg({ via: 5 }), null);
+  const now = Date.now();
+  is('days counts back from now', segMatch({ days: 1 }, { at: now - 2 * 864e5 }, now), false);
+  const a = new Audience(memoryStorage());
+  for (let i = 1; i <= BATCH * 3; i++) await a.add(i, i % 3 === 0 ? 'v' : 'start', i % 3 === 0 ? { via: -42 } : {});
+  is('the count of a segment', await a.segCount({ via: -42 }), BATCH);
+  is('a segment nobody is in cannot start', (await a.start({ html: 'x', seg: { via: -9 } })).ok, false);
+  const r0 = await a.start({ html: 'hi', seg: { via: -42 } });
+  is('a segment starts with its own total', r0.ok && r0.job.total === BATCH, true);
+  const got = [];
+  let r, ticks = 0;
+  do { r = await a.step(async id => { got.push(id); return 'ok'; }); ticks++; } while (r.more && ticks < 20);
+  is('only the segment got it', got.length === BATCH && got.every(id => id % 3 === 0), true);
+  is('and it finishes', (await a.job()).status, 'done');
+  const w = await audienceOp(a, { op: 'start', html: 'again' });
+  is('the dispatcher asks the object to wake its alarm', w.ok && w.wake > 0, true);
+}
+
+console.log('\ngroup history');
+{
+  const a = new Audience(memoryStorage());
+  await a.seenGroup({ id: -100, title: 'Cats', status: 'member', by: 9, byName: 'Al', byUser: 'al_cat' });
+  await a.seenGroup({ id: -100, title: 'Cats', status: 'member', by: 9 });
+  await a.seenGroup({ id: -100, status: 'administrator', by: 10 });
+  await a.seenGroup({ id: -100, status: 'left', by: 9 });
+  const ev = await a.groupEvents();
+  is('one line per change, newest first', ev.map(e => e.status).join(), 'left,administrator,member');
+  is('who did it is kept', ev[2].byUser === 'al_cat' && ev[2].by === 9, true);
+  is('a later line keeps the group\u2019s title', ev[0].title, 'Cats');
+  is('what it was before', ev[1].was, 'member');
+  is('the group record still says who added it', (await a.groups())[0].byUser, 'al_cat');
 }
 
 console.log('\nsponsored');

@@ -1739,6 +1739,10 @@ async function onSettings(ctx, q, act) {
         if (why) return ack(why, true);
       }
       gd[key] = turnOn;
+      /* a captcha switched on for the first time verifies in private chat
+         unless the admins say otherwise: that Start is what makes a member
+         reachable at all, and the toggle sits right under it */
+      if (key === 'captcha' && turnOn && gd.dm === undefined) gd.dm = true;
       note = { captcha: 'Join captcha', welcome: 'Welcome message', clean: 'Clean joins', dm: 'Verify in private chat' }[key] + (turnOn ? ' on' : ' off')
         + (key === 'dm' && turnOn && !gd.captcha ? ' — switch the join captcha on too' : '');
     }
@@ -2054,6 +2058,8 @@ export async function groupList(ctx, { fresh = false } = {}) {
       members: Number.isFinite(+r.members) ? +r.members : null,
       token: c ? { sym: c.sym || '', chain: c.chain || 'solana', addr: c.mint || c.token || '' } : null,
       guard: !!(c && c.guard && (c.guard.captcha || c.guard.welcome || c.guard.clean)),
+      captcha: c && c.guard && c.guard.captcha ? (c.guard.dm ? 'private' : 'in group') : 'off',
+      welcome: !!(c && c.guard && c.guard.welcome),
       setupAt: (c && c.at) || 0, addedAt: s.addedAt || 0, leftAt: s.leftAt || 0,
       by: s.by ? { id: s.by, name: s.byName || '', user: s.byUser || '' } : (c && c.by ? { id: c.by, name: '', user: '' } : null),
     };
@@ -2089,9 +2095,12 @@ async function onPrivate(ctx, msg) {
   }
   /* anyone talking to the bot in private has pressed Start: on the list */
   if (ctx.audience && !(msg.from && msg.from.is_bot)) {
+    const arg = c && c.cmd === 'start' ? String(c.arg || '') : '';
     await ctx.audience('add', {
-      id: uid, src: c && c.cmd === 'start' ? (c.arg || 'start').split('_')[0] : 'chat',
+      id: uid, src: c && c.cmd === 'start' ? (arg || 'start').split('_')[0] : 'chat',
       name: [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' '), user: msg.from.username || '',
+      /* a captcha's Start names its group: the console counts who each group brought */
+      ...(/^v_m?\d{1,20}$/.test(arg) ? { via: chatFromCode(arg.slice(2)) } : {}),
     }).catch(() => null);
   }
   if (c && c.cmd === 'start' && /^v_m?\d{1,20}$/.test(c.arg || '')) return verifyStart(ctx, msg, c.arg);

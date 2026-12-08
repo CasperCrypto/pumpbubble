@@ -2461,6 +2461,31 @@ included. Names and @usernames are kept from 2026-10-01 (people who started earl
 their next message); control and direction-override characters are stripped, a username is kept
 only if it is a legal handle, and nothing else about a person is stored.
 
+**The console's bot sections, rebuilt 2026-12-08** (asked as "previously I saw more data — who, when,
+which group added the bot — and the mass DM list of everyone who joins by captcha or Start is
+crucial"). What was wrong: the Telegram card's **Subscribers** read the old KV opt-in list
+(`tg:users`), which nothing has written since the list moved into the AudienceDO, so it said **0**
+while the object held everyone. Now `tgStatusFull()` (api.mjs) reads the object's count, and:
+
+- **Every person carries where they came from**: `src` (Start, a link, `v` = a group's captcha) and,
+  for a captcha Start (`v_<chat>`), `via` = that group's id — first touch wins. The AudienceDO keeps
+  running totals (`stats`: by source, by group, by join day), recounted from the records once when
+  missing (`STATS_V`), so the console never walks the list to draw them.
+- **Groups**: the table adds the captcha mode (private chat / in group / off), **On DM list** (how many
+  that group's captcha brought), when it was added and set up, who added it with their id, filters
+  and a CSV export; a **History** (`gev`, last 500) lists every add, removal and promotion with who
+  and when — recorded from 2026-12-08, older moves exist only as each group's latest state.
+- **DM list** card: totals, today / 7 / 30 days, by source, by group, joins per day. **Mass DM sends
+  to a segment** (everyone, joined in the last N days, a source, or one group's verifiers — "DM them"
+  on a group row), counted off the records before the confirm; the job walks the list skipping the
+  rest (`segMatch`, ≤40 pages a tick). Whole-list search by id, @username or name; CSV export of
+  the list. Disclosure at Start and Unsubscribe on every DM are unchanged.
+- **A captcha switched on for the first time verifies in private chat** unless the admins turn that
+  off (`gd.dm === undefined` → true): an in-group captcha brings nobody onto the list, because
+  Telegram lets a bot DM only people who pressed Start. Existing groups keep what they chose.
+- `audienceOp()` is the one dispatcher (the DO and the dev server); `npm run dev` with `ADMIN_PATH`
+  and `ADMIN_PASS` set serves the console locally with an in-memory list.
+
 **Measured 2026-10-01 from the account's KV analytics**: 933 writes on 2026-09-29, 1,661 on
 2026-09-30 (and 194,000 reads, past the 100,000 free — the Helius flood). Background jobs alone
 spent most of the 1,000: history saved every five minutes by the cron *and* by every isolate, and

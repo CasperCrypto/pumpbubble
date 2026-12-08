@@ -32,6 +32,30 @@ export const TICK_MS = 1100;
 export const UNSUB = { text: '🔕 Unsubscribe', callback_data: 'unsub' };
 export const RECENT = 300;         // the newest subscribers, kept in order for the console
 export const GROUPS_MAX = 2000;
+export const EVENTS = 500;         // the last group joins, leaves and promotions, for the console
+export const STATS_V = 2;          // bump to recount the list from its records
+
+/* the day a person joined, in UTC — what the console's chart counts by */
+const dayOf = t => new Date(+t || 0).toISOString().slice(0, 10);
+
+/* Who a send goes to. Empty is everyone; otherwise every condition given
+   must hold: how they came (`src`), the group whose captcha they verified
+   in (`via`), or how recently they joined (`days`). */
+export function segMatch(seg, r, now = Date.now()) {
+  if (!seg) return true;
+  if (seg.src && (r.src || '') !== seg.src) return false;
+  if (seg.via && +r.via !== +seg.via) return false;
+  if (seg.days && !((+r.at || 0) >= now - seg.days * 864e5)) return false;
+  return true;
+}
+export function cleanSeg(seg) {
+  if (!seg || typeof seg !== 'object') return null;
+  const out = {};
+  if (seg.src) out.src = String(seg.src).replace(/[^a-z_]/gi, '').slice(0, 24);
+  if (seg.via && Math.trunc(+seg.via) < 0) out.via = Math.trunc(+seg.via);
+  if (seg.days && +seg.days > 0) out.days = Math.min(3650, Math.floor(+seg.days));
+  return Object.keys(out).length ? out : null;
+}
 
 /* Telegram names are typed by their owners: no control characters, no
    direction overrides, nothing long. The console escapes them as well. */
@@ -43,6 +67,34 @@ export class Audience {
 
   async count() { return (await this.s.get('n')) || 0; }
 
+  /* Running totals for the console — how many came from where, from which
+     group's captcha, and on which day — kept as people join and leave, so
+     the console never walks the whole list to draw them. The first read
+     after an upgrade (no totals, or an older shape) counts the list once. */
+  async stats({ rebuild = false } = {}) {
+    const st = await this.s.get('stats');
+    if (!rebuild && st && st.v === STATS_V) return st;
+    return this.recount();
+  }
+  async recount() {
+    const st = { v: STATS_V, n: 0, bySrc: {}, byVia: {}, byDay: {}, at: Date.now() };
+    let after = '';
+    for (;;) {
+      const page = await this.s.list({ prefix: 'u:', limit: 1000, ...(after ? { startAfter: after } : {}) });
+      for (const [k, r] of page) { tally(st, r || {}, 1); after = k; }
+      if (page.size < 1000) break;
+    }
+    await this.s.put('stats', st);
+    await this.s.put('n', st.n);
+    return st;
+  }
+  async bump(r, d) {
+    const st = await this.s.get('stats');
+    if (!st || st.v !== STATS_V) return;          // counted from the records on the next read
+    tally(st, r, d);
+    await this.s.put('stats', st);
+  }
+
   /* Everyone who pressed Start, with the name and @username they show on
    Telegram — what the operator's console lists, and nothing else about
    them. A repeat costs no write unless the name changed (or was never kept:
@@ -53,15 +105,23 @@ export class Audience {
     if (!(id > 0)) return { ok: false };
     const k = 'u:' + String(id).padStart(15, '0');
     const name = tidy(meta.name, 48), user = handle(meta.user);
+    /* the group whose captcha brought them here: a group id is negative */
+    const via = Math.trunc(+meta.via) < 0 ? Math.trunc(+meta.via) : 0;
     const have = await this.s.get(k);
     if (have) {
-      if ((name && have.name !== name) || (user && have.user !== user)) {
-        await this.s.put(k, { ...have, ...(name ? { name } : {}), ...(user ? { user } : {}) });
+      /* first touch wins for where they came from; a person already on the
+         list who verifies in a group is credited to it only if nothing was */
+      const addVia = via && !have.via;
+      if ((name && have.name !== name) || (user && have.user !== user) || addVia) {
+        await this.s.put(k, { ...have, ...(name ? { name } : {}), ...(user ? { user } : {}), ...(addVia ? { via } : {}) });
+        if (addVia) await this.bump({ via }, 1);
       }
       return { ok: true, added: false };
     }
-    await this.s.put(k, { at: Date.now(), src: String(src).slice(0, 24), ...(name ? { name } : {}), ...(user ? { user } : {}) });
+    const rec = { at: Date.now(), src: String(src).slice(0, 24), ...(name ? { name } : {}), ...(user ? { user } : {}), ...(via ? { via } : {}) };
+    await this.s.put(k, rec);
     await this.s.put('n', (await this.count()) + 1);
+    await this.bump(rec, 1);
     const recent = (await this.s.get('recent')) || [];
     recent.unshift(id);
     await this.s.put('recent', recent.slice(0, RECENT));
@@ -71,7 +131,7 @@ export class Audience {
   /* The list for the console: the newest first, or every record in id order
      a page at a time (`after` is the last id of the page before). */
   async list({ after = '', limit = 100, newest = false } = {}) {
-    limit = Math.max(1, Math.min(200, Math.floor(+limit) || 100));
+    limit = Math.max(1, Math.min(1000, Math.floor(+limit) || 100));
     if (newest) {
       const rows = [];
       for (const id of ((await this.s.get('recent')) || []).slice(0, limit)) {
@@ -86,6 +146,32 @@ export class Audience {
     return { ok: true, rows, next: rows.length === limit ? String(rows[rows.length - 1].id) : '' };
   }
 
+  /* A person by id, @username or part of a name, across the whole list —
+     the console's filter only sees the rows it has loaded. */
+  async search(q, limit = 200) {
+    q = String(q || '').trim().toLowerCase().replace(/^@/, '');
+    if (!q) return { ok: true, rows: [] };
+    if (/^\d{3,15}$/.test(q)) {
+      const r = await this.s.get('u:' + q.padStart(15, '0'));
+      if (r) return { ok: true, rows: [{ id: +q, ...r }] };
+    }
+    const rows = [];
+    let after = '';
+    for (;;) {
+      const page = await this.s.list({ prefix: 'u:', limit: 1000, ...(after ? { startAfter: after } : {}) });
+      for (const [k, r] of page) {
+        after = k;
+        const v = r || {};
+        if ((v.user || '').toLowerCase().includes(q) || (v.name || '').toLowerCase().includes(q) || k.slice(2).replace(/^0+/, '').includes(q)) {
+          rows.push({ id: +k.slice(2), ...v });
+          if (rows.length >= limit) return { ok: true, rows };
+        }
+      }
+      if (page.size < 1000) break;
+    }
+    return { ok: true, rows };
+  }
+
   /* --------------------------------------------------- groups the bot met */
   /* Every group the bot was added to, set up or not, written when it joins or
      leaves — so the console can show the groups that added it and never ran
@@ -96,6 +182,16 @@ export class Audience {
     const k = 'g:' + id, prev = (await this.s.get(k)) || {};
     const gone = g.status === 'left' || g.status === 'kicked';
     const wasIn = prev.status && prev.status !== 'left' && prev.status !== 'kicked';
+    /* the history the console reads as "who added it, where, when": one line
+       per change of the bot's place in a group, the newest first */
+    const status = tidy(g.status, 16);
+    if (status && status !== prev.status) {
+      const ev = (await this.s.get('gev')) || [];
+      ev.unshift({ id, at: Date.now(), status, was: prev.status || '', title: tidy(g.title, 80) || prev.title || '',
+        username: handle(g.username) || prev.username || '',
+        by: Math.floor(+g.by) || 0, byName: tidy(g.byName, 48), byUser: handle(g.byUser) });
+      await this.s.put('gev', ev.slice(0, EVENTS));
+    }
     await this.s.put(k, {
       id,
       title: tidy(g.title, 80) || prev.title || '',
@@ -110,6 +206,7 @@ export class Audience {
     });
     return { ok: true };
   }
+  async groupEvents(limit = 200) { return ((await this.s.get('gev')) || []).slice(0, Math.max(1, Math.min(EVENTS, +limit || 200))); }
   async groups() {
     const list = [...(await this.s.list({ prefix: 'g:', limit: GROUPS_MAX })).values()];
     return list.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
@@ -118,9 +215,11 @@ export class Audience {
   async remove(id) {
     id = Math.floor(+id);
     const k = 'u:' + String(id).padStart(15, '0');
-    if (!(await this.s.get(k))) return { ok: true, removed: false };
+    const have = await this.s.get(k);
+    if (!have) return { ok: true, removed: false };
     await this.s.delete(k);
     await this.s.put('n', Math.max(0, (await this.count()) - 1));
+    await this.bump(have, -1);
     return { ok: true, removed: true };
   }
 
@@ -205,13 +304,28 @@ export class Audience {
   async job() { return (await this.s.get('job')) || null; }
 
   /* One send at a time; the DO's alarm drives it. */
-  async start({ html, buttons = [], label = '' }) {
+  /* how many a segment reaches, read off the records themselves */
+  async segCount(seg) {
+    seg = cleanSeg(seg);
+    if (!seg) return this.count();
+    let n = 0, after = '';
+    const now = Date.now();
+    for (;;) {
+      const page = await this.s.list({ prefix: 'u:', limit: 1000, ...(after ? { startAfter: after } : {}) });
+      for (const [k, r] of page) { after = k; if (segMatch(seg, r || {}, now)) n++; }
+      if (page.size < 1000) break;
+    }
+    return n;
+  }
+
+  async start({ html, buttons = [], label = '', seg = null }) {
     const cur = await this.job();
     if (cur && cur.status === 'sending') return { ok: false, error: 'a send is already running — wait for it or cancel it' };
-    const total = await this.count();
-    if (!total) return { ok: false, error: 'nobody on the list yet' };
+    seg = cleanSeg(seg);
+    const total = await this.segCount(seg);
+    if (!total) return { ok: false, error: seg ? 'nobody on the list matches that audience' : 'nobody on the list yet' };
     const job = {
-      id: 'dm_' + Date.now().toString(36), html: String(html || '').slice(0, 3500), buttons, label,
+      id: 'dm_' + Date.now().toString(36), html: String(html || '').slice(0, 3500), buttons, label, seg, at0: Date.now(),
       status: 'sending', cursor: '', total, sent: 0, gone: 0, failed: 0, startedAt: Date.now(), doneAt: 0,
     };
     if (!job.html.trim()) return { ok: false, error: 'empty message' };
@@ -231,18 +345,29 @@ export class Audience {
   async step(send) {
     const j = await this.job();
     if (!j || j.status !== 'sending') return { more: false };
-    const opt = { prefix: 'u:', limit: BATCH };
-    if (j.cursor) opt.startAfter = j.cursor;
-    const page = await this.s.list(opt);
-    const keys = [...page.keys()];
+    /* a segment skips the people it does not name: read on until a batch of
+       the ones it does, or the end of the list (a bounded number of pages a
+       tick, so one tick never reads a huge list whole) */
+    const keys = [];
+    let end = false;
+    for (let pages = 0; keys.length < BATCH && pages < 40; pages++) {
+      const opt = { prefix: 'u:', limit: BATCH };
+      if (j.cursor) opt.startAfter = j.cursor;
+      const page = await this.s.list(opt);
+      for (const [k, r] of page) {
+        if (keys.length >= BATCH) break;
+        j.cursor = k;
+        if (segMatch(j.seg, r || {}, j.at0 || Date.now())) keys.push(k);
+      }
+      if (page.size < BATCH) { end = true; break; }
+    }
     const res = await Promise.all(keys.map(k => send(+k.slice(2), j.html, j.buttons).catch(() => 'fail')));
     for (let i = 0; i < keys.length; i++) {
       if (res[i] === 'ok') j.sent++;
       else if (res[i] === 'gone') { j.gone++; await this.purge(+keys[i].slice(2)); }
       else j.failed++;
     }
-    if (keys.length) j.cursor = keys[keys.length - 1];
-    if (keys.length < BATCH) { j.status = 'done'; j.doneAt = Date.now(); }
+    if (end && keys.length < BATCH) { j.status = 'done'; j.doneAt = Date.now(); }
     await this.s.put('job', j);
     return { more: j.status === 'sending', job: j };
   }
@@ -273,6 +398,50 @@ export class Audience {
     q.i += batch.length;
     if (q.i >= q.uids.length) await this.s.delete(k); else await this.s.put(k, q);
     return { more: await this.hasQueue() };
+  }
+}
+
+/* one person in or out of the running totals */
+function tally(st, r, d) {
+  const add = (o, k) => { o[k] = (o[k] || 0) + d; if (o[k] <= 0) delete o[k]; };
+  if (r.at) { st.n = Math.max(0, (st.n || 0) + d); add(st.bySrc, r.src || '?'); add(st.byDay, dayOf(r.at)); }
+  if (r.via) add(st.byVia, String(r.via));
+  /* a day's count older than a year is history nobody charts */
+  const days = Object.keys(st.byDay);
+  if (days.length > 400) for (const k of days.sort().slice(0, days.length - 400)) delete st.byDay[k];
+}
+
+/* Every operation by name — one dispatcher for the Durable Object and the
+   dev server, so the two cannot drift. Starting a send or a fan-out is the
+   caller's cue to wake its alarm (`wake`). */
+export async function audienceOp(a, b = {}) {
+  switch (b.op) {
+    case 'add': return a.add(b.id, b.src, { name: b.name, user: b.user, via: b.via });
+    case 'list': return a.list({ after: b.after, limit: b.limit, newest: !!b.newest });
+    case 'search': return a.search(b.q, b.limit);
+    case 'stats': return { ok: true, count: await a.count(), stats: await a.stats({ rebuild: !!b.rebuild }) };
+    case 'segCount': return { ok: true, count: await a.segCount(b.seg) };
+    case 'seenGroup': return a.seenGroup(b.group || {});
+    case 'groups': return { ok: true, list: await a.groups() };
+    case 'groupEvents': return { ok: true, list: await a.groupEvents(b.limit) };
+    case 'remove': return a.remove(b.id);
+    case 'count': return { ok: true, count: await a.count() };
+    case 'start': return { ...(await a.start({ html: b.html, buttons: b.buttons, label: b.label, seg: b.seg })), wake: 300 };
+    case 'cancel': return a.cancel();
+    case 'purge': return a.purge(b.id);
+    case 'follow': return a.follow(b.id, b.wallet, b.label);
+    case 'unfollow': return a.unfollow(b.id, b.wallet);
+    case 'following': return { ok: true, list: await a.following(b.id) };
+    case 'smart': return a.smart(b.id, !!b.on);
+    case 'isSmart': return { ok: true, smart: await a.isSmart(b.id) };
+    case 'smartFans': return { ok: true, list: await a.smartFans() };
+    case 'callFan': return a.callFan(b.id, !!b.on);
+    case 'isCallFan': return { ok: true, calls: await a.isCallFan(b.id) };
+    case 'callFans': return { ok: true, list: await a.callFans() };
+    case 'wallets': return { ok: true, list: await a.wallets() };
+    case 'route': return a.route(b.wallets);
+    case 'fanout': return { ...(await a.enqueue({ uids: b.uids, html: b.html, buttons: b.buttons })), wake: 200 };
+    default: return { ok: true, count: await a.count(), job: await a.job() };
   }
 }
 

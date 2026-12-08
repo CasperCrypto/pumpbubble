@@ -14,7 +14,7 @@ import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, t
 import { Endpoints, rpcList as solRpcs, watchList as solWatchList, poll as solPoll, solPolling, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
-import { Audience, TICK_MS } from '../src/audience.mjs';
+import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
 import { CHAINS, isChain, poll as evmPoll, ethUsd as evmEthUsd } from '../src/evmbuy.mjs';
 import { handle } from '../src/api.mjs';
 import { SWAP_CSP } from '../src/refs.mjs';
@@ -616,36 +616,11 @@ export class AudienceDO {
   async fetch(req) {
     let b = {};
     try { b = await req.json(); } catch { b = {}; }
-    let out;
-    switch (b.op) {
-      case 'add': out = await this.a.add(b.id, b.src, { name: b.name, user: b.user }); break;
-      case 'list': out = await this.a.list({ after: b.after, limit: b.limit, newest: !!b.newest }); break;
-      case 'seenGroup': out = await this.a.seenGroup(b.group || {}); break;
-      case 'groups': out = { ok: true, list: await this.a.groups() }; break;
-      case 'remove': out = await this.a.remove(b.id); break;
-      case 'count': out = { ok: true, count: await this.a.count() }; break;
-      case 'start':
-        out = await this.a.start({ html: b.html, buttons: b.buttons, label: b.label });
-        if (out.ok) await this.state.storage.setAlarm(Date.now() + 300);
-        break;
-      case 'cancel': out = await this.a.cancel(); break;
-      case 'purge': out = await this.a.purge(b.id); break;
-      case 'follow': out = await this.a.follow(b.id, b.wallet, b.label); break;
-      case 'unfollow': out = await this.a.unfollow(b.id, b.wallet); break;
-      case 'following': out = { ok: true, list: await this.a.following(b.id) }; break;
-      case 'smart': out = await this.a.smart(b.id, !!b.on); break;
-      case 'isSmart': out = { ok: true, smart: await this.a.isSmart(b.id) }; break;
-      case 'smartFans': out = { ok: true, list: await this.a.smartFans() }; break;
-      case 'callFan': out = await this.a.callFan(b.id, !!b.on); break;
-      case 'isCallFan': out = { ok: true, calls: await this.a.isCallFan(b.id) }; break;
-      case 'callFans': out = { ok: true, list: await this.a.callFans() }; break;
-      case 'wallets': out = { ok: true, list: await this.a.wallets() }; break;
-      case 'route': out = await this.a.route(b.wallets); break;
-      case 'fanout':
-        out = await this.a.enqueue({ uids: b.uids, html: b.html, buttons: b.buttons });
-        if (out.ok && !(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 200);
-        break;
-      default: out = { ok: true, count: await this.a.count(), job: await this.a.job() };
+    const out = await audienceOp(this.a, b);
+    /* a send or a fan-out just queued: wake the alarm that paces it */
+    if (out.wake) {
+      if (out.ok && (b.op === 'start' || !(await this.state.storage.getAlarm()))) await this.state.storage.setAlarm(Date.now() + out.wake);
+      delete out.wake;
     }
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }

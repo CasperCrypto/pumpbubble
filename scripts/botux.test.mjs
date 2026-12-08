@@ -16,6 +16,7 @@
        back to the menu.
    ========================================================================== */
 
+import { Audience, memoryStorage as audStore, audienceOp } from '../src/audience.mjs';
 import { BOT_PROFILE, profileHash, ensureProfile, handleUpdate, mainMenu, helpScreen, DISCLOSURE } from '../src/tgbot.mjs';
 
 let pass = 0, fail = 0;
@@ -40,7 +41,7 @@ globalThis.fetch = async (url, opts = {}) => {
   const result = {
     getMe: { id: 42, is_bot: true, username: 'pumpbubblebot' },
     getUserProfilePhotos: { total_count: photos, photos: [] },
-    getChatMember: { status: 'administrator' },
+    getChatMember: { status: 'administrator', can_restrict_members: true, can_delete_messages: true },
     sendMessage: { message_id: calls.length },
     editMessageText: { message_id: 7 },
     createChatInviteLink: { invite_link: 'https://t.me/+official' },
@@ -201,6 +202,33 @@ try {
     await handleUpdate(gctx, gm(cmd, 410 + i));
     is(`${cmd.split(' ')[0]} on a set-up group gets an answer`, take().some(x => x.method === 'sendMessage'), true);
   }
+
+  /* ------------------------------------------- the DM list and the captcha */
+  console.log('\nthe DM list and the captcha');
+  const AUD = new Audience(audStore());
+  const dctx = { env, store: mem(), audience: async (op, b = {}) => audienceOp(AUD, { ...b, op }) };
+  await handleUpdate(dctx, { update_id: 500, message: { message_id: 500, text: '/start v_m100777', chat: { id: 901, type: 'private' }, from: { id: 901, first_name: 'Vee', username: 'vee_cat' } } });
+  take();
+  let row = (await AUD.list({ newest: true })).rows[0];
+  is('a captcha Start puts the member on the list', !!row && row.id === 901 && row.src === 'v', true);
+  is('credited to the group it came from', row && row.via, -100777);
+  is('with the name they show', row && row.user, 'vee_cat');
+  await handleUpdate(dctx, { update_id: 501, message: { message_id: 501, text: '/start', chat: { id: 902, type: 'private' }, from: { id: 902, first_name: 'Pee' } } });
+  take();
+  row = (await AUD.list({ newest: true })).rows[0];
+  is('a plain Start belongs to no group', row.id === 902 && row.via === undefined && row.src === 'start', true);
+  /* switching the captcha on for the first time starts it in private chat */
+  await dctx.store.put('tg:group:-100555', { sym: 'CAP', mint: MINT, chain: 'solana' });
+  await handleUpdate(dctx, { update_id: 502, callback_query: { id: 'q2', data: 'cfg:gcap', from: { id: 777 }, message: { message_id: 9, chat: { id: -100555, type: 'supergroup', title: 'Cap' }, text: 'x' } } });
+  take();
+  let gcfg = await dctx.store.get('tg:group:-100555');
+  is('a new captcha verifies in private chat by default', !!(gcfg.guard && gcfg.guard.captcha && gcfg.guard.dm), true);
+  await handleUpdate(dctx, { update_id: 503, callback_query: { id: 'q3', data: 'cfg:gdm', from: { id: 777 }, message: { message_id: 9, chat: { id: -100555, type: 'supergroup', title: 'Cap' }, text: 'x' } } });
+  await handleUpdate(dctx, { update_id: 504, callback_query: { id: 'q4', data: 'cfg:gcap', from: { id: 777 }, message: { message_id: 9, chat: { id: -100555, type: 'supergroup', title: 'Cap' }, text: 'x' } } });
+  await handleUpdate(dctx, { update_id: 505, callback_query: { id: 'q5', data: 'cfg:gcap', from: { id: 777 }, message: { message_id: 9, chat: { id: -100555, type: 'supergroup', title: 'Cap' }, text: 'x' } } });
+  take();
+  gcfg = await dctx.store.get('tg:group:-100555');
+  is('an admin who turned it off keeps it off', !!(gcfg.guard.captcha && gcfg.guard.dm === false), true);
 
   /* --------------------------------------------------------- the menu text */
   const m = mainMenu(env, { username: 'pumpbubblebot' });

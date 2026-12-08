@@ -25,6 +25,7 @@ import { LiqBook } from '../src/liqmap.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { altGateways } from '../src/core.mjs';
 import { etfTick } from '../src/etfflows.mjs';
+import { Audience, memoryStorage as audienceStorage, audienceOp } from '../src/audience.mjs';
 
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = +(process.env.PORT || 8787);
@@ -64,6 +65,9 @@ const env = {
   CARDS_TAB: real(process.env.CARDS_TAB) || '',
   /* the ETF flows tab: SoSoValue's API key, as the Worker's secret */
   SOSO_API_KEY: real(process.env.SOSO_API_KEY) || '',
+  /* the console, at ADMIN_PATH with ADMIN_PASS — off unless both are set */
+  ADMIN_PATH: real(process.env.ADMIN_PATH) || '',
+  ADMIN_PASS: real(process.env.ADMIN_PASS) || '',
 };
 const usingPublicRpc = !real(process.env.SOLANA_RPC);
 
@@ -74,6 +78,12 @@ const ctx = {
   arena: memoryArena(),
   /* the group guard, in memory — production keeps one Durable Object per group */
   guard: memoryGuard(),
+  /* the bot's DM list and group history, in memory — production keeps them in
+     the AudienceDO. A send is not paced here: there is no bot to send with. */
+  audience: (() => {
+    const a = new Audience(audienceStorage());
+    return async (op, b = {}) => { const r = await audienceOp(a, { ...b, op }); delete r.wake; return r; };
+  })(),
   /* the callers' watcher, in memory — production keeps it in a Durable Object */
   callers: withKols(memoryCallers(), callersHttp()),
   /* the Launch Kit's files and records, in memory — production keeps them in the LaunchDO */

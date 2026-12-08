@@ -1173,6 +1173,26 @@ async function solPriceNow(ctx) {
 
 /* =============================================================== routes */
 let tgStatusMem = { at: 0, v: null };
+
+/* The bot's status with the real size of its list. `status()` in tgbot.mjs
+   counts the old KV opt-in list, which nothing has written since the list
+   moved into the AudienceDO — the console read "Subscribers 0" while the
+   object held everyone who had pressed Start. */
+async function tgStatusFull(ctx) {
+  const st = await tgStatus(ctx.env, ctx.store).catch(e => ({ enabled: tgEnabled(ctx.env), error: String(e.message) }));
+  if (st.enabled && ctx.audience) {
+    const a = await ctx.audience('stats').catch(() => null);
+    if (a && a.ok) {
+      const old = st.subscribers || 0, sx = a.stats || {}, byDay = sx.byDay || {};
+      const today = new Date().toISOString().slice(0, 10);
+      const since = d => Object.entries(byDay).filter(([k]) => k >= new Date(Date.now() - d * 864e5).toISOString().slice(0, 10)).reduce((n, [, v]) => n + v, 0);
+      st.subscribers = Math.max(a.count || 0, old);
+      st.audience = { count: a.count || 0, today: byDay[today] || 0, d7: since(6), d30: since(29),
+        captcha: (sx.bySrc || {}).v || 0, groupsBrought: Object.keys(sx.byVia || {}).length };
+    }
+  }
+  return st;
+}
 let doHealthMem = { at: 0, v: null };
 
 /* after a tracker-wide change made from the console */
@@ -2868,7 +2888,7 @@ export async function handle(req, ctx) {
           try { seeds.base = (await baseCache(ctx.store)).seeds || []; } catch {}
           try { seeds.robinhood = (await rhRegistry(ctx.store)).seeds || []; } catch {}
 
-          const tg = await tgStatus(ctx.env, ctx.store).catch(e => ({ enabled: tgEnabled(ctx.env), error: String(e.message) }));
+          const tg = await tgStatusFull(ctx);
           let xbot = { configured: !!xCreds(ctx.env), postedToday: 0, would: null };
           try {
             const st = (await ctx.store.get(XBOT_KEY)) || {};
@@ -3079,7 +3099,7 @@ export async function handle(req, ctx) {
            only to people who opted in. `dry` counts recipients without sending,
            which is the button to press first. */
         if (action === 'tg.status') {
-          return json({ ok: true, tg: await tgStatus(ctx.env, ctx.store) });
+          return json({ ok: true, tg: await tgStatusFull(ctx) });
         }
         /* The mass DM (src/audience.mjs). `dm.status` also carries anyone the
            old KV opt-in list had, once, so nobody who opted in before is lost. */
@@ -3098,7 +3118,22 @@ export async function handle(req, ctx) {
         /* who is on the DM list: the newest first, or every record a page at a time */
         if (action === 'dm.list') {
           if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
-          return json(await ctx.audience('list', { after: String(body.after || ''), limit: Math.min(200, Math.max(1, +body.limit || 100)), newest: !!body.newest }));
+          return json(await ctx.audience('list', { after: String(body.after || ''), limit: Math.min(1000, Math.max(1, +body.limit || 100)), newest: !!body.newest }));
+        }
+        /* one person across the whole list, by id, @username or name */
+        if (action === 'dm.search') {
+          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
+          return json(await ctx.audience('search', { q: String(body.q || '').slice(0, 64), limit: 200 }));
+        }
+        /* where the list came from: by source, by group, by day */
+        if (action === 'dm.stats') {
+          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
+          return json(await ctx.audience('stats', { rebuild: !!body.rebuild }));
+        }
+        /* how many one audience reaches, before a send */
+        if (action === 'dm.segCount') {
+          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
+          return json(await ctx.audience('segCount', { seg: body.seg || null }));
         }
         /* one message to one person before the list gets it: the same HTML,
            button and Unsubscribe the send would carry */
@@ -3124,14 +3159,24 @@ export async function handle(req, ctx) {
         }
         if (action === 'tg.groups') {
           if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
-          return json({ ok: true, groups: await tgGroups(ctx, { fresh: !!body.fresh }) });
+          const groups = await tgGroups(ctx, { fresh: !!body.fresh });
+          /* who each group brought onto the DM list, and the history of joins
+             and leaves — both from the AudienceDO */
+          let events = [];
+          if (ctx.audience) {
+            const [st, ev] = await Promise.all([ctx.audience('stats').catch(() => null), ctx.audience('groupEvents', { limit: 300 }).catch(() => null)]);
+            const via = (st && st.stats && st.stats.byVia) || {};
+            for (const g of groups) g.brought = via[String(g.id)] || 0;
+            events = (ev && ev.list) || [];
+          }
+          return json({ ok: true, groups, events });
         }
         if (action === 'dm.send') {
           if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
           const html = String(body.text || '').slice(0, 3500);
           const bt = String(body.buttonText || '').trim().slice(0, 40), bu = String(body.buttonUrl || '').trim();
           const buttons = bt && /^https:\/\/[^\s"'<>]{4,300}$/i.test(bu) ? [[{ text: bt, url: bu }]] : [];
-          return json(await ctx.audience('start', { html, buttons, label: 'console' }));
+          return json(await ctx.audience('start', { html, buttons, label: 'console', seg: body.seg || null }));
         }
         /* the public smart-money channel the tracker posts top traders' buys to */
         if (action === 'tg.channel') {
@@ -3379,7 +3424,7 @@ export async function handle(req, ctx) {
       const limitedS = rateLimit(req, 'tgstatus', 30, 60_000);
       if (limitedS) return limitedS;
       if (tgStatusMem.v && Date.now() - tgStatusMem.at < 60_000) return json(tgStatusMem.v);
-      const st = await tgStatus(ctx.env, ctx.store).catch(e => ({ enabled: tgEnabled(ctx.env), error: String(e.message) }));
+      const st = await tgStatusFull(ctx);
       /* Public: counts and whether it is on, never ids, never tokens. */
       /* each EVM watcher: how many tokens, when it last read the chain, its
          last error — never which groups */
