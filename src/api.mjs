@@ -36,7 +36,7 @@ import { buildTrending, mergeMovers, TREND_SOURCES } from './trending.mjs';
 import { buildSignals, signalStats, briefFacts, SIG_SOURCES } from './signals.mjs';
 import { getBrief, briefOn } from './aibrief.mjs';
 import { pumpTrending } from './pumptrend.mjs';
-import { GOLD_USD as TAP_GOLD_USD, AD_SLOTS as TAP_AD_SLOTS } from './taps.mjs';
+import { GOLD_USD as TAP_GOLD_USD, AD_SLOTS as TAP_AD_SLOTS, BOT_BONUS } from './taps.mjs';
 import { adminEnabled, adminPath, authed, adminPage,
          lockedOut, noteFailure, clearFailures } from './admin.mjs';
 import { loadRegistry as rhRegistry, seed as rhSeed } from './rhchain.mjs';
@@ -72,7 +72,7 @@ import { board, priceFor, standing, countClick, bidsAsBoostSpend,
 import {
   TIERS, tierOf, createOrder, signOrder, readOrder, findPayment,
   activeBoosts, activateBoost, applyBoosts, goldShare, bonusFromSpend, spendForBonus,
-  addPending, listPending, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule, welcomeGold,
+  addPending, listPending, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule, 
 } from './boosts.mjs';
 
 const SNAPSHOT_TTL = 10_000;      // pump.fun poll interval
@@ -1403,11 +1403,12 @@ export async function handle(req, ctx) {
       const slug = (fin && fin.slug) || '';
       const entry = { mint: b.mint, sym: chk.value.symbol || '', name: chk.value.name || '', creator: v.creator, at: v.at || Date.now(), sig: b.sig, ...(slug ? { slug } : {}) };
       if (ctx.launch) await ctx.launch('record', { entry }).catch(() => null);
-      /* the launch-day gift: an hour gold on the map, once per token ever */
-      const gold = await welcomeGold(ctx.store, { mint: b.mint, sym: entry.sym, name: entry.name }).catch(() => null);
+      /* the launch-day gift: free Tap wars taps, once per token ever (the
+         same head start a buy-bot group gets; no free gold any more) */
+      const taps = ctx.arena ? await ctx.arena('grant', { tok: { mint: b.mint, chain: 'solana', sym: entry.sym, name: entry.name }, n: BOT_BONUS }).catch(() => null) : null;
       /* the creator's one-time code for the token's official Telegram group */
       const claim = ctx.launch ? await ctx.launch('newClaim', { mint: b.mint }).catch(() => null) : null;
-      return json({ ok: true, page: '/t/' + b.mint, site: slug ? siteUrl(slug) : '', gold: !!(gold && gold.ok), claim: (claim && claim.code) || '' });
+      return json({ ok: true, page: '/t/' + b.mint, site: slug ? siteUrl(slug) : '', taps: (taps && taps.ok && taps.granted) || 0, claim: (claim && claim.code) || '' });
     }
     /* The token's own /tg and /x links (in its metadata from the launch):
        the creator's signed choice, else the group the bot made the invite

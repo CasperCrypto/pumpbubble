@@ -396,6 +396,13 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   under Safari's toolbars on every iPhone — and read as missing. `.bx .mbtns` pins Cancel / Boost
   to the sheet's bottom edge over a fade; the tiers scroll behind it. Check the pay button at
   390×664 (an iPhone's visible height in Safari), not only 390×844.
+- **The top bar's BOOST is never cut** (2026-12-10, "the boost button is cut on my mobile
+  browser"). The phone bar's widths were tuned in Chromium, and the row ran past the edge at 344px
+  (Samsung) by 3px, and by ~57px with a phone's larger system text — the root clips sideways
+  overflow, so BOOST was cut. Now the wordmark is the one item that shrinks (`flex:0 1 auto`,
+  `min-width:0`, clipped), the mark, X, Telegram, Swap and BOOST never shrink, text autosizing is off
+  (`text-size-adjust:100%`) and the right padding respects the safe area. Check 320 / 344 / 360 /
+  390 with the fonts scaled up, not only at default size.
 - `node scripts/check.mjs <url>` before and after a deploy.
 
 ## Roadmap (suggested order)
@@ -2682,7 +2689,7 @@ click: a token on pump.fun, a website, a Telegram group with the bot". **It laun
 not against it** — pump.fun takes 92% of launchpad revenue (Oct 2026) and ~21,700 tokens a day are
 launched there, 79% of which trade only on their first day: creators lack what comes after the
 mint, not the mint. So the token goes to pump.fun and everything after it is ours: its page, the
-bot, the post, an hour gold.
+bot, the post, 101 free Tap wars taps.
 
 The flow, and the line it holds — **non-custodial**:
 1. The creator fills name, ticker, picture, links, first buy; the page draws the picture to
@@ -2702,7 +2709,7 @@ The flow, and the line it holds — **non-custodial**:
    wallet that adds its own checks still yields a valid transaction); a sign-and-send-only wallet
    gets the token key's signature first. `/api/launch/send` re-checks and wants both signatures.
 6. `/api/launch/status` polls; `/api/launch/done` verifies on chain (it landed, it is a pump.fun
-   create of this mint), records the launch, and gives the welcome gold hour.
+   create of this mint), records the launch, and grants the 101-tap head start (`taps` in the answer).
 7. The success screen: **Create its Telegram group — bot included** (`startgroup=setup_<mint>`:
    Telegram delivers `/start setup_<mint>` and the bot runs `/setup` for that token with nothing
    typed), Post on X (the page unfurls), its page, Boost, pump.fun.
@@ -3027,9 +3034,9 @@ they can't copy them inside the pump.fun app"):
   Calls tab's own ranking (`topCallers()`, the CallersDO's weekly board, ten-minute cache): *"@Bean,
   #2 caller on pump.fun this week — 63% of their 16 calls hit 2×"*. Asked for as "show if a top
   trader or KOL bought this token". A wallet that is both gets both lines.
-- **Tap wars head start**: every token set up with the bot enters the arena with 500 taps, once per
-  token ever (`Arena.grant`, server-side, no address limits, decays like any tap) — half of a free
-  rail slot, a reason for a project to install this bot rather than another.
+- **Tap wars head start**: every token set up with the bot enters the arena with 101 taps
+  (`BOT_BONUS`, 500 until 2026-12-10), once per token ever (`Arena.grant`, server-side, no address
+  limits, decays like any tap) — a tenth of a free rail slot, so the community taps for the rest.
 - **Wallet tracker** (private chat: 👛 Wallet tracker, 🧠 Follow top traders, `/track WALLET name`,
   `/untrack`, `/wallets`; a pasted address that is no token is offered as a wallet). Followed
   wallets ride the buybot's Helius webhook (`watchAddresses` with the audience); pump.fun's top 300
@@ -3057,11 +3064,22 @@ counted the console's "until removed" ads as over (a paid Map ad became a fifth 
 text used `String.replace` with user text as the replacement (`$'` expanded); removing the bot left
 an EVM watcher polling for nobody; the console's four-slot check counted ended and queued paid ads.
 
-**The welcome gift** (`welcomeGold` in boosts.mjs): the first `/setup` for a token turns it gold on
-the map for an hour, once per token ever (KV `welcomed`), as a house boost (never revenue), never
-over a token already gold, at most five at a time. It is the outreach pitch in one line — "add the
-bot and your token is gold on the map for an hour" — built the night the numbers came in: 22 site
-views in a week, one group, $0. Distribution, not features, is the bottleneck.
+**No free gold: free taps instead** (2026-12-10, the operator's call, after MGOB sat gold on the map
+with no payment and no taps). The welcome gift — an hour of house gold on a token's first `/setup`
+or launch (`welcomeGold`) — is removed: a free gold bubble reads as a paid one, and a map that sells
+gold should not hand it out. Now a token's first setup (and a Launch Kit launch) gets **101 Tap wars
+taps**, and the group is told so in a message of its own for the members (`tapInvite`, after the
+admin's setup reply): what it got, that tapping is free, 1,000 taps → a free ad slot and 5,000 → a
+golden bubble, the most taps take the spots and taps fade over a day, and one button —
+**👆 Tap for $SYM — free** → `/?source=taps&pin=<address>`. **/tap** (anyone, any time) posts the
+same invite with the token's current taps and rank, so an admin can rally the group again.
+
+**Setting up is pasting the address** (same day, asked as "make it easier and quicker to set up"):
+in a group the bot has not been set up in, an admin who sends a bare contract address sets it up
+(`runSetup`, exactly as `/setup <address>`); once a group is set up a pasted address moves nothing,
+so members can share links. The join message says so first. In a private chat, a pasted token now
+offers **➕ Buy alerts for $SYM in my group** — `startgroup=setup_<address>`, so the bot arrives in
+the chosen group already set up, nothing typed. `/setup` still works everywhere.
 
 **Our own links, everywhere a user is** (2026-09-26, X added 2026-09-30): X (`X_PROFILE`,
 x.com/pumpbubblefun) and the Telegram group (`TG_COMMUNITY`, t.me/pumpbubble) as round buttons

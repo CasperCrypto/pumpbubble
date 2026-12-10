@@ -60,11 +60,12 @@ export const MAX_TOKENS = 150;
 export const PRUNE_IDLE_MS = 48 * 36e5;  // untapped this long and near zero → gone when full
 export const PRUNE_SCORE = 25;
 export const MAX_EVENTS = 40;
-/* A token whose group runs @pumpbubblebot enters the arena with a head
-   start: half of what a free rail slot takes. It is a reason to install the
-   bot, and it decays like any tap, so it buys a day's visibility, not a slot
-   for ever. Once per token. */
-export const BOT_BONUS = 500;
+/* A token whose group runs @pumpbubblebot (or was launched with the Launch
+   Kit) enters the arena with 101 free taps — a tenth of a free rail slot, so
+   the community has to tap for the rest. It is the reason to install the bot
+   (it replaced the hour of welcome gold on 2026-12-10, the operator's call),
+   and it decays like any tap. Once per token. */
+export const BOT_BONUS = 101;
 
 const DAY = 864e5;
 

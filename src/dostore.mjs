@@ -12,7 +12,7 @@
      - everything the Telegram bot keeps (`tg:` — groups, tracked mints,
        subscribers, its profile), and
      - everything money buys or the operator sets by hand (boosts, pending
-       orders, ads, bids, the hide list, the welcome gift).
+       orders, ads, bids, the hide list).
 
    Everything else stays in KV; losing a feed copy for a few hours only makes
    a cold isolate slower.

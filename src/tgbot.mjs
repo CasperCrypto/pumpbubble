@@ -37,11 +37,11 @@ import { buysFromPayload, walletSwapsFromPayload } from './solbuy.mjs';
 import { syncWebhook, webhookInfo, addrHash, KEY as HELIUS_KEY } from './helius.mjs';
 import { solPolling } from './solwatch.mjs';
 import { TTLS, KICK_S } from './guard.mjs';
-import { TIERS as BOOST_TIERS, AD_TIERS, welcomeGold } from './boosts.mjs';
+import { TIERS as BOOST_TIERS, AD_TIERS } from './boosts.mjs';
 import { UNSUB, MAX_FOLLOWS } from './audience.mjs';
 import { smartWallets, topSmart, smartSignal } from './smartset.mjs';
 import { buyCardSpec } from './buycard.mjs';
-import { BOT_BONUS } from './taps.mjs';
+import { BOT_BONUS, AD_MIN, GOLD_MIN } from './taps.mjs';
 import { TOP_N as CALL_TOP_N } from './callers.mjs';
 
 /* Said at every Start, because pressing Start is what puts somebody on the
@@ -210,13 +210,15 @@ export const BOT_PROFILE = {
       { command: 'stop', description: '🔕 Stop all messages from me' },
     ],
     group: [
+      { command: 'tap', description: '👆 Tap for this token — free rewards on the map' },
       { command: 'status', description: '📊 What this group is tracking' },
       { command: 'boost', description: '⚡ Make this token gold on the map' },
       { command: 'ads', description: '📣 Advertise this token' },
       { command: 'help', description: '❓ How the buy bot works' },
     ],
     admins: [
-      { command: 'setup', description: '🚀 Start buy alerts: /setup CONTRACT_ADDRESS' },
+      { command: 'setup', description: '🚀 Start buy alerts — or just paste the contract address' },
+      { command: 'tap', description: '👆 Invite the group to tap — free rewards on the map' },
       { command: 'settings', description: '⚙️ Picture, emoji, minimum buy, 🛡 guard' },
       { command: 'test', description: '🧪 Post a sample buy alert' },
       { command: 'welcome', description: '👋 Welcome message: /welcome Hi {name}!' },
@@ -725,13 +727,14 @@ const HELP = [
   '🫧 <b>pumpbubble buy bot</b>',
   '',
   '<b>Admins</b>',
-  '/setup <code>&lt;contract address&gt;</code> — post every buy of a token: Solana, Base, Ethereum or Robinhood Chain',
+  '/setup <code>&lt;contract address&gt;</code> — post every buy of a token: Solana, Base, Ethereum or Robinhood Chain (in a new group, pasting the address is enough)',
   '/settings — buttons for the picture or GIF on buys, emoji, minimum buy, links, and 🛡 Guard: join captcha, welcome, clean joins',
   '/test — post a sample alert',
   '/welcome <code>text</code> — the welcome message; {name}, {group}, {sym} fill in',
   '/stop — stop posting here',
   '',
   '<b>Everyone</b>',
+  '/tap — the token in Tap wars: free taps win an ad slot or a golden bubble on the map',
   '/status — what this group is tracking',
   '/boost, /ads — make the token gold on the map, or advertise it (in a private chat with me)',
   '',
@@ -825,8 +828,9 @@ async function onMembership(ctx, m) {
     if (old === 'left' || old === 'kicked' || !old) {
       await say(env, chat.id,
         '🫧 <b>Thanks for adding me!</b>\n\n'
-        + 'Admins: send <code>/setup &lt;contract address&gt;</code> and I will post every buy here.\n'
-        + 'Then /settings for the picture on buys, emoji, minimum buy and the 🛡 join captcha.\n\n'
+        + '<b>Admins: paste your token\u2019s contract address here</b> — that is the whole setup '
+        + '(or <code>/setup &lt;address&gt;</code>). Solana, Base, Ethereum or Robinhood Chain; I post every buy from then on.\n\n'
+        + `Your token also gets ${BOT_BONUS.toLocaleString('en-US')} free taps in Tap wars, and /settings has the picture on buys, emoji, minimum buy and the 🛡 join captcha.\n\n`
         + 'Type / to see all my commands.');
     }
   }
@@ -866,7 +870,25 @@ async function onGroup(ctx, msg) {
     await putGroup(store, chatId, { ...g, media: mediaOf(msg) });
     return say(env, chatId, '✅ Saved. Every buy will carry this.', settingsMarkup());
   }
-  if (!c) return;
+  /* A group not set up yet: an admin pasting a contract address is the
+     setup, no command to remember. Only while unconfigured, so a set-up
+     group's members can share addresses without moving the bot. */
+  if (!c) {
+    const pasted = text.trim();
+    if (isCA(pasted) && !(await getGroup(store, chatId)) && await isAdmin(env, msg)) return runSetup(ctx, msg, pasted, '');
+    return;
+  }
+
+  /* anyone: where the token stands in Tap wars, and the button to tap */
+  if (c.cmd === 'tap' || c.cmd === 'taps') {
+    const g = await getGroup(store, chatId);
+    if (!g) return say(env, chatId, 'Not tracking a token here yet — an admin can paste its contract address.');
+    const key = g.token || g.mint;
+    const tok = g.token ? { addr: g.token, chain: g.chain, sym: g.sym } : { mint: g.mint, chain: 'solana', sym: g.sym };
+    let row = null;
+    if (ctx.arena) { const st = await ctx.arena('state').catch(() => null); row = st && (st.tokens || []).find(r => String(r.key).toLowerCase() === String(key).toLowerCase()); }
+    return tapInvite(ctx, chatId, tok, 0, row ? { taps: row.taps, rank: row.rank } : {});
+  }
 
   const ADMIN_CMDS = new Set(['setup', 'emoji', 'step', 'minbuy', 'web', 'x', 'tg', 'stop', 'test', 'media', 'whalemedia', 'settings', 'welcome']);
   /* t.me/<bot>?startgroup=setup_<address> — from a token's card, its page or
@@ -1011,18 +1033,19 @@ async function setupToken(ctx, msg, addr, wantChain) {
     const polled = solPolling(env);
     if (polled && ctx.sol) await ctx.sol('track').catch(() => null);
     const sync = polled ? { ok: true } : await resync(ctx);
-    const head = await tapHeadStart(ctx, { mint: addr, chain: 'solana', sym: cfg.sym, name: cfg.name, img: t.img || '', mcap: t.mcap || 0 })
-      + await welcomeLine(ctx, cfg, { mint: addr, chain: 'solana', sym: cfg.sym, name: cfg.name, img: t.img || '', mcap: t.mcap || 0 });
+    const tapTok = { mint: addr, chain: 'solana', sym: cfg.sym, name: cfg.name, img: t.img || '', mcap: t.mcap || 0 };
+    const gift = await tapHeadStart(ctx, tapTok);
     const warn = sync && sync.ok ? '' : `\n\n⚠️ Saved, but the buy feed could not be registered: ${tgEsc(sync && sync.error || 'unknown')}`;
     /* graduation comes from pump.fun's own flag, not from whether a pool
        lookup happened to answer */
-    return say(env, chatId,
+    const out = await say(env, chatId,
       `✅ Tracking <b>${tgEsc(cfg.sym)}</b> — ${tgEsc(cfg.name)}\n`
       + `MCap ${fmtUsd(t.mcap)} · ${t.grad === false ? 'bonding curve' : 'graduated'}\n\n`
-      + head
-      + 'Set the picture, emoji and minimum buy with the buttons below.\n'
+      + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
       + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
       settingsMarkup());
+    if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
+    return out;
   }
 }
 
@@ -1166,40 +1189,50 @@ async function setupEvm(ctx, msg, addr, want) {
   const r = await ctx.evm(chain, 'track', { token: addr, chatId, meta: { sym: cfg.sym, dec: facts.dec, supply: facts.supply, pools } })
     .catch(e => ({ ok: false, error: String(e && e.message || e) }));
   const warn = r && r.ok ? '' : `\n\n⚠️ Saved, but the ${CHAINS[chain].name} watcher did not answer: ${tgEsc(r && r.error || 'unknown')}`;
-  const head = await tapHeadStart(ctx, { addr, chain, sym: cfg.sym, name: cfg.name, mcap: num(top.marketCap) || num(top.fdv) })
-    + await welcomeLine(ctx, cfg, { addr, chain, sym: cfg.sym, name: cfg.name, img: okUrl(info.imageUrl) || '', mcap: num(top.marketCap) || num(top.fdv) });
+  const tapTok = { addr, chain, sym: cfg.sym, name: cfg.name, img: okUrl(info.imageUrl) || '', mcap: num(top.marketCap) || num(top.fdv) };
+  const gift = await tapHeadStart(ctx, tapTok);
   const dexes = [...new Set(pools.map(p => p.dex).filter(Boolean))].join(', ');
-  return say(env, chatId,
+  const out = await say(env, chatId,
     `✅ Tracking <b>${tgEsc(cfg.sym)}</b> — ${tgEsc(cfg.name)} on ${CHAINS[chain].name}\n`
     + `MCap ${fmtUsd(num(top.marketCap) || num(top.fdv))} · watching ${pools.length} pool${pools.length > 1 ? 's' : ''}${dexes ? ' (' + tgEsc(dexes) + ')' : ''}\n\n`
-    + head
-    + 'Set the picture, emoji and minimum buy with the buttons below.\n'
+    + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
     + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
     settingsMarkup());
+  if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
+  return out;
 }
 
 /* Tap wars' head start for a token whose group installed the bot — the
-   reason for a project to pick us over another buy bot. Once per token. */
+   reason for a project to pick us over another buy bot. Once per token;
+   returns how many taps were given (0 when the token had them already). */
 async function tapHeadStart(ctx, tok) {
-  if (!ctx.arena) return '';
+  if (!ctx.arena) return 0;
   const r = await ctx.arena('grant', { tok, n: BOT_BONUS }).catch(() => null);
-  if (!r || !r.ok || !r.granted) return '';
-  return `🫧 <b>Entered Tap wars</b> on pumpbubble.fun with a ${r.granted.toLocaleString('en-US')}-tap head start — `
-    + `get your community tapping: 1,000 taps wins a free ad slot, 5,000 a golden bubble.\n`
-    + `<a href="${site(ctx.env)}/?source=taps">Tap for ${tgEsc(tok.sym)}</a>\n\n`;
+  return r && r.ok && r.granted ? r.granted : 0;
 }
 
-/* The welcome gift (boosts.mjs welcomeGold): gold on the map for an hour,
-   once per token — the line in the setup reply a project screenshots. */
-async function welcomeLine(ctx, g, tok) {
-  let r = null;
-  try { r = await welcomeGold(ctx.store, tok); } catch { r = null; }
-  if (!r || !r.ok) return '';
-  const L = tokenLinks(ctx.env, g, tok);
-  return `✨ <b>Welcome gift</b>: $${tgEsc(tok.sym)} is gold on pumpbubble.fun for the next hour. `
-    + `<a href="${L.bubble}">See it on the map</a> — screenshot it for your community.
+/* Where a group taps for its token: the Tap wars tab with the token pinned. */
+const tapUrl = (env, tok) => site(env) + '/?source=taps&pin=' + encodeURIComponent(tok.addr || tok.mint || '');
 
-`;
+/* The group is told it got the taps, as a message of its own for the
+   members (the setup reply is for the admin): what they are, what tapping
+   wins, and one button to go and tap. Taps are free; the rewards are the
+   arena's own, so nothing here is a promise the arena does not keep. */
+export function tapInviteText(sym, { granted = 0, taps = null, rank = null } = {}) {
+  const S = '$' + tgEsc(sym);
+  const head = granted
+    ? `🎁 <b>${S} just got ${granted.toLocaleString('en-US')} free taps</b> in Tap wars on pumpbubble.fun`
+    : `👆 <b>Tap for ${S}</b> in Tap wars on pumpbubble.fun`;
+  const now = taps != null ? `\n${S} has <b>${Math.round(taps).toLocaleString('en-US')} taps</b>${rank ? ` · #${rank} in the arena` : ''}.` : '';
+  return head + now
+    + '\n\nTapping is free — every tap counts for ' + S + ':\n'
+    + `• ${AD_MIN.toLocaleString('en-US')} taps → a free ad slot on the map\n`
+    + `• ${GOLD_MIN.toLocaleString('en-US')} taps → a golden bubble on the map\n\n`
+    + 'The tokens with the most taps take the spots, and taps fade over a day — tap now and keep ' + S + ' on top.';
+}
+async function tapInvite(ctx, chatId, tok, granted, state = {}) {
+  return say(ctx.env, chatId, tapInviteText(tok.sym, { granted, ...state }),
+    { reply_markup: { inline_keyboard: [[{ text: '👆 Tap for $' + clean(tok.sym, 12) + ' — free', url: tapUrl(ctx.env, tok) }]] } });
 }
 
 /* Stop following whatever this group followed before, unless it is the same
@@ -1286,6 +1319,10 @@ async function shopFor(ctx, chatId, ca, what = '') {
         { text: '📊 Chart', url: (t.grad === false ? 'https://pump.fun/coin/' : 'https://dexscreener.com/solana/') + encodeURIComponent(key) }]]
     : [[...(swapPath(t.chain, key) ? [{ text: '🛒 Buy $' + clean(t.sym, 12), url: site(env) + swapPath(t.chain, key) }] : []),
         { text: '📊 Chart', url: 'https://dexscreener.com/' + encodeURIComponent((CHAINS[t.chain] && CHAINS[t.chain].dex) || t.chain || 'ethereum') + '/' + encodeURIComponent(key) }]];
+  /* one tap from here to buy alerts in the project's group: the startgroup
+     link carries the address, so the bot sets itself up on arrival */
+  const bot = await me(env, ctx.store).catch(() => null);
+  const addKb = bot && /^\w+$/.test(bot.username || '') ? [[{ text: '➕ Buy alerts for $' + clean(t.sym, 12) + ' in my group', url: addToGroupUrl(bot, key) }]] : [];
   return say(env, chatId,
     `<b>$${tgEsc(t.sym)}</b> — ${tgEsc(t.name)} · ${tgEsc(chain)}${t.mcap ? ' · MCap ' + fmtUsd(t.mcap) : ''}\n\n`
     + (isMint(key) || swapPath(t.chain, key) ? '🛒 Buy it from your own wallet, or promote it:\n\n' : 'Promote it:\n\n')
@@ -1294,7 +1331,7 @@ async function shopFor(ctx, chatId, ca, what = '') {
     + '📣 <b>Buy-alert ad</b>: your token on a line under every buy alert, in every group I post in.\n'
     + '📨 <b>DM blast</b>: your token in a sponsored DM to everyone on my list' + (await audienceLine(ctx)) + ', sent after review.\n\n'
     + 'Promotions are paid in SOL.',
-    { reply_markup: { inline_keyboard: [...top, ...shopKeyboard(key, what), [MENU_BTN]] } });
+    { reply_markup: { inline_keyboard: [...top, ...addKb, ...shopKeyboard(key, what), [MENU_BTN]] } });
 }
 
 async function onShop(ctx, q, data) {
@@ -2155,7 +2192,7 @@ async function onPrivate(ctx, msg) {
    disclosure stays on the first screen: it is the condition the mass DM
    was built on (see CLAUDE.md). */
 export const MENU_BTN = { text: '🏠 Menu', callback_data: 'menu' };
-const addToGroupUrl = bot => 'https://t.me/' + bot.username + '?startgroup=setup&admin=delete_messages+restrict_members+pin_messages+invite_users';
+const addToGroupUrl = (bot, ca = '') => 'https://t.me/' + bot.username + '?startgroup=setup' + (ca ? '_' + ca : '') + '&admin=delete_messages+restrict_members+pin_messages+invite_users';
 
 export function mainMenu(env, bot) {
   const text = '🫧 <b>pumpbubble</b> — the live pump.fun bubble map, in Telegram.\n\n'
@@ -2198,9 +2235,9 @@ export function helpScreen(env, bot, topic) {
     group: {
       text: '➕ <b>Buy bot for your group</b> — free\n\n'
         + '1. Tap <b>Add the buy bot to my group</b>, pick the group, and keep the admin rights it asks for — the captcha needs them.\n'
-        + '2. In the group, send <code>/setup &lt;contract address&gt;</code>. Solana, Base, Ethereum and Robinhood Chain all work.\n'
+        + '2. In the group, paste the token\u2019s contract address — that is the setup (or send <code>/setup &lt;address&gt;</code>). Solana, Base, Ethereum and Robinhood Chain all work. (Faster still: paste the address here and tap <b>Buy alerts in my group</b>; the bot arrives set up.)\n'
         + '3. Send /settings for buttons: a picture or GIF on every buy, the emoji, a minimum buy, and 🛡 Guard — join captcha, welcome message, clean joins.\n\n'
-        + 'A token’s first setup also gets 500 Tap wars taps, and an hour as a golden bubble on the map when a slot is free.',
+        + `A token\u2019s first setup also gets ${BOT_BONUS.toLocaleString('en-US')} free Tap wars taps, and the group is invited to tap: ${AD_MIN.toLocaleString('en-US')} taps win a free ad slot on the map, ${GOLD_MIN.toLocaleString('en-US')} a golden bubble. /tap shows where it stands.`,
       keyboard: [...(add ? [add] : []), back],
     },
     wallets: {

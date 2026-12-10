@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Launch a token on pump.fun — with its page, Telegram and bot | pumpbubble.fun</title>
-<meta name="description" content="Launch a pump.fun token and get everything after it in one go: its own page, a Telegram group with our free buy bot already set up, its first X post and an hour gold on the map. Free — you pay only Solana's fees and your own first buy.">
+<meta name="description" content="Launch a pump.fun token and get everything after it in one go: its own page, a Telegram group with our free buy bot already set up, its first X post and 101 free taps in Tap wars. Free — you pay only Solana's fees and your own first buy.">
 <link rel="canonical" href="https://pumpbubble.fun/launch">
 <link rel="icon" href="/favicon.png">
 <meta property="og:title" content="Launch a token — and everything after it">
@@ -70,7 +70,7 @@ input:focus,textarea:focus{border-color:rgba(61,240,155,.6)}textarea{min-height:
 <section id="form">
 <h1>Launch a token — and everything after it</h1>
 <p class="lede">Type a name and press Launch. Your token goes live on pump.fun with its own page, its Telegram and its X link already in it — the group with our buy bot is one tap after.</p>
-<ul class="perks"><li>pump.fun token</li><li>Token page</li><li>Telegram + buy bot</li><li>X post</li><li>1 hour gold on the map</li></ul>
+<ul class="perks"><li>pump.fun token</li><li>Token page</li><li>Telegram + buy bot</li><li>X post</li><li>101 free taps</li></ul>
 
 <div class="card">
   <div class="row">
@@ -452,7 +452,7 @@ input:focus,textarea:focus{border-color:rgba(61,240,155,.6)}textarea{min-height:
     return (function again() {
       return post('/api/launch/done', { mint: mint, sig: sig, name: v.name, symbol: v.symbol }).then(function (r) {
         if (!r.ok && tries++ < 5) return wait(2000).then(again);
-        show(v, mint, meta, r && r.gold, r && r.claim, r && r.site);
+        show(v, mint, meta, r && r.taps, r && r.claim, r && r.site);
       });
     })();
   }
@@ -486,7 +486,7 @@ input:focus,textarea:focus{border-color:rgba(61,240,155,.6)}textarea{min-height:
     $('nX').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent('$' + v.symbol + ' is live — ' + v.name) + '&url=' + encodeURIComponent(page) + '&via=pumpbubblefun';
     $('nPage').href = page; $('nPageUrl').textContent = page.replace(/^https?:\/\//, '');
     $('nBoost').href = '/?boost=' + mint;
-    $('nGold').textContent = gold ? 'It is gold on the map for its first hour. Keep it there — sized by what is paid.' : 'A golden bubble on the map, sized by what is paid.';
+    $('nGold').textContent = gold ? 'It starts Tap wars with ' + gold + ' free taps — 1,000 win an ad slot, 5,000 a golden bubble. Or make it gold now, sized by what is paid.' : 'A golden bubble on the map, sized by what is paid.';
     $('nPump').href = 'https://pump.fun/coin/' + mint;
   }
 })();

@@ -185,6 +185,33 @@ try {
   await handleUpdate(actx, gm('/start setup_nope', 403));
   msg = take().find(c => c.method === 'sendMessage');
   is('a link without a real address is only help', !!msg && /Admins/.test(msg.body.text) && !msg.body.text.includes('Tracking'), true);
+  /* 2026-12-10: pasting the address is the setup; the group is told it got
+     free taps and invited to tap; /tap shows where it stands */
+  console.log('\npaste to set up, and the tap invite');
+  const { Arena, BOT_BONUS: BONUS } = await import('../src/taps.mjs');
+  const AR = Arena.from(null);
+  /* a chat of its own: group configs are memoised per isolate, and -100123 is set up above */
+  const gm2 = (text, id) => ({ update_id: id, message: { message_id: id, text, chat: { id: -100555, type: 'supergroup', title: 'Fresh' }, from: { id: 777, first_name: 'Admin' } } });
+  const tctx = { env, store: mem(), arena: async (op, b = {}) => op === 'grant' ? AR.grant(b.tok, b.n) : AR.state() };
+  await handleUpdate(tctx, gm2(MINT, 410));
+  let psent = take().filter(c => c.method === 'sendMessage').map(c => c.body);
+  is('an admin pasting an address in a new group sets it up', psent.some(b => b.text.includes('Tracking <b>HELL</b>')), true);
+  const inv = psent.find(b => b.text.includes('free taps'));
+  is('the group is told it got the free taps', !!inv && inv.text.includes(BONUS + ' free taps'), true);
+  is('and invited to tap, with the rewards', !!inv && inv.text.includes('free ad slot') && inv.text.includes('golden bubble'), true);
+  is('with one button to the token in Tap wars', !!inv && inv.reply_markup.inline_keyboard[0][0].url.includes('source=taps&pin=' + MINT), true);
+  is('no gold is given away any more', ((await tctx.store.get('boosts')) || []).length, 0);
+  await handleUpdate(tctx, gm2('/setup ' + MINT, 411));
+  psent = take().filter(c => c.method === 'sendMessage').map(c => c.body);
+  is('a second setup gives no second gift', psent.some(b => b.text.includes('free taps')), false);
+  await handleUpdate(tctx, gm2('Fx7Kj1mWYkbP1TcQy2fV2aJ8w3bZhfzW2M1Y8Lr4pump', 412));
+  is('a pasted address in a set-up group moves nothing', take().some(c => c.method === 'sendMessage'), false);
+  await handleUpdate(tctx, gm2('/tap', 413));
+  const tp = take().find(c => c.method === 'sendMessage');
+  is('/tap says where the token stands', !!tp && tp.body.text.includes(BONUS + ' taps') && tp.body.text.includes('#1'), true);
+  await handleUpdate({ env, store: mem() }, { update_id: 414, message: { message_id: 414, text: '/tap', chat: { id: -100556, type: 'supergroup', title: 'New' }, from: { id: 778 } } });
+  const tp2 = take().find(c => c.method === 'sendMessage');
+  is('/tap before a setup says how to set up', !!tp2 && /paste its contract address/.test(tp2.body.text), true);
   /* the Launch Kit's creator, with the one-time code: the group becomes the token's official one */
   const { LaunchBook, launchOp } = await import('../src/launch.mjs');
   const lm = new Map(), LB = new LaunchBook({ get: async k => lm.get(k), put: async (k, v) => { lm.set(k, v); } });
