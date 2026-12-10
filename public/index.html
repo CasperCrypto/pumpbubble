@@ -1212,6 +1212,14 @@ body.embed #brandbadge.on{display:flex}
 .mbtns #mcancel{flex:0 0 auto;padding:0 18px}
 .mbtns button.go{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
 .mbtns button.go img{width:18px;height:18px;border-radius:5px}
+/* The pay button stays on screen while the sheet scrolls. On a phone the sheet
+   is ~810px tall, so BOOST sat below the fold (y=770 on a 375×667 screen, and
+   under Safari's toolbars on every iPhone) and read as missing. The bar pins to
+   the sheet's bottom edge, over a fade, so the tiers scroll behind it. */
+.bx .mbtns{position:sticky;bottom:calc(-20px - var(--safe));z-index:3;
+  margin:15px -18px 0;padding:12px 18px calc(12px + var(--safe));
+  background:linear-gradient(180deg,rgba(8,10,15,0),rgba(8,10,15,.97) 26%)}
+.bx .mnote{margin-top:4px}
 @media (max-width:400px){.bt-m{font-size:19px}.bx-prev{flex-direction:column;align-items:flex-start;gap:4px}}
 
 /* ============ desktop ============ */

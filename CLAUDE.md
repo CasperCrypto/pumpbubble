@@ -391,6 +391,11 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   never disagree. Emoji render differently on every phone and cannot take the page's colours. They
   stay where they belong: Telegram messages and the ready-made X post text. `swap.html` carries the
   few icons it uses.
+- **The boost sheet's pay bar is sticky** (2026-12-10, asked as "on mobile, boost button is
+  hidden"). The sheet is ~810px tall, so BOOST sat below the fold — y=770 on a 375×667 screen and
+  under Safari's toolbars on every iPhone — and read as missing. `.bx .mbtns` pins Cancel / Boost
+  to the sheet's bottom edge over a fade; the tiers scroll behind it. Check the pay button at
+  390×664 (an iPhone's visible height in Safari), not only 390×844.
 - `node scripts/check.mjs <url>` before and after a deploy.
 
 ## Roadmap (suggested order)
