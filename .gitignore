@@ -21,3 +21,8 @@ scripts/casino-registry.json
 
 # rendered promo videos and stills (marketing/promo.py makes them)
 marketing/out/
+
+# cinematic promo: captures, textures and renders are rebuilt by marketing/cinematic/*.mjs
+marketing/cinematic/shots/
+marketing/cinematic/tex/
+marketing/cinematic/out/

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<title>pumpbubble — cinematic</title>
+<!-- Deterministic: render(t) draws the frame at t seconds and nothing animates on
+     its own. Open with ?play to preview in real time; render.mjs drives it frame
+     by frame. Timeline: SCENARIO.md, 128 BPM, one bar = 1.875 s. -->
+<style>
+@font-face{font-family:Archivo;src:url(../../public/fonts/archivo-black.woff2) format('woff2')}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+#root{position:absolute;inset:0;background:#04060a;overflow:hidden;font-family:'Inter Display','Inter',sans-serif;color:#f2f5f7}
+canvas{position:absolute;inset:0;width:1920px;height:1080px}
+#stage{position:absolute;inset:0;perspective:1700px;perspective-origin:50% 50%}
+#world{position:absolute;left:960px;top:540px;width:0;height:0;transform-style:preserve-3d}
+.o{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.panel{position:absolute;overflow:hidden;border-radius:22px;background:#05070a;
+  box-shadow:0 0 0 1.5px rgba(120,255,190,.18),0 40px 120px rgba(0,0,0,.75),0 0 90px rgba(38,217,133,.10)}
+.panel img{position:absolute;left:0;top:0;display:block}
+.panel .sheen{position:absolute;inset:-20%;background:linear-gradient(105deg,transparent 40%,rgba(255,255,255,.13) 48%,rgba(255,255,255,.02) 55%,transparent 62%);mix-blend-mode:screen;pointer-events:none}
+.panel.gold{box-shadow:0 0 0 2px rgba(245,184,36,.55),0 40px 120px rgba(0,0,0,.8),0 0 140px rgba(245,184,36,.35)}
+.panel.fire{box-shadow:0 0 0 2px rgba(255,140,40,.45),0 40px 120px rgba(0,0,0,.8),0 0 160px rgba(255,110,30,.35)}
+.refl{-webkit-box-reflect:below 18px linear-gradient(transparent 62%,rgba(255,255,255,.16))}
+.phone{position:absolute;border-radius:54px;background:#0b0e12;padding:11px;
+  box-shadow:0 0 0 2px #2a2f36,0 0 0 4px #0b0e12,0 50px 120px rgba(0,0,0,.8),0 0 80px rgba(38,217,133,.15)}
+.phone .scr{position:relative;width:100%;height:100%;border-radius:44px;overflow:hidden;background:#000}
+.phone .scr img{width:100%;display:block}
+.phone .notch{position:absolute;left:50%;top:20px;width:110px;height:30px;margin-left:-55px;border-radius:20px;background:#000;z-index:2}
+.t{position:absolute;white-space:nowrap;will-change:transform,opacity}
+.h{font-weight:900;letter-spacing:-.035em;line-height:.92;text-shadow:0 8px 40px rgba(0,0,0,.9),0 2px 10px rgba(0,0,0,.7)}
+.t{text-shadow:0 4px 24px rgba(0,0,0,.9)}
+.pill{display:inline-block;padding:14px 30px;border-radius:999px;background:rgba(6,10,12,.82);border:1.5px solid rgba(120,255,190,.25)}
+.m{font-family:'JetBrains Mono',monospace;font-weight:600;letter-spacing:.18em;text-transform:uppercase}
+.c{display:inline-block;will-change:transform,opacity,filter}
+.g{color:#26d985}.gold{color:#f5b824}.r{color:#ff4d6a}.dim{color:#8a94a3}
+.chip{display:inline-flex;align-items:center;gap:12px;padding:14px 22px;border-radius:999px;
+  background:rgba(12,18,22,.72);border:1.5px solid rgba(120,255,190,.22);font-size:24px;font-weight:600;
+  backdrop-filter:blur(6px);margin-right:14px}
+.chip i{width:12px;height:12px;border-radius:50%;background:#26d985;box-shadow:0 0 14px #26d985}
+.tf{display:inline-block;padding:12px 26px;border-radius:14px;border:1.5px solid rgba(255,255,255,.12);
+  font-family:'JetBrains Mono',monospace;font-size:30px;font-weight:700;margin-right:12px;color:#8a94a3;background:rgba(10,14,18,.7)}
+.tf.on{color:#04150c;background:#26d985;border-color:#26d985;box-shadow:0 0 40px rgba(38,217,133,.6)}
+.tier{display:flex;align-items:baseline;gap:22px;font-size:46px;font-weight:800;margin:10px 0}
+.tier b{font-family:'JetBrains Mono',monospace;color:#f5b824;font-size:48px;width:170px}
+.tier span{color:#fff}.tier em{font-style:normal;color:#8a94a3;font-size:28px;font-weight:600}
+.hl{position:absolute;border-radius:12px;border:2px solid #26d985;box-shadow:0 0 40px rgba(38,217,133,.55),inset 0 0 40px rgba(38,217,133,.18)}
+/* telegram alert */
+.tg{position:absolute;width:620px;border-radius:26px;background:#17212b;padding:26px;font-family:'Inter',sans-serif;
+  box-shadow:0 0 0 1.5px rgba(80,170,255,.25),0 50px 120px rgba(0,0,0,.8),0 0 90px rgba(60,150,255,.18)}
+.tg .hd{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.tg .av{width:58px;height:58px;border-radius:50%;overflow:hidden;background:#26d985}
+.tg .av img{width:100%;height:100%}
+.tg .nm{font-weight:700;font-size:24px;color:#6ab7ff}.tg .sub{font-size:18px;color:#7f91a4}
+.tg .msg{background:#182533;border-radius:18px;padding:22px 24px;font-size:24px;line-height:1.5;color:#e8eef4}
+.tg .msg h3{font-size:30px;font-weight:800;margin-bottom:6px}
+.tg .dots{letter-spacing:4px;color:#26d985;font-size:22px;margin:4px 0 10px}
+.tg .row{display:flex;justify-content:space-between}.tg .row span:first-child{color:#7f91a4}
+.tg .smart{margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(245,184,36,.12);border:1.5px solid rgba(245,184,36,.5);color:#f5d27a;font-weight:700;font-size:22px}
+.tg .btns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.tg .btns div{background:#2b5278;border-radius:12px;padding:12px 0;text-align:center;font-weight:700;font-size:20px;color:#fff}
+.tg .ex{position:absolute;top:-18px;right:24px;font:700 16px 'JetBrains Mono',monospace;letter-spacing:.15em;background:#f5b824;color:#140e00;padding:6px 12px;border-radius:8px}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;mix-blend-mode:screen}
+#tint{position:absolute;inset:0;opacity:0}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.72) 100%)}
+.lb{position:absolute;left:0;right:0;height:0;background:#000}
+#lbT{top:0}#lbB{bottom:0}
+#grain{opacity:.07;mix-blend-mode:overlay}
+.logo{position:absolute;border-radius:50%;overflow:hidden;box-shadow:0 0 0 3px rgba(38,217,133,.5),0 0 120px rgba(38,217,133,.55)}
+.logo img{width:100%;height:100%;display:block}
+.word{font-family:Archivo,'Inter Display';letter-spacing:-.01em}
+</style></head>
+<body><div id="root">
+  <canvas id="bg" width="1920" height="1080"></canvas>
+  <div id="stage"><div id="world"></div></div>
+  <canvas id="fx" width="1920" height="1080"></canvas>
+  <div id="txt"></div>
+  <div id="tint"></div>
+  <div id="vig"></div>
+  <canvas id="grain" width="960" height="540"></canvas>
+  <div id="flash"></div>
+  <div class="lb" id="lbT"></div><div class="lb" id="lbB"></div>
+</div>
+<script>
+const BPM=128, BEAT=60/BPM, BAR=BEAT*4, BARS=34, DUR=BARS*BAR+0.6, FPS=30;
+const W=1920,H=1080;
+const $=id=>document.getElementById(id);
+const world=$('world'), txt=$('txt');
+const bg=$('bg').getContext('2d'), fx=$('fx').getContext('2d'), gr=$('grain').getContext('2d');
+
+/* ------------------------------------------------------------ maths */
+const cl=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const k=(x,a,b)=>cl((x-a)/(b-a));
+const lerp=(a,b,p)=>a+(b-a)*p;
+const oE=p=>p>=1?1:1-Math.pow(2,-10*p);                 // out expo
+const oC=p=>1-Math.pow(1-p,3);
+const iC=p=>p*p*p;
+const ioC=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+const oB=(p,s=1.7)=>{p=p-1;return 1+(s+1)*p*p*p+s*p*p};
+function rnd(seed){let s=seed>>>0;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296}}
+/* visibility of a window [a,b] in bars with fade-in fi and fade-out fo */
+const win=(b,a,c,fi=.12,fo=.12)=>Math.min(k(b,a,a+fi),1-k(b,c-fo,c));
+
+/* ------------------------------------------------------------ builders */
+const IMGS=[];
+function el(tag,cls,parent,html){const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;(parent||world).appendChild(e);return e}
+/* A panel showing the crop [x,y,w,h] (in the 1920x1080 frame of a capture) at size pw x ph */
+function panel(name,crop,pw,cls=''){
+  const [x,y,w,h]=crop||[0,0,1920,1080]; const ph=pw*h/w; const s=pw/w;
+  const o=el('div','o'); const p=el('div','panel '+cls,o);
+  p.style.cssText+=`width:${pw}px;height:${ph}px;left:${-pw/2}px;top:${-ph/2}px`;
+  const im=el('img','',p); im.src=`tex/${name}.jpg`; IMGS.push(im);
+  im.style.cssText=`width:${1920*s}px;height:${1080*s}px;left:${-x*s}px;top:${-y*s}px`;
+  const sh=el('div','sheen',p);
+  o.p=p; o.sh=sh; o.w=pw; o.h=ph; return o;
+}
+function phone(name,w){
+  const h=w*2.164; const o=el('div','o'); const p=el('div','phone',o);
+  p.style.cssText+=`width:${w}px;height:${h}px;left:${-w/2}px;top:${-h/2}px`;
+  const s=el('div','scr',p); el('div','notch',s); const im=el('img','',s); im.src=`tex/${name}.jpg`; IMGS.push(im);
+  return o;
+}
+function T(html,css,cls='t h'){const e=el('div',cls,txt,html);e.style.cssText+=css;return e}
+/* Kinetic headline: every character its own span */
+function KT(text,css,cls='t h'){
+  const e=el('div',cls,txt);e.style.cssText+=css;
+  e.innerHTML=text.split(/(<[^>]+>)/).map(part=>part.startsWith('<')?part:[...part].map(ch=>`<span class="c">${ch===' '?'&nbsp;':ch}</span>`).join('')).join('');
+  e.cs=[...e.querySelectorAll('.c')];return e;
+}
+function kin(e,p,out=0,st=.035,dy=70){
+  const n=e.cs.length;
+  e.cs.forEach((c,i)=>{
+    const q=oE(cl(p*(1+st*n)-st*i));
+    const o=1-iC(cl(out*(1+st*n*.5)-st*.5*i));
+    c.style.opacity=q*o;
+    c.style.transform=`translateY(${(1-q)*dy - (1-o)*30}px) scale(${lerp(1.25,1,q)})`;
+    c.style.filter=q<1||o<1?`blur(${(1-q)*10+(1-o)*8}px)`:'none';
+  });
+  const v=p>0&&out<1;e.style.opacity=v?1:0;e.style.visibility=v?'visible':'hidden';
+}
+function show(e,a){e.style.opacity=a;e.style.visibility=a>0.001?'visible':'hidden'}
+function tf(o,x=0,y=0,z=0,rx=0,ry=0,rz=0,s=1){o.style.transform=`translate3d(${x}px,${y}px,${z}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${s})`}
+function sheen(o,p){o.sh.style.transform=`translateX(${lerp(-90,90,p)}%)`}
+
+/* ------------------------------------------------------------ scene objects */
+const P={};
+P.map=panel('map',[0,0,1920,1080],1500,'refl');
+P.mapZ=panel('map',[360,150,1260,800],1180);
+P.trend=panel('trending',[120,170,1680,910],1500,'fire');
+P.cardBg=panel('card',[300,200,1300,860],1500);
+P.card=panel('card',[1528,518,374,554],560);
+P.boostBg=panel('map',[300,150,1300,900],1500);
+P.boost=panel('boost',[718,148,484,784],600,'gold');
+const WALL=[['crypto','Crypto',[440,180,1060,880]],['stocks','Stocks',[440,180,1060,880]],['perps','Perps',[440,180,1060,880]],
+  ['computemap','Compute power',[0,250,1920,830]],['minerals','Rare earths',[0,250,1920,830]],['etf','ETF flows',[0,250,1300,830]],
+  ['fresh','Fresh launches',[560,180,900,880]],['funding','Funding',[180,250,1200,830]]];
+P.wall=WALL.map(([n,,c])=>panel(n,c,860));
+P.smart=panel('smart',[400,280,1120,800],1240);
+P.signals=panel('signals',[400,340,1120,740],1240);
+P.swap=panel('swap2',[740,80,440,1000],430);
+P.ph1=phone('m-map',330);P.ph2=phone('m-swap2',330);P.ph3=phone('m-trending',330);
+P.launch=panel('launch',[600,40,720,1030],540);
+P.orbit=['map','trending','crypto','stocks','perps','smart','signals','computemap','etf','minerals'].map(n=>panel(n,[0,0,1920,1080],520));
+/* highlight boxes live inside panels */
+const hlSmart=el('div','hl',P.smart.p); const hlSig=el('div','hl',P.signals.p);
+/* telegram alert (drawn: labelled as an example) */
+const TG=el('div','o');
+const tgBox=el('div','tg',TG,`<div class="ex">EXAMPLE ALERT</div>
+ <div class="hd"><div class="av"><img src="../../public/icon-192.png"></div><div><div class="nm">pumpbubble bot</div><div class="sub">in your token's group</div></div></div>
+ <div class="msg"><h3>$PUNCH Buy!</h3><div class="dots">● ● ● ● ● ● ● ● ● ● ● ●</div>
+ <div class="row"><span>Spent</span><span>2.5 SOL</span></div>
+ <div class="row"><span>Got</span><span>154.2K PUNCH</span></div>
+ <div class="row"><span>Holder</span><span class="g">New holder</span></div>
+ <div class="row"><span>Market cap</span><span>$2.67M</span></div>
+ <div class="smart">SMART BUY · #3 trader on pump.fun this week by profit banked</div></div>
+ <div class="btns"><div>Chart</div><div>Bubble</div><div>Buy</div><div style="background:#8a6a10">Boost</div></div>`);
+tgBox.style.cssText+='left:-310px;top:-300px';
+IMGS.push(...TG.querySelectorAll('img'));
+
+/* logo */
+const LOGO=el('div','logo',txt,'<img src="../../public/icon-512.png">'); IMGS.push(LOGO.firstChild);
+LOGO.style.cssText+='width:220px;height:220px;left:850px;top:300px';
+
+/* ------------------------------------------------------------ text */
+const X={};
+X.cold1a=T('Every day on pump.fun','left:0;width:1920px;text-align:center;top:330px;font-size:30px;color:#26d985','t m');
+X.cold1=T('','left:0;width:1920px;text-align:center;top:390px;font-size:210px');
+X.cold1b=T('new tokens are born.','left:0;width:1920px;text-align:center;top:620px;font-size:64px;font-weight:600;color:#c9d2dc','t');
+X.cold2=KT('<span class="r">79%</span> never see day two.','left:0;width:1920px;text-align:center;top:450px;font-size:120px');
+X.cold3=KT('Find the ones that <span class="g">matter.</span>','left:0;width:1920px;text-align:center;top:450px;font-size:120px');
+X.word=T('<span class="word">pumpbubble<span class="g">.fun</span></span>','left:0;width:1920px;text-align:center;top:560px;font-size:120px','t');
+X.tag=KT('The whole market. As <span class="g">living bubbles.</span>','left:0;width:1920px;text-align:center;top:975px;font-size:54px');
+X.s3a=KT('SIZE = <span class="g">MARKET CAP</span>','left:120px;top:300px;font-size:84px');
+X.s3b=KT('COLOUR = <span class="g">MOM</span><span class="r">ENTUM</span>','left:120px;top:420px;font-size:84px');
+X.s3tf=T('<span class="tf">5M</span><span class="tf">1H</span><span class="tf">6H</span><span class="tf">24H</span>','left:120px;top:580px','t');
+X.s3lab=T('Live · every 15 seconds · real reads only','left:120px;top:250px;font-size:22px;color:#26d985','t m');
+X.s4=KT('TRENDING.','left:0;width:1920px;text-align:center;top:120px;font-size:170px');
+X.s4b=KT('<span style="color:#ff9a2e">ON FIRE.</span>','left:0;width:1920px;text-align:center;top:290px;font-size:170px');
+X.s4c=T("pump.fun's own trending list — priced live, nothing paid",'left:0;width:1920px;text-align:center;top:960px;font-size:24px;color:#ffb36b','t m');
+X.s5=KT('TAP ANY<br>BUBBLE.','left:140px;top:260px;font-size:130px;line-height:.95;white-space:normal;width:800px');
+X.s5l=['Market cap · 24h volume','Holders · liquidity · age','Buys vs sells, counted','Buy · Chart · Share — one tap'].map((s,i)=>T(`<span class="g">—</span> ${s}`,`left:146px;top:${560+i*66}px;font-size:38px;font-weight:600;color:#dbe2ea`,'t'));
+X.s6=KT('<span class="gold">GO GOLD.</span>','left:1060px;top:230px;font-size:150px');
+X.s6t=T(`<div class="tier"><b>$9</b><span>×1.5</span><em>6 hours</em></div><div class="tier"><b>$49</b><span>×2.4</span><em>24 hours</em></div><div class="tier"><b>$149</b><span>×4</span><em>72 hours</em></div>`,'left:1066px;top:430px','t');
+X.s6s=T('Paid size. Honest colour.<br><span class="dim">It fades — keep pumping.</span>','left:1066px;top:760px;font-size:44px;font-weight:700;line-height:1.25','t');
+X.drop=KT('ONE MAP.','left:0;width:1920px;text-align:center;top:300px;font-size:230px');
+X.drop2=KT('<span class="g">EVERY MARKET.</span>','left:0;width:1920px;text-align:center;top:520px;font-size:230px');
+X.wallLab=T('','left:0;width:1920px;text-align:center;top:880px;font-size:96px','t h');
+X.wallIdx=T('','left:0;width:1920px;text-align:center;top:840px;font-size:24px;color:#26d985','t m');
+X.s8=KT('FOLLOW THE <span class="g">SMART MONEY.</span>','left:0;width:1920px;text-align:center;top:70px;font-size:104px');
+X.s8b=T('<span class="pill"><span class="g">13</span> of pump.fun\'s top traders hold <b>$Punch</b> right now</span>','left:0;width:1920px;text-align:center;top:975px;font-size:38px;font-weight:600','t');
+X.s9=KT('SIGNALS, <span class="g">NOT GUESSES.</span>','left:0;width:1920px;text-align:center;top:70px;font-size:104px');
+X.s9b=T('','left:0;width:1920px;text-align:center;top:975px;font-size:38px;font-weight:600','t');
+X.s10=KT('BUY IN <span class="g">ONE TAP.</span>','left:0;width:1920px;text-align:center;top:60px;font-size:110px');
+X.s10c=T('<span class="chip"><i></i>Your keys stay yours</span><span class="chip"><i></i>Checked before you sign</span><span class="chip"><i></i>Solana · Base · Ethereum · Robinhood Chain</span>','left:0;width:1920px;text-align:center;top:965px','t');
+X.s11=KT('LAUNCH. ALERT. <span class="g">TRADE.</span>','left:0;width:1920px;text-align:center;top:60px;font-size:104px');
+X.s11a=T('Launch on pump.fun —<br>site, Telegram and bot<br><span class="g">in one click.</span>','left:120px;top:420px;font-size:44px;font-weight:700;line-height:1.25','t');
+X.s11b=T('<span class="pill">Launch on pump.fun in one click &nbsp;·&nbsp; a free buy bot that knows <span class="gold">when a top trader buys</span></span>','left:0;width:1920px;text-align:center;top:985px;font-size:32px;font-weight:600','t');
+X.end=T('<span class="word">pumpbubble<span class="g">.fun</span></span>','left:0;width:1920px;text-align:center;top:600px;font-size:132px','t');
+X.end2=KT('See the market <span class="g">move.</span>','left:0;width:1920px;text-align:center;top:770px;font-size:60px');
+X.end3=T('x.com/pumpbubblefun &nbsp;·&nbsp; t.me/pumpbubble','left:0;width:1920px;text-align:center;top:880px;font-size:24px;color:#8a94a3','t m');
+
+/* ------------------------------------------------------------ background */
+const R0=rnd(7); const BOK=[...Array(70)].map(()=>({x:R0()*W,y:R0()*H,r:6+R0()**3*90,sp:10+R0()*40,ph:R0()*6.28,
+  c:R0()<.62?[38,217,133]:R0()<.6?[255,77,106]:[245,184,36],a:.05+R0()*.18,z:R0()}));
+function drawBg(t,b,fl){
+  bg.globalCompositeOperation='source-over';
+  const g=bg.createRadialGradient(960,620,50,960,620,1300);
+  g.addColorStop(0,`rgba(${lerp(10,30,fl.warm)},${lerp(26,14,fl.warm)},${lerp(22,8,fl.warm)},1)`);g.addColorStop(1,'#020305');
+  bg.fillStyle=g;bg.fillRect(0,0,W,H);
+  // perspective floor grid
+  if(fl.grid>0){
+    bg.save();bg.globalAlpha=fl.grid;bg.strokeStyle='rgba(38,217,133,.22)';bg.lineWidth=1.2;
+    const hy=600, off=(t*120)%80;
+    for(let i=0;i<26;i++){const z=(i*80-off+2000)%2080+20;const y=hy+48000/(z+60);if(y>H)continue;bg.globalAlpha=fl.grid*cl(1-z/2000)*.9;bg.beginPath();bg.moveTo(0,y);bg.lineTo(W,y);bg.stroke()}
+    bg.globalAlpha=fl.grid*.55;
+    for(let i=-24;i<=24;i++){bg.beginPath();bg.moveTo(960+i*18,hy+20);bg.lineTo(960+i*420,H);bg.stroke()}
+    bg.restore();
+  }
+  // bokeh bubbles drifting up
+  bg.globalCompositeOperation='lighter';
+  for(const o of BOK){
+    const y=((o.y-t*o.sp*(.6+o.z)*fl.speed)%(H+200)+H+200)%(H+200)-100;
+    const x=o.x+Math.sin(t*.4+o.ph)*30;
+    const rg=bg.createRadialGradient(x,y,0,x,y,o.r);
+    const c=fl.gold>0&&o.c[0]!==245?[lerp(o.c[0],245,fl.gold),lerp(o.c[1],184,fl.gold),lerp(o.c[2],36,fl.gold)]:o.c;
+    const a=o.a*fl.bok;
+    rg.addColorStop(0,`rgba(${c},${a})`);rg.addColorStop(.7,`rgba(${c},${a*.35})`);rg.addColorStop(1,`rgba(${c},0)`);
+    bg.fillStyle=rg;bg.beginPath();bg.arc(x,y,o.r,0,6.283);bg.fill();
+  }
+  bg.globalCompositeOperation='source-over';
+}
+
+/* fx: converging bubbles (intro), gold sparks, shockwaves */
+const R1=rnd(21); const SW=[...Array(90)].map(()=>({a:R1()*6.283,d:300+R1()*900,r:4+R1()**2*46,
+  c:R1()<.6?[38,217,133]:R1()<.55?[255,77,106]:[245,184,36],sp:.5+R1()*1.2,ph:R1()*6}));
+const R2=rnd(99); const SP=[...Array(160)].map(()=>({x:R2(),v:.3+R2()*.9,ph:R2(),s:1+R2()*3.5,w:R2()*6.28}));
+function bubble(ctx,x,y,r,c,a){
+  const g=ctx.createRadialGradient(x-r*.3,y-r*.35,r*.1,x,y,r);
+  g.addColorStop(0,`rgba(${c.map(v=>Math.min(255,v+90))},${a})`);g.addColorStop(.55,`rgba(${c},${a*.85})`);g.addColorStop(1,`rgba(${c.map(v=>v*.35|0)},${a*.9})`);
+  ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,6.283);ctx.fill();
+  ctx.strokeStyle=`rgba(255,255,255,${a*.25})`;ctx.lineWidth=1.5;ctx.stroke();
+}
+function ring(cx,cy,p,col,maxR=1300,w=60){
+  if(p<=0||p>=1)return;
+  const r=oC(p)*maxR;fx.strokeStyle=`rgba(${col},${(1-p)*.8})`;fx.lineWidth=w*(1-p)+2;fx.beginPath();fx.arc(cx,cy,r,0,6.283);fx.stroke();
+}
+function drawFx(t,b){
+  fx.clearRect(0,0,W,H);
+  // intro: bubbles orbit loosely, then rush to the centre at bar 3.6-4
+  if(b<4.15){
+    const conv=ioC(k(b,3.45,4.0)), vis=k(b,.05,1.2);
+    for(const o of SW){
+      const d=o.d*(1-conv)+20*conv, a=o.a+t*.08*o.sp+conv*1.2;
+      const x=960+Math.cos(a)*d*1.25, y=540+Math.sin(a)*d*.62 + Math.sin(t*o.sp+o.ph)*14*(1-conv);
+      bubble(fx,x,y,o.r*(1-conv*.6),o.c,.55*vis*(1-k(b,3.95,4.1)));
+    }
+  }
+  ring(960,410,k(b,4,4.9),'38,217,133');ring(960,410,k(b,4.06,5.2),'255,255,255',1600,20);
+  ring(960,540,k(b,16,16.9),'38,217,133',1500,80);ring(960,540,k(b,29,30.2),'38,217,133',1500,90);ring(960,540,k(b,29.05,30.4),'245,184,36',1800,30);
+  // gold sparks for the boost scene
+  const gs=win(b,13.9,16.05,.2,.08);
+  if(gs>0){fx.globalCompositeOperation='lighter';
+    for(const s of SP){const y=H+40-((t*s.v*260+s.ph*H*1.3)%(H*1.3));const x=s.x*W+Math.sin(t*1.4+s.w)*40;
+      fx.fillStyle=`rgba(255,${190+s.ph*50|0},80,${gs*.75})`;fx.beginPath();fx.arc(x,y,s.s,0,6.283);fx.fill()}
+    fx.globalCompositeOperation='source-over';}
+  // embers for trending
+  const fs=win(b,9.95,12.05,.1,.1);
+  if(fs>0){fx.globalCompositeOperation='lighter';
+    for(const s of SP){const y=H+40-((t*s.v*330+s.ph*H*1.3)%(H*1.3));const x=s.x*W+Math.sin(t*2+s.w)*60;
+      fx.fillStyle=`rgba(255,${110+s.ph*90|0},30,${fs*.6})`;fx.beginPath();fx.arc(x,y,s.s*1.2,0,6.283);fx.fill()}
+    fx.globalCompositeOperation='source-over';}
+}
+/* film grain: four pre-made tiles, cycled */
+const GRT=[...Array(4)].map((_,i)=>{const c=document.createElement('canvas');c.width=960;c.height=540;const x=c.getContext('2d');const d=x.createImageData(960,540);const r=rnd(500+i);
+  for(let j=0;j<d.data.length;j+=4){const v=r()*255;d.data[j]=d.data[j+1]=d.data[j+2]=v;d.data[j+3]=255}x.putImageData(d,0,0);return c});
+
+/* ------------------------------------------------------------ render */
+const ALL=()=>[...Object.values(P).flat(),TG];
+function hideAll(){ALL().forEach(o=>show(o,0));Object.values(X).flat().forEach(e=>{if(e.cs)kin(e,0);show(e,0)});show(LOGO,0)}
+
+function render(t){
+  const b=t/BAR, beat=t/BEAT, f=Math.round(t*FPS);
+  hideAll();
+  const fl={grid:0,bok:1,speed:1,warm:0,gold:0};
+  let flash=0, shake=0, cam={x:0,y:0,z:0,rx:0,ry:0,rz:0}, lb=0;
+  // hit flashes
+  const hit=(at,amt,len=.35)=>{flash=Math.max(flash,amt*(1-k(b,at,at+len))*(b>=at?1:0))};
+  hit(4,.7,.2);hit(16,.95,.45);hit(29,1,.5);hit(24,.35);hit(20,.4);
+  [8,10,12,14,22,27].forEach(a=>hit(a,.22,.25));
+  // beat shake during the drop
+  if(b>=16&&b<24) shake=Math.pow(1-(beat%1),4)*7;
+  if(b>=29&&b<31) shake=Math.pow(1-(beat%1),4)*6;
+  if(b>=15&&b<16) shake=k(b,15,16)*6*Math.random();
+
+  /* 0-4 cold open */
+  if(b<4.2){
+    lb=1-oC(k(b,3.8,4.1)); fl.bok=lerp(.5,1,k(b,0,3)); fl.speed=.6;
+    const a1=win(b,.1,1.15,.12,.15);
+    show(X.cold1a,a1);show(X.cold1,a1);show(X.cold1b,a1*k(b,.55,.75));
+    X.cold1.textContent=Math.round(21700*oE(k(b,.15,.85))).toLocaleString('en-US');
+    X.cold1.style.transform=`scale(${lerp(1.08,1,oC(k(b,.1,1.1)))})`;X.cold1.style.filter=`blur(${(1-k(b,.1,.3))*12}px)`;
+    kin(X.cold2,k(b,1.15,1.65),k(b,2.0,2.15));
+    kin(X.cold3,k(b,2.15,2.65),k(b,3.4,3.7));
+  }
+  /* 4-8 reveal: logo, wordmark, the map rising */
+  if(b>=3.9&&b<8.2){
+    fl.grid=k(b,4,5)*(1-k(b,7.8,8.1)); fl.bok=1;
+    const lp=k(b,3.95,4.6), up=ioC(k(b,5.3,6));
+    show(LOGO,k(b,3.95,4.05)*(1-k(b,7.7,7.95)));
+    LOGO.style.transform=`translateY(${lerp(0,-300,up)}px) scale(${lerp(.2,1,oB(lp,2.2))*lerp(1,.5,up)}) rotate(${(1-oC(lp))*-90}deg)`;
+    show(X.word,k(b,4.25,4.5)*(1-k(b,7.7,7.95)));
+    X.word.style.transform=`translateY(${lerp(0,-430,up)}px) scale(${lerp(1.3,1,oE(k(b,4.25,4.8)))*lerp(1,.55,up)})`;
+    X.word.style.letterSpacing=`${lerp(.25,-.01,oE(k(b,4.25,5)))}em`;
+    X.word.style.filter=`blur(${(1-k(b,4.25,4.45))*14}px)`;
+    const mp=oE(k(b,5.4,6.6));
+    show(P.map,k(b,5.4,5.6)*(1-k(b,7.85,8.1)));
+    const push=iC(k(b,7.5,8.1));
+    tf(P.map,0,lerp(700,40,mp),lerp(-900,0,mp)+push*900,lerp(78,22,mp)-push*22,Math.sin(t*.5)*6,0,1);
+    sheen(P.map,k(b,6.2,7.4));
+    kin(X.tag,k(b,6.2,6.8),k(b,7.6,7.85));
+  }
+  /* 8-10 how to read it */
+  if(b>=7.9&&b<10.1){
+    const a=win(b,7.95,10.05,.1,.08), p=k(b,8,10);
+    show(P.mapZ,a); tf(P.mapZ,lerp(470,420,p),lerp(40,0,p),lerp(-80,60,p),6,lerp(-24,-16,p),0,1);
+    sheen(P.mapZ,k(b,8.2,9.4));
+    show(X.s3lab,a*k(b,8.05,8.25));
+    kin(X.s3a,k(b,8.05,8.5),k(b,9.85,10)); kin(X.s3b,k(b,8.5,8.95),k(b,9.85,10));
+    show(X.s3tf,a*k(b,9,9.2));
+    const on=Math.floor(k(b,9,10)*4.999);
+    X.s3tf.querySelectorAll('.tf').forEach((e,i)=>e.className='tf'+(i===on?' on':''));
+  }
+  /* 10-12 trending */
+  if(b>=9.9&&b<12.1){
+    fl.warm=win(b,9.95,12.05,.1,.1);
+    const a=win(b,9.95,12.05,.08,.1), p=k(b,10,12);
+    show(P.trend,a); tf(P.trend,0,lerp(260,200,p),lerp(-250,-60,p),lerp(32,26,p),lerp(-6,6,p),lerp(-3,1,p),1);
+    sheen(P.trend,k(b,10.4,11.6));
+    kin(X.s4,k(b,10.02,10.4),k(b,11.85,12)); kin(X.s4b,k(b,10.5,10.9),k(b,11.85,12));
+    show(X.s4c,a*k(b,10.9,11.1));
+  }
+  /* 12-14 card */
+  if(b>=11.9&&b<14.1){
+    const a=win(b,11.95,14.05,.08,.1), p=k(b,12,14);
+    show(P.cardBg,a*.55); tf(P.cardBg,200,0,-700,0,-18,0,1); P.cardBg.p.style.filter='blur(3px) brightness(.5)';
+    const cp=oE(k(b,12.05,12.7));
+    show(P.card,a); tf(P.card,lerp(900,470,cp),lerp(60,0,cp),lerp(-400,120,cp)+p*60,0,lerp(-40,-12,cp)+p*8,lerp(8,0,cp),1);
+    sheen(P.card,k(b,12.6,13.6));
+    kin(X.s5,k(b,12.1,12.5),k(b,13.85,14));
+    X.s5l.forEach((e,i)=>{const q=oE(k(b,12.6+i*.25,12.9+i*.25));show(e,q*a);e.style.transform=`translateX(${(1-q)*-60}px)`});
+  }
+  /* 14-16 boost: go gold */
+  if(b>=13.9&&b<16.05){
+    fl.gold=win(b,13.95,16.02,.1,.05);
+    const a=win(b,13.95,16.02,.08,.03), p=k(b,14,16);
+    show(P.boostBg,a*.5); tf(P.boostBg,-100,0,-800,0,14,0,1); P.boostBg.p.style.filter='blur(4px) brightness(.45) sepia(.6) saturate(1.6) hue-rotate(-12deg)';
+    const bp=oE(k(b,14.05,14.6));
+    show(P.boost,a); tf(P.boost,lerp(-900,-440,bp),0,lerp(-400,80,bp)+iC(k(b,15,16))*260,0,lerp(50,16,bp)-p*8,0,1);
+    sheen(P.boost,k(b,14.5,15.5));
+    kin(X.s6,k(b,14.1,14.5),k(b,15.9,16));
+    show(X.s6t,a*k(b,14.6,14.8));
+    X.s6t.querySelectorAll('.tier').forEach((e,i)=>{const q=oB(k(b,14.6+i*.22,14.85+i*.22));e.style.opacity=cl(q);e.style.transform=`translateX(${(1-cl(q))*80}px) scale(${q})`});
+    show(X.s6s,a*k(b,15.25,15.45));
+    $('tint').style.background='radial-gradient(ellipse at 30% 50%,rgba(245,184,36,.22),transparent 60%)';show($('tint'),fl.gold);
+  }
+  /* 16-20 the drop: one map, every market */
+  if(b>=15.98&&b<20.1){
+    fl.grid=1; fl.speed=2.4;
+    kin(X.drop,k(b,16,16.12),k(b,16.85,17.05),.02,120); kin(X.drop2,k(b,16.12,16.3),k(b,16.85,17.05),.02,120);
+    const wp=k(b,16.9,20);  // 8 panels over ~3 bars, one per ~1.5 beats
+    const n=P.wall.length, idx=Math.min(n-1,Math.floor(wp*n)), lp=wp*n-idx;
+    P.wall.forEach((o,i)=>{
+      const d=i-wp*n+.5;              // position relative to focus
+      const x=d*760, z=-Math.abs(d)*520+ (i===idx?oE(cl(lp*3))*120:0), ry=-d*28;
+      show(o,k(b,16.85,17.1)*cl(1.6-Math.abs(d)*.45)*(1-k(b,19.9,20.08)));
+      tf(o,x,-30,z,4,ry,0,1);
+      o.p.style.filter=i===idx?'none':'brightness(.55)';
+      sheen(o,cl(lp*1.4));
+    });
+    const lab=k(b,16.95,20)>0?WALL[idx][1]:'';
+    X.wallLab.textContent=lab.toUpperCase();
+    const lq=oE(cl(lp*4));show(X.wallLab,k(b,16.95,17.1)*(1-k(b,19.9,20.05)));
+    X.wallLab.style.transform=`translateY(${(1-lq)*40}px) scale(${lerp(1.15,1,lq)})`;X.wallLab.style.letterSpacing=`${lerp(.12,-.02,lq)}em`;
+    X.wallIdx.textContent=`${String(idx+1).padStart(2,'0')} / ${String(n).padStart(2,'0')}`;show(X.wallIdx,k(b,16.95,17.1)*(1-k(b,19.9,20.05)));
+    cam.ry=Math.sin(t*.7)*2;
+  }
+  /* 20-22 smart money */
+  if(b>=19.95&&b<22.1){
+    fl.grid=.6; fl.speed=1.6;
+    const a=win(b,20,22.05,.08,.1), p=k(b,20,22);
+    show(P.smart,a); tf(P.smart,0,lerp(90,40,p),lerp(-260,-80,p),lerp(34,28,p),lerp(-5,5,p),0,1);
+    sheen(P.smart,k(b,20.3,21.4));
+    kin(X.s8,k(b,20.05,20.45),k(b,21.85,22));
+    // highlight row 1 (in panel coords: crop starts at y=280 in a 1120-wide crop scaled to 1240)
+    const s=1240/1120, hp=oE(k(b,20.6,21));
+    hlSmart.style.cssText=`left:${(412-400)*s}px;top:${(334-280)*s}px;width:${1096*s*hp}px;height:${64*s}px;opacity:${hp}`;
+    show(X.s8b,a*k(b,20.8,21));
+  }
+  /* 22-24 signals */
+  if(b>=21.95&&b<24.1){
+    fl.grid=.6; fl.speed=1.6;
+    const a=win(b,22,24.05,.08,.1), p=k(b,22,24);
+    show(P.signals,a); tf(P.signals,0,lerp(90,40,p),lerp(-260,-80,p),lerp(34,28,p),lerp(5,-5,p),0,1);
+    sheen(P.signals,k(b,22.3,23.4));
+    kin(X.s9,k(b,22.05,22.45),k(b,23.85,24));
+    const rows=[[0,'Breakout: <span class="g">+78.5%</span> in an hour'],[1,'Volume surge: <span class="g">13.1×</span> its daily pace'],[3,'Buy pressure: <span class="g">74%</span> of 11,029 trades']];
+    const ri=Math.min(2,Math.floor(k(b,22.5,24)*3)), s=1240/1120, y0=[393,462,600][ri];
+    hlSig.style.cssText=`left:${12*s}px;top:${(y0-340)*s}px;width:${1096*s}px;height:${66*s}px;opacity:${k(b,22.5,22.6)}`;
+    X.s9b.innerHTML='<span class="pill">'+rows[ri][1]+'</span>'; show(X.s9b,a*k(b,22.5,22.6));
+  }
+  /* 24-27 buy in one tap */
+  if(b>=23.95&&b<27.1){
+    fl.bok=1.2;
+    const a=win(b,24,27.05,.06,.1), p=k(b,24,27);
+    show(P.swap,a); tf(P.swap,0,40,lerp(-60,60,p),0,Math.sin(t*.6)*8,0,1.12); sheen(P.swap,k(b,24.4,25.6));
+    const ph=(o,i,x,ry,d)=>{const q=oE(k(b,24.15+d,24.8+d));show(o,a*q);tf(o,lerp(x*1.6,x,q),30+Math.sin(t*1.1+i)*12,lerp(-600,-120,q),0,ry+Math.sin(t*.5+i)*5,0,1)};
+    ph(P.ph1,0,-600,24,0);ph(P.ph3,1,-1040,34,.2);ph(P.ph2,2,600,-24,.1);
+    kin(X.s10,k(b,24.05,24.45),k(b,26.85,27));
+    show(X.s10c,a*k(b,25,25.2));
+    X.s10c.querySelectorAll('.chip').forEach((e,i)=>{const q=oB(k(b,25+i*.25,25.3+i*.25));e.style.opacity=cl(q);e.style.transform=`scale(${q})`;e.style.display='inline-flex'});
+  }
+  /* 27-29 launch, alert, trade */
+  if(b>=26.95&&b<29.05){
+    fl.speed=.8;
+    const a=win(b,27,29.02,.06,.04), p=k(b,27,29);
+    const lq=oE(k(b,27.05,27.6));
+    show(P.launch,a); tf(P.launch,lerp(-900,-380,lq),70,lerp(-400,-60,lq),0,lerp(40,18,lq)-p*6,0,1.05); sheen(P.launch,k(b,27.4,28.4));
+    const tq=oB(k(b,27.5,27.95),1.4);
+    show(TG,a*cl(tq)); tf(TG,lerp(900,400,oE(k(b,27.5,28))),20,lerp(-300,40,oE(k(b,27.5,28)))+iC(k(b,28.4,29))*300,0,lerp(-40,-14,oE(k(b,27.5,28))),0,1);
+    kin(X.s11,k(b,27.05,27.45),k(b,28.9,29));
+    show(X.s11a,0); show(X.s11b,a*k(b,28.05,28.2));
+  }
+  /* 29-34 outro: everything orbits into one sphere */
+  if(b>=28.95){
+    fl.grid=k(b,29,29.5)*(1-k(b,32.5,33.5)); fl.bok=1-k(b,32.6,33.6); fl.speed=1.5;
+    const n=P.orbit.length, sp=t*.55, gather=oE(k(b,29,30.2)), out=k(b,32.4,33.2);
+    P.orbit.forEach((o,i)=>{
+      const a=i/n*6.283+sp, rad=lerp(2600,1050,gather);
+      const x=Math.sin(a)*rad, z=Math.cos(a)*rad-900, y=Math.sin(a*2+t)*40+60;
+      show(o,k(b,29,29.15)*cl(.25+.75*(z+1950)/2100)*(1-out));
+      tf(o,x,y,z,6,a*57.3,0,1);
+    });
+    show(LOGO,k(b,29.6,29.8)*(1-k(b,33.6,34)));
+    LOGO.style.transform=`translateY(${-60}px) scale(${oB(k(b,29.6,30.1),2)*lerp(1,1.08,k(b,30,34))})`;
+    show(X.end,k(b,30,30.25)*(1-k(b,33.1,33.5)));
+    X.end.style.letterSpacing=`${lerp(.3,-.01,oE(k(b,30,30.8)))}em`;X.end.style.filter=`blur(${(1-k(b,30,30.25))*12}px)`;
+    kin(X.end2,k(b,30.8,31.3),k(b,33.1,33.5));
+    show(X.end3,k(b,31.5,31.8)*(1-k(b,33.1,33.5)));
+    cam.rx=-4;
+  }
+
+  /* camera + shake */
+  const sx=(Math.sin(f*12.9898)*43758.5453%1)*shake, sy=(Math.sin(f*78.233)*43758.5453%1)*shake;
+  world.style.transform=`translate3d(${cam.x+sx}px,${cam.y+sy}px,${cam.z}px) rotateX(${cam.rx}deg) rotateY(${cam.ry}deg)`;
+  txt.style.transform=`translate(${sx*.6}px,${sy*.6}px)`;
+  drawBg(t,b,fl); drawFx(t,b);
+  $('flash').style.opacity=flash;
+  if(!(b>=13.9&&b<16.05)){
+    const warm=fl.warm;$('tint').style.background='radial-gradient(ellipse at 50% 70%,rgba(255,110,30,.25),transparent 65%)';show($('tint'),warm);
+  }
+  $('lbT').style.height=$('lbB').style.height=`${lb*130}px`;
+  gr.clearRect(0,0,960,540);gr.drawImage(GRT[f%4],0,0);
+  // a breath of black at the very start and end
+  $('root').style.filter=`brightness(${cl(t/0.6)*(1-k(t,DUR-0.9,DUR))})`;
+}
+window.render=render; window.DUR=DUR; window.FPS=FPS;
+window.READY=Promise.all([document.fonts.ready,...IMGS.map(i=>i.decode().catch(()=>{}))]);
+if(/play/.test(location.search)){const t0=performance.now();(function loop(){render(((performance.now()-t0)/1000)%DUR);requestAnimationFrame(loop)})()}
+else { const m=location.search.match(/t=([\d.]+)/); READY.then(()=>render(m?+m[1]:0)); }
+</script></body></html>
