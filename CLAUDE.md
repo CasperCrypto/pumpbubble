@@ -140,6 +140,17 @@ before touching `src/boosts.mjs`. Three things that look like mistakes and are n
 
 Money is compared in **integer lamports**, never floats.
 
+**Payments are read through a list of RPCs, and a failed read says so** (2026-12-15,
+`paymentRpcs()` / `payRpcStatus()` / `scanStatus()` in boosts.mjs). Helius's free credits ran out,
+`SOLANA_RPC` answered nothing, and `scanTreasury()` reported "no payments" — the first real sale
+(a $9 Spark from G20's deployer) sat unmatched while `/api/health` said `rpc: true` because the
+secret was *set*. Now: `SOLANA_RPC`, `SOL_POLL_RPC`, Alchemy (`ALCHEMY_KEY`), then the public
+endpoints, a failing one benched a minute; the blockhash route, status poll, sweep and console all
+use the list. `/api/health` → `payments` and the sweep's `scan` / `rpc` name the failure. The console's
+**Orders & payments** card lists every treasury payment with the order it paid for, and every
+waiting order (token, tier, price) — orders are stateless, so the pending list is the only record
+of who ordered what.
+
 ### Security
 `docs/security.md` carries the threat model. The one thing to internalise: this page renders
 **attacker-controlled strings next to a payment address**. Anyone can mint a token called

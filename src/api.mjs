@@ -72,7 +72,8 @@ import { board, priceFor, standing, countClick, bidsAsBoostSpend,
 import {
   TIERS, tierOf, createOrder, signOrder, readOrder, findPayment,
   activeBoosts, activateBoost, applyBoosts, goldShare, bonusFromSpend, spendForBonus,
-  addPending, listPending, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule, 
+  addPending, listPending, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule,
+  paymentRpcs, payRpcStatus, scanStatus, recentPayments, rpc as payRpc,
 } from './boosts.mjs';
 
 const SNAPSHOT_TTL = 10_000;      // pump.fun poll interval
@@ -1899,7 +1900,6 @@ export async function handle(req, ctx) {
       /* Same three refusals as a boost: never quote a price we cannot honour. */
       if (!ctx.env.TREASURY_WALLET) return json({ ok: false, error: 'bidding is not open yet' }, 503);
       if (!ctx.store.available) return json({ ok: false, error: 'bidding is temporarily closed — storage is not configured' }, 503);
-      if (!ctx.env.SOLANA_RPC) return json({ ok: false, error: 'bidding is temporarily closed — no Solana RPC configured' }, 503);
 
       const body = await req.json().catch(() => ({}));
       /* Bids stay Solana-only. The board ranks pump.fun tokens and nothing here
@@ -2548,9 +2548,6 @@ export async function handle(req, ctx) {
       if (!ctx.store.available) {
         return json({ ok: false, error: 'boosts are temporarily closed — storage is not configured' }, 503);
       }
-      if (!ctx.env.SOLANA_RPC) {
-        return json({ ok: false, error: 'boosts are temporarily closed — no Solana RPC configured' }, 503);
-      }
       const body = await req.json().catch(() => ({}));
       if (!isCA(body.mint)) {
         return json({ ok: false, error: 'that is not a valid contract address' }, 400);
@@ -2715,16 +2712,10 @@ export async function handle(req, ctx) {
     if (path === '/api/boost/blockhash') {
       const limited = rateLimit(req, 'blockhash', 20, 60_000);
       if (limited) return limited;
-      if (!ctx.env.SOLANA_RPC) return json({ ok: false, error: 'no Solana RPC configured' }, 503);
       if (bhMem.v && Date.now() - bhMem.at < 10_000) return json({ ok: true, ...bhMem.v }, 200, { 'cache-control': 'no-store' });
       try {
-        const r = await fetch(ctx.env.SOLANA_RPC, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getLatestBlockhash', params: [{ commitment: 'confirmed' }] }),
-          signal: AbortSignal.timeout(8000),
-        });
-        const j = await r.json();
-        const v = j && j.result && j.result.value;
+        const res = await payRpc(paymentRpcs(ctx.env), 'getLatestBlockhash', [{ commitment: 'confirmed' }]);
+        const v = res && res.value;
         if (!v || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(v.blockhash || ''))) throw new Error('no blockhash');
         bhMem = { at: Date.now(), v: { blockhash: v.blockhash, lastValidBlockHeight: v.lastValidBlockHeight } };
         return json({ ok: true, ...bhMem.v }, 200, { 'cache-control': 'no-store' });
@@ -2747,8 +2738,7 @@ export async function handle(req, ctx) {
       const already = live.find(b => b.id === order.id);
       if (already) return json({ ok: true, status: 'paid', order, boost: already });
 
-      const rpcUrl = ctx.env.SOLANA_RPC;
-      if (!rpcUrl) return json({ ok: false, error: 'no Solana RPC configured' }, 503);
+      const rpcUrl = paymentRpcs(ctx.env);
 
       /* Quotes stop being offered after 30 minutes, but money that arrives late
          is still money: keep checking for a day so a slow payment activates
@@ -2852,6 +2842,42 @@ export async function handle(req, ctx) {
         const readAds = async () => (await ctx.store.get('ads')) || [];
         const readBoosts = async () => (await ctx.store.get('boosts')) || [];
 
+        /* Who ordered what, and which treasury payment paid for which order.
+           Orders are stateless, so the pending list is the only record of an
+           order nobody's tab came back for — without this a payment arrived
+           with nobody able to say whose bubble it was (2026-12-15). */
+        async function consoleOrders() {
+          const pending = await listPending(ctx.store).catch(() => []);
+          if (ctx.env.TREASURY_WALLET) {
+            const got = await sweepPayments(ctx.store, paymentRpcs(ctx.env), ctx.env.TREASURY_WALLET,
+              args => resolveReferral(ctx.store, args)).catch(() => []);
+            if (tgEnabled(ctx.env)) for (const x of got || []) if (x && x.notify) await tgNotifyPaid(ctx.env, x).catch(() => null);
+          }
+          const sold = await readBoosts().catch(() => []);
+          const bySig = new Map(sold.filter(b => b.sig).map(b => [b.sig, b]));
+          const ads = []; for (const k of ['ads', 'alertads', 'dmads']) {
+            try { for (const a of (await ctx.store.get(k)) || []) if (a && a.sig) ads.push(a); } catch {}
+          }
+          const adBySig = new Map(ads.map(a => [a.sig, a]));
+          const paidAt = p => pending.find(o => (p.keys || []).includes(o.reference) || p.lamports === o.lamports);
+          return {
+            rpc: payRpcStatus(), scan: scanStatus(),
+            pending: pending.slice().reverse().map(o => ({
+              id: o.id, kind: o.kind, tier: o.tier, sym: o.sym, name: o.name, mint: o.mint, chain: o.chain,
+              usd: o.usd, sol: o.amountSol, createdAt: o.createdAt, telegram: !!o.notify,
+            })),
+            payments: recentPayments().map(p => {
+              const b = bySig.get(p.signature) || adBySig.get(p.signature);
+              const o = b ? null : paidAt(p);
+              return {
+                sig: p.signature, sol: p.lamports / 1e9, at: (p.blockTime || 0) * 1000, payer: p.payer,
+                matched: b ? { sym: b.sym, mint: b.mint, tier: b.tier, kind: b.kind || 'boost' }
+                       : o ? { sym: o.sym, mint: o.mint, tier: o.tier, kind: o.kind, pending: true, id: o.id } : null,
+              };
+            }),
+          };
+        }
+
         if (action === 'overview') {
           const all = await readBoosts();
           const { live } = await activeBoosts(ctx.store);
@@ -2907,6 +2933,7 @@ export async function handle(req, ctx) {
             traffic, feeds,
             ads: await readAds(),
             boosts: all.slice(-40).reverse(),
+            orders: await consoleOrders(),
             hidden: (await ctx.store.get('hidden')) || [],
             arena: ctx.arena ? await (async () => {
               try {
@@ -3469,13 +3496,13 @@ export async function handle(req, ctx) {
     }
 
     if (path === '/api/boost/sweep') {
-      if (!ctx.env.SOLANA_RPC || !ctx.env.TREASURY_WALLET) {
+      if (!ctx.env.TREASURY_WALLET) {
         return json({ ok: false, error: 'payments are not configured' }, 503);
       }
       const limited = rateLimit(req, 'sweep', 20, 60_000);
       if (limited) return limited;
 
-      const activated = await sweepPayments(ctx.store, ctx.env.SOLANA_RPC, ctx.env.TREASURY_WALLET,
+      const activated = await sweepPayments(ctx.store, paymentRpcs(ctx.env), ctx.env.TREASURY_WALLET,
         args => resolveReferral(ctx.store, args));
       /* a buyer who paid from the bot hears it there, tab or no tab */
       if (tgEnabled(ctx.env)) {
@@ -3486,6 +3513,8 @@ export async function handle(req, ctx) {
         ok: true,
         activated: activated.map(b => ({ sym: b.sym, mint: b.mint, tier: b.tier, sig: b.sig })),
         stillPending: pending.length,
+        /* a failed treasury read is not "nobody paid": say which */
+        scan: scanStatus(), rpc: payRpcStatus(),
       });
     }
 
@@ -3589,10 +3618,12 @@ export async function handle(req, ctx) {
         modes: [...caches.keys()],
         treasury: !!ctx.env.TREASURY_WALLET,
         rpc: !!ctx.env.SOLANA_RPC,
+        /* whether payments can actually be read, not whether a secret is set */
+        payments: { ...payRpcStatus(), scan: scanStatus() },
         kv: !!ctx.store.available,
         imgSecret: !!ctx.env.IMG_SECRET,
         /* the one line that answers "why is nobody able to buy a boost?" */
-        boostsOpen: !!(ctx.env.TREASURY_WALLET && ctx.env.SOLANA_RPC && ctx.store.available),
+        boostsOpen: !!(ctx.env.TREASURY_WALLET && ctx.store.available),
         dex: dexStatus,
         /* pump.fun's challenge, as this isolate last saw it (src/pumpgate.mjs),
            and the Jupiter feed that stands in for it */

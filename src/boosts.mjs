@@ -219,16 +219,68 @@ export function solanaPayUrl(o) {
 }
 
 /* ------------------------------------------------------ chain verification */
-async function rpc(rpcUrl, method, params) {
+/* Payments are read through a LIST of RPCs, never one.
+
+   Until 2026-12-15 this read only SOLANA_RPC (Helius). Its free credits ran out
+   — the buybot's webhook deliveries spend the same plan — every read failed,
+   and scanTreasury() swallowed the failure as "no payments yet". A G20 holder
+   paid $9 for a Spark at 18:04 and the bubble never turned gold, while
+   /api/health said `rpc: true` because the secret was *set*. Now the first
+   endpoint that answers is used, a failing one is benched a minute, and the
+   last error is kept (`payRpcStatus()`) and shown on /api/health, the sweep
+   and the console, so a dead RPC names itself. */
+const PAY_RPC = { lastOkAt: 0, via: '', lastError: '', lastErrorAt: 0, bench: new Map() };
+
+export function paymentRpcs(env = {}) {
+  const key = String(env.ALCHEMY_KEY || '').trim();
+  return [
+    env.SOLANA_RPC, env.SOL_POLL_RPC,
+    /^[A-Za-z0-9_-]{8,}$/.test(key) ? 'https://solana-mainnet.g.alchemy.com/v2/' + key : '',
+    'https://solana-rpc.publicnode.com',
+    'https://api.mainnet-beta.solana.com',
+  ].filter((u, i, a) => /^https:\/\//.test(String(u || '')) && a.indexOf(u) === i);
+}
+
+const hostOf = u => { try { return new URL(u).host; } catch { return '?'; } };
+
+export function payRpcStatus() {
+  return { via: PAY_RPC.via, lastOkAt: PAY_RPC.lastOkAt,
+           lastError: PAY_RPC.lastError, lastErrorAt: PAY_RPC.lastErrorAt };
+}
+
+async function rpcOne(rpcUrl, method, params) {
   const r = await fetch(rpcUrl, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    signal: AbortSignal.timeout(8000),
   });
   if (!r.ok) throw new Error('rpc ' + r.status);
   const j = await r.json();
   if (j.error) throw new Error('rpc: ' + (j.error.message || 'unknown'));
   return j.result;
+}
+
+/* `rpcUrls` is one URL or a list. A null result (a transaction not found) is an
+   answer, not a failure: the next endpoint is asked only on an error. */
+export async function rpc(rpcUrls, method, params) {
+  const urls = (Array.isArray(rpcUrls) ? rpcUrls : [rpcUrls]).filter(Boolean);
+  const now = Date.now();
+  const awake = urls.filter(u => !(PAY_RPC.bench.get(u) > now));
+  let err = null;
+  for (const u of (awake.length ? awake : urls)) {
+    try {
+      const out = await rpcOne(u, method, params);
+      PAY_RPC.lastOkAt = Date.now(); PAY_RPC.via = hostOf(u);
+      return out;
+    } catch (e) {
+      err = e;
+      PAY_RPC.bench.set(u, Date.now() + 60_000);
+      PAY_RPC.lastError = hostOf(u) + ': ' + String(e && e.message || e).slice(0, 160);
+      PAY_RPC.lastErrorAt = Date.now();
+    }
+  }
+  throw err || new Error('no Solana RPC configured');
 }
 
 /* How many lamports a transaction moved into the treasury. Balance delta is the
@@ -268,9 +320,22 @@ async function getTx(rpcUrl, sig) {
    every pending order is looking at the same treasury, the scan is done once
    for everybody and reused: RPC cost becomes constant no matter how many
    people are paying at the same time. */
-const scanCache = { at: 0, payments: [], inflight: null };
+const scanCache = { at: 0, payments: [], inflight: null, error: '', okAt: 0 };
 const SCAN_TTL = 10_000;
 const MAX_DECODES_PER_SCAN = 25;
+
+export function scanStatus() {
+  return { okAt: scanCache.okAt, error: scanCache.error, payments: scanCache.payments.length };
+}
+
+/* The treasury's recent incoming payments, each with the pending order it
+   matches, if any — for the console, so "who paid for what" is never a guess. */
+export function recentPayments() {
+  return scanCache.payments.map(p => ({
+    signature: p.signature, lamports: p.lamports, blockTime: p.blockTime,
+    payer: (p.keys && p.keys[0]) || '', keys: p.keys || [],
+  }));
+}
 
 export async function scanTreasury(rpcUrl, treasury, force = false) {
   const now = Date.now();
@@ -317,9 +382,13 @@ export async function scanTreasury(rpcUrl, treasury, force = false) {
       }
       scanCache.payments = fresh;
       scanCache.at = Date.now();
+      scanCache.okAt = scanCache.at;
+      scanCache.error = '';
       return fresh;
-    } catch {
-      /* keep serving the last good scan rather than reporting everyone unpaid */
+    } catch (e) {
+      /* keep serving the last good scan rather than reporting everyone unpaid —
+         but say so: a silent failure here is a paid bubble that never lights */
+      scanCache.error = String(e && e.message || e).slice(0, 200);
       return scanCache.payments;
     } finally {
       scanCache.inflight = null;

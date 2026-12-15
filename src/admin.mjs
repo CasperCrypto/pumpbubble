@@ -176,6 +176,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   </div>
 
   <div class="card"><h2>Money</h2><div class="grid" id="money"></div></div>
+  <div class="card"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
   <div class="card"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
   <div class="card"><h2>Feeds</h2><div id="feeds"></div></div>
 
@@ -627,6 +628,24 @@ async function load(){
     stat('Paid boosts',d.money.paidCount)+
     stat('Live boosts',d.money.liveCount)+
     stat('Treasury',d.money.treasury? d.money.treasury.slice(0,6)+'…'+d.money.treasury.slice(-4):'—');
+  const O=d.orders||{},ts=x=>x?new Date(x).toISOString().slice(5,16).replace('T',' ')+' UTC':'—',
+    sh=a=>a?esc(a.slice(0,6)+'…'+a.slice(-4)):'—',sol=n=>(+n||0).toFixed(6)+' SOL';
+  const rpcBad=O.scan&&O.scan.error;
+  $('orders').innerHTML=
+    '<div class="dim" style="margin-bottom:8px">treasury read: '+(rpcBad
+      ?'<b style="color:#ff9aa4">failing — '+esc(O.scan.error)+'</b> · payments cannot be matched until a Solana RPC answers'
+      :'ok'+(O.rpc&&O.rpc.via?' via '+esc(O.rpc.via):'')+(O.scan&&O.scan.okAt?' · '+ts(O.scan.okAt):''))+
+    (O.rpc&&O.rpc.lastError?' · last RPC error: '+esc(O.rpc.lastError):'')+'</div>'+
+    '<b>Payments into the treasury (25h)</b>'+((O.payments||[]).length
+      ?'<table><tr><th>when</th><th>SOL</th><th>from</th><th>for</th><th>tx</th></tr>'+O.payments.map(p=>
+        '<tr><td class="dim">'+ts(p.at)+'</td><td>'+sol(p.sol)+'</td><td><code>'+sh(p.payer)+'</code></td><td>'+
+        (p.matched?esc((p.matched.kind||'boost')+' '+(p.matched.tier||'')+' · $'+(p.matched.sym||'?'))+(p.matched.pending?' <b style="color:#ffc93c">paid, not active yet</b>':' <span class="up">active</span>'):'<span class="dim">no order (a transfer, not a sale)</span>')+
+        '</td><td><a href="https://solscan.io/tx/'+esc(p.sig)+'" target="_blank" rel="noopener">solscan</a></td></tr>').join('')+'</table>'
+      :'<div class="dim">none read'+(rpcBad?' (the read is failing)':'')+'</div>')+
+    '<b style="display:block;margin-top:10px">Waiting orders (quoted, not yet paid — kept 24h)</b>'+((O.pending||[]).length
+      ?'<table><tr><th>quoted</th><th>what</th><th>token</th><th>price</th><th></th></tr>'+O.pending.map(o=>
+        '<tr><td class="dim">'+ts(o.createdAt)+'</td><td>'+esc(o.kind+' '+o.tier)+'</td><td>$'+esc(o.sym||'?')+' <code class="dim">'+sh(o.mint)+'</code></td><td>$'+esc(String(o.usd))+' · '+sol(o.sol)+'</td><td class="dim">'+(o.telegram?'via bot':'')+'</td></tr>').join('')+'</table>'
+      :'<div class="dim">none</div>');
   $('traffic').innerHTML=
     stat('Views today',d.traffic.viewsToday)+
     stat('Visitors today',d.traffic.visitorsToday)+
