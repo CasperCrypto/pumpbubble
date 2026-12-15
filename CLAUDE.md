@@ -151,6 +151,15 @@ use the list. `/api/health` → `payments` and the sweep's `scan` / `rpc` name t
 waiting order (token, tier, price) — orders are stateless, so the pending list is the only record
 of who ordered what.
 
+**The console's Revenue card reads every place money lands** (`src/revenue.mjs`, 10-minute cache):
+boosts and ads sold (the ledger), Solana swap fees (the token accounts Jupiter pays into under
+`JUP_REFERRAL` — their history is the fee history, their balance what is unclaimed), EVM swap fees
+(Relay's `app-fees/<RELAY_FEE_RECIPIENT>/balances`, keyless) and the Launch Kit funnel (each launch,
+and whether its token or creator later paid — `launchFunnel`). Measured 2026-12-15: the three fee
+accounts held one transaction each, their creation on 2026-10-01 — no swap had ever paid a fee,
+though a live Ultra quote carried `feeBps: 100`; Relay $0; four launches, G20's creator the first
+to pay (a $9 Spark).
+
 ### Security
 `docs/security.md` carries the threat model. The one thing to internalise: this page renders
 **attacker-controlled strings next to a payment address**. Anyone can mint a token called

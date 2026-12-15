@@ -66,6 +66,7 @@ import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, r
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
 import { resolveReferral, statement, getAffiliate, isCode } from './affiliates.mjs';
+import { revenueReport, launchFunnel } from './revenue.mjs';
 import { shouldCount, record, dueForFlush, flush as flushStats, summary as statsSummary } from './stats.mjs';
 import { board, priceFor, standing, countClick, bidsAsBoostSpend,
          FLOOR_SOL, INCREMENT_SOL } from './bids.mjs';
@@ -2933,7 +2934,16 @@ export async function handle(req, ctx) {
             traffic, feeds,
             ads: await readAds(),
             boosts: all.slice(-40).reverse(),
-            orders: await consoleOrders(),
+            orders: await (async () => {
+              const o = await consoleOrders();
+              /* swaps and launches beside the treasury: every place money lands */
+              const sol = await solPriceNow(ctx).catch(() => 0);
+              const rev = await revenueReport(ctx.env, sol, body.fresh === true).catch(e => ({ error: String(e.message || e) }));
+              const launches = ctx.launch ? await ctx.launch('recent', { n: 100 }).catch(() => null) : null;
+              o.revenue = { ...rev, sol,
+                launches: launchFunnel((launches && launches.launches) || [], all, o.pending, o.payments) };
+              return o;
+            })(),
             hidden: (await ctx.store.get('hidden')) || [],
             arena: ctx.arena ? await (async () => {
               try {

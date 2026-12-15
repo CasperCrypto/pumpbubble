@@ -176,6 +176,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   </div>
 
   <div class="card"><h2>Money</h2><div class="grid" id="money"></div></div>
+  <div class="card"><h2>Revenue — every place money lands</h2><div id="revenue"></div></div>
   <div class="card"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
   <div class="card"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
   <div class="card"><h2>Feeds</h2><div id="feeds"></div></div>
@@ -646,6 +647,35 @@ async function load(){
       ?'<table><tr><th>quoted</th><th>what</th><th>token</th><th>price</th><th></th></tr>'+O.pending.map(o=>
         '<tr><td class="dim">'+ts(o.createdAt)+'</td><td>'+esc(o.kind+' '+o.tier)+'</td><td>$'+esc(o.sym||'?')+' <code class="dim">'+sh(o.mint)+'</code></td><td>$'+esc(String(o.usd))+' · '+sol(o.sol)+'</td><td class="dim">'+(o.telegram?'via bot':'')+'</td></tr>').join('')+'</table>'
       :'<div class="dim">none</div>');
+  const R=(O.revenue)||{},J=R.jupiter||{},X=R.relay||{},L=R.launches||{rows:[]},usd=n=>n==null?'—':money(n);
+  $('revenue').innerHTML=(R.error?'<div class="dim" style="color:#ff9aa4">'+esc(R.error)+'</div>':'')+
+    '<div class="grid">'+
+      stat('Boosts & ads sold',money(d.money.revenueUsd))+
+      stat('Solana swap fees (recent)',J.configured?usd(J.feesUsd):'off')+
+      stat('Solana fees unclaimed',J.configured?usd(J.unclaimedUsd):'off')+
+      stat('EVM swap fees (Relay)',X.configured?(X.error?'error':usd(X.totalUsd)):'off')+
+      stat('Launch Kit launches',L.count||0)+
+      stat('Launchers who paid',L.paying||0)+
+    '</div>'+
+    '<b style="display:block;margin-top:10px">Swap fees — Solana (Jupiter referral '+esc(J.bps?J.bps/100+'%':'')+')</b>'+
+    (!J.configured?'<div class="dim">JUP_REFERRAL not set — swaps earn nothing</div>':
+      (J.error?'<div class="dim" style="color:#ff9aa4">could not read: '+esc(J.error)+'</div>':'')+
+      '<div class="dim">fee accounts: '+(J.accounts||[]).map(a=>esc(a.sym)+' '+(+a.unclaimed).toLocaleString()+' unclaimed · '+(a.txs||0)+' txs'+(a.lastAt?' · last '+ts(a.lastAt):'')).join(' | ')+
+      ' — claim at referral.jup.ag</div>'+
+      ((J.fees||[]).length?'<table><tr><th>when</th><th>fee</th><th>trader</th><th>tx</th></tr>'+J.fees.map(f=>
+        '<tr><td class="dim">'+ts(f.at)+'</td><td>'+(f.kind==='claimed'?'<span class="dim">claimed</span> ':'')+esc((+f.amount).toFixed(6)+' '+f.sym)+(f.usd!=null?' <span class="dim">'+money(Math.abs(f.usd))+'</span>':'')+'</td><td><code>'+sh(f.trader)+'</code></td><td><a href="https://solscan.io/tx/'+esc(f.sig)+'" target="_blank" rel="noopener">solscan</a></td></tr>').join('')+'</table>'
+        :'<div class="dim">no swap has paid a fee yet</div>'))+
+    '<b style="display:block;margin-top:10px">Swap fees — EVM (Relay)</b>'+
+    (!X.configured?'<div class="dim">RELAY_FEE_RECIPIENT not set</div>':X.error?'<div class="dim" style="color:#ff9aa4">'+esc(X.error)+'</div>':
+      '<div class="dim">'+money(X.totalUsd)+' earned · '+money(X.availableUsd)+' claimable at <a href="'+esc(X.claimAt)+'" target="_blank" rel="noopener">relay.link</a>'+
+      ((X.balances||[]).length?' · '+X.balances.map(b=>esc(b.amount+' '+b.sym)).join(', '):'')+'</div>')+
+    '<b style="display:block;margin-top:10px">Launch Kit — who launched, who then paid</b>'+
+    ((L.rows||[]).length?'<table><tr><th>launched</th><th>token</th><th>creator</th><th>then paid</th></tr>'+L.rows.slice(0,40).map(l=>
+      '<tr><td class="dim">'+ts(l.at)+'</td><td>$'+esc(l.sym||'?')+' <a class="dim" href="/t/'+esc(l.mint)+'" target="_blank" rel="noopener">page</a></td><td><code>'+sh(l.creator)+'</code></td><td>'+
+      (l.paidUsd?'<span class="up">'+money(l.paidUsd)+'</span> <span class="dim">'+esc(l.paid.join(', '))+'</span>':'')+
+      (l.paidNotActive?' <b style="color:#ffc93c">paid, not active yet</b>':'')+(l.quoted&&!l.paidUsd?' <span class="dim">quoted '+l.quoted+'×</span>':'')+
+      (!l.paidUsd&&!l.paidNotActive&&!l.quoted?'<span class="dim">—</span>':'')+'</td></tr>').join('')+'</table>'
+      :'<div class="dim">no launches yet</div>');
   $('traffic').innerHTML=
     stat('Views today',d.traffic.viewsToday)+
     stat('Visitors today',d.traffic.visitorsToday)+
