@@ -78,5 +78,24 @@ t('every RPC down: nothing activated', Array.isArray(none) && none.length === 0)
 t('every RPC down: the scan says it failed', scanStatus().error !== '', scanStatus().error);
 t('the waiting order is kept for a later sweep', (await listPending(store)).length === 1);
 
+/* 2026-12-19: the second sale pruned the first out of the ledger. */
+{
+  const { keepLedger, restoreSales, RESTORED_SALES } = await import('../src/boosts.mjs');
+  const now = Date.parse('2026-12-19T20:15:00Z');
+  const old = { sig: 'A', usd: 9, until: now - 5 * 864e5 };
+  const house = { house: true, until: now - 3 * 864e5, mint: 'H' };
+  const liveHouse = { house: true, until: now + 864e5, mint: 'L' };
+  const kept = keepLedger([old, house, liveHouse], now);
+  t('a paid sale that ended days ago stays in the ledger', kept.includes(old));
+  t('an ended house slot is pruned', !kept.includes(house));
+  t('a running house slot stays', kept.includes(liveHouse));
+  const mem = new Map([['boosts', [{ sig: 'B', usd: 9, startedAt: now }]]]);
+  const store = { get: async k => mem.get(k), put: async (k, v) => { mem.set(k, v); } };
+  t('the lost G20 sale is put back', await restoreSales(store) === 1);
+  t('and only once', await restoreSales(store) === 0);
+  const l = mem.get('boosts');
+  t('in date order, nothing else touched', l[0].sig === RESTORED_SALES[0].sig && l.length === 2);
+}
+
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

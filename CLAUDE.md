@@ -151,6 +151,12 @@ use the list. `/api/health` → `payments` and the sweep's `scan` / `rpc` name t
 waiting order (token, tier, price) — orders are stateless, so the pending list is the only record
 of who ordered what.
 
+**The boost ledger keeps every paid sale** (2026-12-19, `keepLedger()` in boosts.mjs). Each
+activation pruned everything that had ended a day earlier, so the second sale (a G20 holder's $9
+Spark) silently deleted the first (G20's dev's) from `/api/boost/history` and the console's revenue.
+Now only house slots are pruned; paid sales stay (newest 2,000). The lost one is put back from the
+chain by `restoreSales()` (`RESTORED_SALES`, run by the sweep, idempotent on the signature).
+
 **The console's Revenue card reads every place money lands** (`src/revenue.mjs`, 10-minute cache):
 boosts and ads sold (the ledger), Solana swap fees (the token accounts Jupiter pays into under
 `JUP_REFERRAL` — their history is the fee history, their balance what is unclaimed), EVM swap fees

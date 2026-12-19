@@ -552,6 +552,7 @@ export async function dropPending(store, ids) {
    Returns the boosts it activated. Safe on a timer and safe to run twice:
    activation is idempotent on the transaction signature. */
 export async function sweepPayments(store, rpcUrl, treasury, resolveRef = null) {
+  await restoreSales(store).catch(() => 0);
   const pending = await listPending(store);
   if (!pending.length) return [];
 
@@ -663,9 +664,39 @@ export async function activateBoost(store, order, payment) {
     startedAt: now,
     until: now + order.hours * 3600 * 1000,
   };
-  const kept = list.filter(b => b.until > now - 864e5).concat(boost);
-  await store.put('boosts', kept);
+  await store.put('boosts', keepLedger(list, now).concat(boost));
   return boost;
+}
+
+/* The ledger is the record of what was sold, so a paid sale is never pruned
+   (2026-12-19: pruning everything ended a day ago dropped the first real sale,
+   G20's Spark of 12-15, from /api/boost/history and the console's revenue the
+   moment the second sale was written). Only house slots and the operator's
+   own ended entries go; paid ones are capped at the newest 2,000. */
+export function keepLedger(list, now = Date.now()) {
+  const paid = x => x && x.sig && !x.house;
+  const sales = new Set(list.filter(paid).slice(-2000));
+  return list.filter(x => paid(x) ? sales.has(x) : !(x.until > 0 && x.until < now - 864e5));
+}
+
+/* Sales lost to the old pruning, read back off the chain (treasury payment,
+   its memo naming the order). Put back once; idempotent on the signature. */
+export const RESTORED_SALES = [{
+  id: 'ord_GtbMwhzcxf7GYt5x', mint: '2chUTMXArsXuAZTGoxRZGjgHeFDtUBLmnSEVVUHLYQkq', chain: 'solana',
+  sym: 'G20', name: 'G20 World Summit', tier: 'spark', mult: 1.5, usd: 9, sol: 0.161527,
+  sig: '4HFRJQDaqcXsjyVbz6ShxKo7HCTXRonXia1tRZccNAztBvbjnRDTgT8Xaf8XJ3L3Vch3dPb9Jx1x1NS9XxQpcvY7',
+  payer: '5ve51KvY1jCxzymY3jA6kFyEb1Qymb4r75GXvj7u1tg5', ref: null, grad: false,
+  startedAt: Date.parse('2026-12-15T18:42:59Z'), until: Date.parse('2026-12-16T00:42:59Z'), restored: true,
+}];
+
+export async function restoreSales(store) {
+  const list = (await store.get('boosts')) || [];
+  const have = new Set(list.map(b => b.sig));
+  const missing = RESTORED_SALES.filter(b => !have.has(b.sig));
+  if (!missing.length) return 0;
+  const next = list.concat(missing).sort((x, y) => (x.startedAt || x.at || 0) - (y.startedAt || y.at || 0));
+  await store.put('boosts', next);
+  return missing.length;
 }
 
 /* A paid ad lands in the list its slot is served from: `ads` for the rail
