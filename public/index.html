@@ -6022,7 +6022,8 @@ async function loadAds(){
     tapbar()}
   catch(e){}
 }
-setInterval(()=>{if(!document.hidden)loadAds()},60000);
+/* the rail is logos: every five minutes is plenty, and never for an idle tab */
+setInterval(()=>{if(!document.hidden&&Date.now()-lastInput<900000)loadAds()},300000);
 /* The strip that names the site's own token. It exists because the moment a
    project announces a launch, lookalike addresses appear under its name, and
    the page the project controls is the one place a visitor can check. So it
@@ -6661,9 +6662,19 @@ refresh(true);loadAds();resumePendingOrder();shareTenBtn();
    and the free plan allows 100,000 a day for everything — a map left open in a
    background tab was 5,760 of them a day on its own. Coming back refreshes at
    once, so the numbers are never older than the tab's absence. */
-let lastPoll=Date.now();
-setInterval(()=>{if(document.hidden)return;lastPoll=Date.now();refresh(false)},15000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastPoll>15000){lastPoll=Date.now();refresh(false);loadAds()}});
+/* An idle tab polls slower, then not at all (2026-12-20: the account hit
+   Cloudflare's 100,000-a-day cap and every route answered error 1027). A map
+   left open on a desk is not a person watching it: 15 s while someone has
+   touched the page in the last 3 minutes, 60 s up to 15 minutes idle, then
+   nothing until they move the mouse, tap, scroll or type — which refreshes at
+   once, so what they see is never older than their absence. */
+let lastPoll=Date.now(),lastInput=Date.now();
+const pollGap=()=>{const idle=Date.now()-lastInput;return idle<180000?15000:idle<900000?60000:Infinity};
+const wake=()=>{const was=pollGap();lastInput=Date.now();
+  if(was===Infinity&&!document.hidden&&Date.now()-lastPoll>15000){lastPoll=Date.now();refresh(false);loadAds()}};
+for(const ev of ['pointerdown','pointermove','keydown','wheel','touchstart','scroll'])addEventListener(ev,wake,{passive:true,capture:true});
+setInterval(()=>{if(document.hidden||Date.now()-lastPoll<pollGap())return;lastPoll=Date.now();refresh(false)},5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){lastInput=Date.now();if(Date.now()-lastPoll>15000){lastPoll=Date.now();refresh(false);loadAds()}}});
 setInterval(()=>{
   /* Live rows only change when a refresh lands, and that rebuilds on its own.
      Rebuilding a table here rewrote every row every 2.5s: 270ms of main thread

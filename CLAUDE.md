@@ -262,7 +262,7 @@ address is one request, so `SMART_WATCH` is now 10, down from 100; every buy of 
 group tracks is one too, which is the part that grows with the bot and the reason a busy bot needs
 Workers Paid — one hot token can trade 20,000–30,000 times a day); each delivery logs one
 `{ev:'tg-trade'}` line so the Logs split group buys from wallet swaps;
-a map open in a tab (a refresh every 15 s — now paused while the tab is hidden; and the page's
+a map open in a tab (a refresh every 15 s — paused while the tab is hidden, and since 2026-12-20, when the account hit the cap and every route answered **error 1027**, 60 s after 3 idle minutes and none after 15 until the visitor moves; the rail every 5 minutes, not 1; and the page's
 `<link rel="preload">` must name exactly the URL `fetchLive()` asks for first — it said
 `?mode=graduated` while the page asked `?source=pumpfun`, so every visit fetched the feed twice
 until 2026-10-08); the image proxy
