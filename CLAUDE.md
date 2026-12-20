@@ -269,6 +269,15 @@ until 2026-10-08); the image proxy
 (one request per bubble's art on a first visit; the browser caches it after). `[observability]` is
 on at a tenth of requests, so the dashboard's Logs name the route that is spending it.
 
+**The bot hears Telegram by polling, not by webhook** (2026-12-20, `src/tgpoll.mjs`, the `TgPollDO`,
+`TG_UPDATES = "poll"`). A webhook is one Worker invocation per update, and a bot that is an admin in a
+group receives every message there — group chatter was spending the site's 100,000. One getUpdates per
+alarm (2.5 s busy, 6 s after two quiet minutes) feeds each update through `handle()` in-process, so it
+costs 14,400–34,560 object requests a day however busy the groups are, and no Worker requests. The cron
+deletes the webhook in poll mode (getUpdates answers 409 while one is set); `TG_UPDATES = "webhook"` and a
+push switch back. `/api/tg/status` → `webhook.mode` / `webhook.poll`. Helius's `/tg/trade` (the wallet
+tracker) is still one Worker request per delivery.
+
 **Durable Objects have their own free allowance, shared by every object, and running out of it
 stops them silently** (2026-10-05). 100,000 requests a day (alarm invocations included), 100,000 rows
 written (every `setAlarm` is one), 13,000 GB-s; past any of them, operations of that kind fail until

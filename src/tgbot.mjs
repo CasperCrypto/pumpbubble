@@ -29,6 +29,7 @@
    without running a server.
    ========================================================================== */
 
+import { tgPolling } from './tgpoll.mjs';
 import { resolveAnyToken, pumpCoin, isCA, isMint, isEvmAddr, clean } from './core.mjs';
 import { jupByMint } from './jupfeed.mjs';
 import { CHAINS, isChain, poolsFrom, tokenFacts, ethUsd as evmEthUsd } from './evmbuy.mjs';
@@ -146,7 +147,11 @@ export async function ensureWebhook(env, store, audience = null) {
      it is redone */
   const upd = ['message', 'my_chat_member', 'chat_member', 'callback_query'];
   const have = (info && info.allowed_updates) || [];
-  if (info && info.url === want && upd.every(u => have.includes(u))) out = { enabled: true, ok: true, url: want, pending: info.pending_update_count };
+  /* polled by TgPollDO (src/tgpoll.mjs): no webhook, or getUpdates is refused */
+  if (tgPolling(env)) {
+    if (info && info.url) await tg(env, 'deleteWebhook', { drop_pending_updates: false });
+    out = { enabled: true, ok: true, polling: true, removed: !!(info && info.url) };
+  } else if (info && info.url === want && upd.every(u => have.includes(u))) out = { enabled: true, ok: true, url: want, pending: info.pending_update_count };
   else {
     await tg(env, 'setWebhook', {
       url: want,

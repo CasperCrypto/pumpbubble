@@ -17,6 +17,8 @@ import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
 import { CHAINS, isChain, poll as evmPoll, ethUsd as evmEthUsd } from '../src/evmbuy.mjs';
 import { handle } from '../src/api.mjs';
+import { tgPolling, pollUpdates, nextDelay } from '../src/tgpoll.mjs';
+import { tg as tgCall, webhookSecret as tgSecret } from '../src/tgbot.mjs';
 import { SWAP_CSP } from '../src/refs.mjs';
 import { histToJSON, histFromJSON, pruneHistory, altGateways, fetchSolPrice } from '../src/core.mjs';
 import { flush as flushStats } from '../src/stats.mjs';
@@ -1004,6 +1006,7 @@ async function makeCtx(env, execCtx) {
     callers: callersClient(env),
     busy: () => doBusy(env),
     launch: launchClient(env),
+    tgpoll: env.TGPOLL ? async (op = 'status') => (await env.TGPOLL.get(env.TGPOLL.idFromName('tg')).fetch('https://tgpoll/' + op)).json() : null,
     liq: env.LIQ ? async (op, q = '') => (await env.LIQ.get(env.LIQ.idFromName('liq')).fetch('https://liq/' + op + q)).json() : null,
     computeSites: env.COMPUTE ? async () => (await env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/sites')).json() : null,
     fetchImage: imageFetcher(execCtx),
@@ -1113,7 +1116,75 @@ export class LiqDO {
 /* Every object class is metered (src/dometer.mjs): the free plan's 13,000
    GB-s a day is shared by all of them, and on 2026-10-17 it ran out before
    18:00 UTC with nothing to say which object spent it. */
-for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO, TapArena, CallersDO, StoreDO, ComputeDO, LaunchDO, LiqDO]) meterClass(C);
+/* The bot's updates, polled (src/tgpoll.mjs): one getUpdates per alarm takes
+   every update since the last, and each goes through the same /tg/webhook
+   route a delivery would — handle() called in-process, so no Worker
+   invocation is spent on any of them. */
+export class TgPollDO {
+  constructor(state, env) {
+    this.state = state; this.env = env;
+    this.off = null; this.savedOff = 0; this.savedAt = 0; this.movedAt = 0; this.errs = 0;
+    this.stat = { polls: 0, updates: 0, failed: 0, okAt: 0, err: '', errAt: 0 };
+  }
+  on() { return tgPolling(this.env) && !!this.env.TG_BOT_TOKEN; }
+  async load() { if (this.off === null) { this.off = (await this.state.storage.get('off')) || 0; this.savedOff = this.off; } }
+  async fetch(req) {
+    await this.load();
+    const op = new URL(req.url).pathname.slice(1);
+    if (op === 'diag') return Response.json({ ok: true, ...(await doDiag(this.state)), ...this.stat, offset: this.off });
+    if (this.on()) await rearm(this.state, 500);
+    return Response.json({ ok: true, on: this.on(), ...this.stat, offset: this.off,
+      lastReadS: this.stat.okAt ? Math.round((Date.now() - this.stat.okAt) / 1000) : null });
+  }
+  async alarm() {
+    await this.load();
+    if (!this.on()) return;
+    const pend = this.pend || (this.pend = []);
+    let delay = nextDelay(Date.now(), this.movedAt);
+    try {
+      /* the context is built on the first update and kept: an empty poll —
+         most of them — touches nothing but Telegram */
+      let ctx = this.ctx, secret = this.secret;
+      const r = await pollUpdates({
+        call: (m, b) => tgCall(this.env, m, b),
+        offset: this.off,
+        log: o => console.log(JSON.stringify(o)),
+        onUpdate: async u => {
+          if (!ctx) {
+            ctx = this.ctx = await makeCtx(this.env, { waitUntil: p => { pend.push(Promise.resolve(p).catch(() => null)); } });
+            secret = this.secret = await tgSecret(ctx.env);
+          }
+          await handle(new Request('https://pumpbubble.fun/tg/webhook', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': secret },
+            body: JSON.stringify(u),
+          }), ctx);
+          /* the route hands its work to waitUntil: finish it before the next update */
+          while (pend.length) await pend.shift();
+        },
+      });
+      this.off = r.next;
+      this.stat.polls++; this.stat.okAt = Date.now(); this.stat.updates += r.handled; this.stat.failed += r.failed;
+      this.errs = 0;
+      if (r.got) { this.movedAt = Date.now(); delay = nextDelay(Date.now(), this.movedAt); }
+      if (this.off !== this.savedOff && Date.now() - this.savedAt > 60_000) {
+        this.savedAt = Date.now(); this.savedOff = this.off;
+        await this.state.storage.put('off', this.off);
+      }
+    } catch (e) {
+      this.stat.err = String(e && e.message || e).slice(0, 200); this.stat.errAt = Date.now();
+      console.log(JSON.stringify({ ev: 'tg-poll-error', err: this.stat.err }));
+      /* a webhook still set makes getUpdates answer 409: take it off */
+      if (e && e.code === 409) { try { await tgCall(this.env, 'deleteWebhook', { drop_pending_updates: false }); } catch {} }
+      this.errs++;
+      delay = Math.min(60_000, 5_000 * this.errs);
+    }
+    await Promise.allSettled(pend.splice(0));
+    await this.state.storage.setAlarm(Date.now() + delay);
+  }
+}
+
+for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO, TapArena, CallersDO, StoreDO, ComputeDO, LaunchDO, LiqDO, TgPollDO]) meterClass(C);
 
 async function doBusy(env) {
   const list = [['sol', env.SOL, 'solana'], ['callers', env.CALLERS, 'callers'], ['insiders', env.INSIDERS, 'insiders'],
@@ -1259,7 +1330,7 @@ export default {
         case 0:
           /* first: make sure every polling object is running — a tick cut off
              later must not leave them stopped */
-          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick'), ctx.liq && ctx.liq('tick')]
+          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick'), ctx.liq && ctx.liq('tick'), ctx.tgpoll && ctx.tgpoll('tick')]
             .filter(Boolean).map(p => p.catch(() => null)));
           await run('tokens', () => hit('/api/tokens'));
           /* Keep the whole-market feed warm too. /market renders from it. */
@@ -1298,7 +1369,7 @@ export default {
           break;
         case 4:
           /* the watchers again, so a lost alarm waits at most a few minutes */
-          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick')]
+          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick'), ctx.tgpoll && ctx.tgpoll('tick')]
             .filter(Boolean).map(p => p.catch(() => null)));
           /* Telegram buybot: registers its webhook once TG_BOT_TOKEN exists. */
           await run('tg-ensure', () => hit('/api/tg/ensure'));

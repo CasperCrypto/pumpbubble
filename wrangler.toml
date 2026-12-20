@@ -65,6 +65,10 @@ TREASURY_WALLET = "6k8T4fXq5vt3asVnywaHgfw4ApRexGHupbUU8e3TsW1C"
 # by a few seconds and spends a credit per transaction. Never both: every buy
 # would post twice. SOL_POLL_RPC (a secret) puts your own RPC URL first.
 SOL_BUYS = "poll"
+# How the bot hears Telegram: "poll" — the TgPollDO below asks getUpdates every
+# few seconds (src/tgpoll.mjs), so group chatter spends no Worker requests —
+# or anything else for the webhook at /tg/webhook. The cron switches over.
+TG_UPDATES = "poll"
 AD_CONTACT = "https://t.me/casper_crypto"
 # The operator's pump.fun invite link: shown to new traders on Solana token
 # cards and in the bot's Start menu (src/refs.mjs pumpJoin). Public by nature.
@@ -241,6 +245,16 @@ class_name = "LiqDO"
 [[migrations]]
 tag = "v12-liq"
 new_sqlite_classes = ["LiqDO"]
+
+# The bot's Telegram updates by polling (src/tgpoll.mjs), so a busy group is
+# Durable Object requests rather than one Worker request per message.
+[[durable_objects.bindings]]
+name = "TGPOLL"
+class_name = "TgPollDO"
+
+[[migrations]]
+tag = "v13-tgpoll"
+new_sqlite_classes = ["TgPollDO"]
 
 # Created by `wrangler kv namespace create BUBBLE_KV` — paste the id it prints.
 [[kv_namespaces]]

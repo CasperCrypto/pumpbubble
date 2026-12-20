@@ -4,6 +4,7 @@
    both provide, so there is exactly one implementation of every route.
    ========================================================================== */
 
+import { tgPolling } from './tgpoll.mjs';
 import { sponsoredDm } from './audience.mjs';
 import { buildSnapshot, verifyUrl, isMint, isCA, isEvmAddr, fetchCoin, fetchSolPrice, clean,
          signUrl, enrich, resolveAnyToken, dexStatus, _dexMemForTests, fastImage } from './core.mjs';
@@ -3489,7 +3490,9 @@ export async function handle(req, ctx) {
         profile: st.profile ? { ok: st.profile.ok, photo: st.profile.photo } : null,
         /* whether Telegram can reach us — never the URL's secret or the token */
         webhook: st.telegram ? (st.telegram.error ? { ok: false, error: String(st.telegram.error).slice(0, 160) }
-          : { ok: !!st.telegram.url && st.telegram.url.endsWith('/tg/webhook'), pending: st.telegram.pending || 0,
+          : { ok: tgPolling(ctx.env) ? !st.telegram.url : !!st.telegram.url && st.telegram.url.endsWith('/tg/webhook'),
+              mode: tgPolling(ctx.env) ? 'poll' : 'webhook', poll: tgPolling(ctx.env) && ctx.tgpoll ? await ctx.tgpoll('status').catch(() => null) : undefined,
+              pending: st.telegram.pending || 0,
               lastError: st.telegram.lastError || '', lastErrorAgoS: st.telegram.lastErrorAt ? Math.round(Date.now() / 1000 - st.telegram.lastErrorAt) : null }) : null } };
       return json(tgStatusMem.v);
     }
