@@ -859,7 +859,7 @@ const HIST_SAVE_EVERY = 15 * 60 * 1000;
    out of reach of the free plan's 1,000 KV writes a day; the rest stay in KV.
    Reads of those keys are kept per isolate for 30 s. */
 export { StoreDO };
-const STORE_MEM = new Map();
+const STORE_MEM = new Map(), STORE_DOWN = { at: 0, err: '' };
 function makeStore(env) {
   const base = kvStore(env);
   if (!env.STORE) return base;
@@ -869,7 +869,7 @@ function makeStore(env) {
     if (!r.ok) throw new Error('store ' + r.status + ': ' + (await r.text().catch(() => '')).slice(0, 120));
     return r.json();
   };
-  return objectStore(base, call, { mem: STORE_MEM });
+  return objectStore(base, call, { mem: STORE_MEM, down: STORE_DOWN });
 }
 
 function kvStore(env) {

@@ -14,7 +14,7 @@
      - a write that cannot reach the object throws instead of going to KV.
    ========================================================================== */
 
-import { objectStore, StoreDO, inObject } from '../src/dostore.mjs';
+import { objectStore, StoreDO, inObject, STALE_MS } from '../src/dostore.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, c, d = '') => { if (c) { pass++; console.log(`  PASS  ${n}`); } else { fail++; console.log(`  FAIL  ${n}${d ? '  — ' + d : ''}`); } };
@@ -44,7 +44,7 @@ const object = () => {
     if (!r.ok) throw new Error('store ' + r.status);
     return r.json();
   };
-  return { call, data, get calls() { return calls; }, down(v = true) { down = v; } };
+  return { call, data, get calls() { return calls; }, down(v = true) { down = v; }, up() { down = false; } };
 };
 
 console.log('\nwhich keys');
@@ -116,6 +116,31 @@ console.log('\nwhen the object is out of reach');
   let threw = false;
   try { await s.put('tg:groups', [-1, -2]); } catch { threw = true; }
   ok('a write throws rather than going to KV', threw && base.m.get('tg:groups').length === 1);
+  ok('the outage is reported', !!(s.outage() && s.outage().err));
+}
+
+console.log('\nwhen the object comes back');
+{
+  let t = 0;
+  const base = kv({ boosts: ['kv-old'] });
+  const ob = object();
+  ob.data.set('boosts', { v: ['real-1', 'real-2'], exp: 0 });
+  ob.down();
+  const s = objectStore(base, ob.call, { now: () => t });
+  const seen = await s.get('boosts');
+  ok('while it is down, KV\'s old copy is what a read sees', seen[0] === 'kv-old');
+  ob.up();
+  let threw = false;
+  try { await s.put('boosts', [...seen, 'new']); } catch { threw = true; }
+  ok('a write built on that copy is refused once it is back', threw && ob.data.get('boosts').v.length === 2);
+  ok('and the old copy was not cached', (await s.get('boosts'))[0] === 'real-1');
+  await s.put('boosts', ['real-1', 'real-2', 'new']);
+  ok('after a fresh read, writes go through', ob.data.get('boosts').v.length === 3);
+  t = 10_000;
+  const s2 = objectStore(base, ob.call, { now: () => t });
+  ob.down(); await s2.get('ads'); ob.up(); t += STALE_MS + 1;
+  let ok2 = true; try { await s2.put('ads', [1]); } catch { ok2 = false; }
+  ok('the refusal lasts a couple of minutes, not forever', ok2);
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed`);

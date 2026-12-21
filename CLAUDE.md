@@ -318,6 +318,14 @@ the webhook swallowed every update error, so a broken `/setup` said nothing at a
 with the failing step and logs `tg-setup-error` / `tg-update-error`, and `/api/tg/status` carries
 `webhook` (whether Telegram reaches us, its pending count and last error).
 
+**While the object is out of reach, its keys read KV's older copy — and must never be written back**
+(2026-12-21, `STALE_MS` in dostore.mjs). With the objects' run time spent, the console showed no
+payments, an empty DM list and no groups: nothing was lost, it was reading KV's copy from before
+2026-10-16. The danger was the minute after 00:00 UTC: that copy was cached 30 s, so a sweep or a
+`/setup` could save "old list + one change" over the real ledger. Now a fallback read is never cached,
+a write of a key whose last read was the fallback is refused for two minutes, and the console's
+overview carries `storeDown` and says its figures are not current.
+
 **The objects' shared run time ran out too** (2026-10-17): every object answered *"Exceeded allowed
 duration in Durable Objects free tier"* before 18:00 UTC — the day after `ALCHEMY_KEY` let the
 Solana watcher poll every 8 s instead of backing off to three minutes against refusing RPCs. That

@@ -2926,6 +2926,9 @@ export async function handle(req, ctx) {
 
           return json({
             ok: true,
+            /* the objects that hold the ledger, the DM list and the groups were
+               out of reach: what this answer shows is KV's older copy */
+            storeDown: ctx.store && ctx.store.outage ? ctx.store.outage() : null,
             money: {
               revenueUsd,
               paidCount: paid.length,

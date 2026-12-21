@@ -34,25 +34,44 @@ const clone = v => v == null ? null : structuredClone(v);
 
 /* `base` is the KV store ({available, get, put}); `call(body)` reaches the
    object and resolves to its JSON answer. */
-export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = () => Date.now() } = {}) {
+/* When the object is out of reach (its free run time spent, 2026-12-21) a read
+   falls back to KV's copy, which is older — often weeks older. That copy is
+   never cached, and a write of a key whose last read was that copy is refused
+   for STALE_MS: otherwise the first write after the object came back (00:00
+   UTC) would save "KV's old list + one change" over the real one — the boost
+   ledger, a group's settings, the ads. `outage()` says when it last happened,
+   so the console can say its figures are not current. */
+export const STALE_MS = 120_000;
+export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = () => Date.now(), down = { at: 0, err: '' } } = {}) {
+  const stale = new Map();
   return {
     available: base.available,
     async get(key) {
       if (!inObject(key)) return base.get(key);
       const hit = mem.get(key);
       if (hit && now() - hit.at < ttl) return clone(hit.v);
-      let r = null;
-      try { r = await call({ op: 'get', key }); } catch { /* out of reach: KV's copy below */ }
+      let r = null, err = null;
+      try { r = await call({ op: 'get', key }); } catch (e) { err = e; }
+      if (err) {
+        down.at = now(); down.err = String(err && err.message || err).slice(0, 160);
+        stale.set(key, now());
+        return clone(await base.get(key));
+      }
+      stale.delete(key);
       const v = r && r.has ? (r.v ?? null) : await base.get(key);
       mem.set(key, { at: now(), v: clone(v) });
       return clone(v);
     },
     async put(key, value, opts = {}) {
       if (!inObject(key)) return base.put(key, value, opts);
+      const st = stale.get(key);
+      if (st !== undefined && now() - st < STALE_MS) throw new Error('store out of reach a moment ago; not saving over ' + key);
       const exp = opts.ttlSec ? now() + Math.max(60, opts.ttlSec) * 1000 : 0;
-      await call({ op: 'put', key, v: value ?? null, exp });
+      try { await call({ op: 'put', key, v: value ?? null, exp }); }
+      catch (e) { down.at = now(); down.err = String(e && e.message || e).slice(0, 160); throw e; }
       mem.set(key, { at: now(), v: clone(value) });
     },
+    outage() { return down.at ? { at: down.at, agoS: Math.round((now() - down.at) / 1000), err: down.err } : null; },
   };
 }
 

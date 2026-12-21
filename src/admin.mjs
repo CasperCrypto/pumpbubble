@@ -353,6 +353,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   </div>
 
   <div id="msg"></div>
+  <div id="down" hidden style="margin:10px 0;padding:10px 12px;border:1px solid #ff9aa4;border-radius:10px;color:#ffd1d6;background:rgba(255,80,100,.08)"></div>
 </div>
 
 <script>
@@ -624,6 +625,11 @@ const stat=(u,b,cls)=>'<div class="stat"><u>'+esc(u)+'</u><b class="'+(cls||'')+
 
 async function load(){
   const d=await api('overview');
+  const sd=d.storeDown&&d.storeDown.agoS<600?d.storeDown:null;
+  $('down').hidden=!sd;
+  if(sd)$('down').innerHTML='<b>Figures below are not current.</b> Cloudflare refused the objects that hold payments, the DM list, groups and ads'
+    +(/duration|free tier/i.test(sd.err)?' — their free daily run time is spent; they come back at 00:00 UTC':'')
+    +'. Nothing was deleted: what shows is an older copy, and the console will not save over the real one. <span class="dim">'+esc(sd.err)+'</span>';
   $('money').innerHTML=
     stat('Boost revenue',money(d.money.revenueUsd))+
     stat('Paid boosts',d.money.paidCount)+
