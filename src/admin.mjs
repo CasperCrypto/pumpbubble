@@ -179,7 +179,10 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   <div class="card"><h2>Revenue — every place money lands</h2><div id="revenue"></div></div>
   <div class="card"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
   <div class="card"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
-  <div class="card"><h2>Feeds</h2><div id="feeds"></div></div>
+  <div class="card"><h2>Feeds</h2><div id="feeds"></div>
+    <h2 style="margin-top:16px">Which source each feed reads</h2>
+    <div class="dim">Auto uses the main source and moves to the backup when it refuses. Pick one to pin it. A change reaches visitors in a minute or two.</div>
+    <div id="switches"></div></div>
 
   <div class="card">
     <h2>Ad rail</h2>
@@ -527,11 +530,12 @@ $('aDays').onmouseover=e=>{const b=e.target.closest('[data-day]');$('aDayTip').t
 
 /* Outreach: who to invite, a message ready to copy, and which ones are done.
    "Done" lives in this browser only — nothing about it is stored on the server. */
-const O_TPL_DEFAULT='{sym} holders would love this: a free buy bot for your Telegram — alerts with your GIF, a 🧠 tag when a top pump.fun trader buys, whale reactions and a captcha. 30-second setup, and {sym} goes gold on pumpbubble.fun for an hour. pumpbubble.fun/bot';
+const O_TPL_DEFAULT='{sym} holders would love this: a free buy bot for your Telegram — alerts with your GIF, a 🧠 tag when a top pump.fun trader buys, whale reactions and a captcha. 30-second setup, and {sym} starts with 101 free taps in Tap wars, where taps win a free ad slot or a golden bubble. pumpbubble.fun/bot';
 const oStore=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(_){return null}};
 let O={leads:[],done:{}};
 try{O.done=JSON.parse(oStore('pb_out_done')||'{}')||{}}catch(_){O.done={}}
-$('oTpl').value=oStore('pb_out_tpl')||O_TPL_DEFAULT;
+/* a template saved before 2026-12-21 still promised an hour of gold, a gift that ended on 10 December */
+$('oTpl').value=(oStore('pb_out_tpl')||O_TPL_DEFAULT).replace('goes gold on pumpbubble.fun for an hour','starts with 101 free taps in Tap wars, where taps win a free ad slot or a golden bubble');
 $('oTpl').oninput=()=>oStore('pb_out_tpl',$('oTpl').value);
 $('oHideDone').onchange=()=>oRender();
 const oMsg=l=>$('oTpl').value.split('{sym}').join('$'+l.sym);
@@ -688,9 +692,16 @@ async function load(){
     stat('Views 7d',d.traffic.views7d)+
     stat('Visitors 7d',d.traffic.visitors7d);
 
-  $('feeds').innerHTML='<table><tr><th>source</th><th>tokens</th><th>backed</th><th>age</th></tr>'+
-    d.feeds.map(f=>'<tr><td>'+esc(f.id)+'</td><td>'+f.tokens+'</td><td>'+f.solid+'</td><td class="dim">'+
-      (f.age==null?'—':Math.round(f.age/1000)+'s')+'</td></tr>').join('')+'</table>';
+  const old=ms=>{const m=Math.round(ms/60000);return m<1?Math.round(ms/1000)+'s':m<90?m+'m':m<2880?Math.round(m/60)+'h':Math.round(m/1440)+'d'};
+  $('feeds').innerHTML='<table><tr><th>source</th><th>rows</th><th>backed</th><th>age</th><th>read from</th><th>last error</th></tr>'+
+    d.feeds.map(f=>'<tr><td>'+esc(f.id)+'</td><td>'+f.tokens+'</td><td>'+f.solid+'</td><td class="dim"'+(f.age>36e5?' style="color:#ff9aa4"':'')+'>'+
+      (f.age==null?'—':old(f.age))+'</td><td class="dim">'+esc(f.via||'main')+'</td><td class="dim">'+esc(f.error||'')+'</td></tr>').join('')+'</table>';
+  const W=d.switches||{now:{},options:{}};
+  $('switches').innerHTML=Object.keys(W.options).map(k=>{const o=W.options[k],cur=W.now[k]||'auto';
+    return '<div style="margin-top:10px"><b>'+esc(o.label)+'</b> '+[['auto','Auto'],[o.main,o.main],[o.backup,o.backup]].map(([v,l])=>
+      '<button data-feed="'+esc(k)+'" data-val="'+esc(v)+'"'+(v===cur?' style="background:#1f6f4a" aria-pressed="true"':' aria-pressed="false"')+'>'+esc(l)+'</button>').join(' ')+
+      '<div class="dim">'+esc(o.note)+'</div></div>'}).join('')+
+    Object.keys(W.paused||{}).filter(k=>W.paused[k].paused).map(k=>'<div class="dim" style="color:#ff9aa4">'+esc(k)+' refused: '+esc(W.paused[k].err)+' · asked again in '+old(W.paused[k].until-Date.now())+'</div>').join('');
 
   D=d;
   $('ads').innerHTML=d.ads.length
@@ -756,6 +767,7 @@ document.addEventListener('click',async e=>{
     if(b.dataset.uid){$('dmTestId').value=b.dataset.uid;$('dmTestId').scrollIntoView({block:'center'});say('test id set — write the message, then Send a test');return}
     if(b.dataset.delAd){await api('ad.remove',{title:b.dataset.delAd});say('removed');return load()}
     if(b.dataset.delBoost){await api('boost.remove',{mint:b.dataset.delBoost});say('removed');return load()}
+    if(b.dataset.feed){await api('feed.switch',{feed:b.dataset.feed,value:b.dataset.val});say('source set — on the site in a minute or two');return load()}
     if(b.dataset.delHide){await api('hide.remove',{key:b.dataset.delHide});say('back on the map');return load()}
     if(b.dataset.tapReset){await api('tap.reset',{key:b.dataset.tapReset});say('taps reset');return load()}
     if(b.dataset.tapRemove){await api('tap.remove',{key:b.dataset.tapRemove});say('removed from the arena');return load()}

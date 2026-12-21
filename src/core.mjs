@@ -236,7 +236,9 @@ export function normalizeJup(j) {
    kept to pump.fun's own launches and to the stage asked for. `feedVia` says
    which answered, and the page says so. Jupiter's rows are kept twenty seconds
    per isolate: the feed rebuilds every ten and its lists move slower. */
-export const feedVia = { pumpfun: 'pump.fun', at: 0, error: '' };
+/* majors, stocks and compute: the backup's name while it is the one answering
+   (src/backup.mjs), empty otherwise */
+export const feedVia = { pumpfun: 'pump.fun', at: 0, error: '', majors: '', stocks: '', compute: '' };
 let jupMem = { at: 0, rows: null };
 const JUP_MEM_MS = 20_000;
 export async function fetchPumpFeed(opts = {}, { jup = jupRows, seed = PUMP_SEED } = {}) {
@@ -1009,10 +1011,14 @@ export async function buildSnapshot({ source, hist, secret, store } = {}) {
      It was going out on 293 of 300 tokens to every visitor, and nothing on the
      page has ever looked at it. Stripped here, beside rawImg, for the same
      reason: a field the client does not read is payload it still pays for. */
-  for (const t of tokens) { delete t.rawImg; delete t.dexMcap; delete t.priced; }
+  /* A swept chain's rows were priced at different moments: the feed is as old
+     as its middle row, not as young as the build that read them. */
+  const ats = tokens.map(t => t.at).filter(Boolean).sort((a, b) => a - b);
+  const dataAt = ats.length ? ats[ats.length >> 1] : 0;
+  for (const t of tokens) { delete t.rawImg; delete t.dexMcap; delete t.priced; delete t.at; }
 
   return {
-    ts: now, sol, count: tokens.length, enriched, withArt, sampleArt,
+    ts: now, ...(dataAt ? { dataAt } : {}), sol, count: tokens.length, enriched, withArt, sampleArt,
     /* which upstream answered, for a source that has more than one: the
        pump.fun feed reads Jupiter while pump.fun refuses servers */
     upstream: typeof source.upstream === 'function' ? source.upstream() : undefined,

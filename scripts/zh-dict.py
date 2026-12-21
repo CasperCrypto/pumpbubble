@@ -37,6 +37,9 @@ Z = {
 "Market overview": "市场概览", "Partners": "合作", "Launch a token": "发币", "Free buy bot": "免费买单机器人",
 "via Jupiter · {n} unbacked hidden": "数据来自 Jupiter · 已隐藏 {n} 个无支撑代币", "{n} unbacked hidden": "已隐藏 {n} 个无支撑代币",
 "prices {n} old · {n} unbacked hidden": "价格更新于 {n}前 · 已隐藏 {n} 个无支撑代币", "prices {n} old": "价格更新于 {n}前",
+"via Nasdaq": "数据来自 Nasdaq", "via Hyperliquid": "数据来自 Hyperliquid", "via Nasdaq and Hyperliquid": "数据来自 Nasdaq 和 Hyperliquid",
+"The usual source is not answering. These are the coins Hyperliquid lists, at its prices; the rest of the top 250 come back when it does.": "常用数据源暂时没有响应。这里显示的是 Hyperliquid 上线的币及其价格；数据源恢复后，前 250 名中的其余币会重新显示。",
+"The usual source is not answering, so these prices come from a second one.": "常用数据源暂时没有响应，这些价格来自备用数据源。",
 "Share top {n}": "分享前 {n}", "Share this tab's top {n} as a picture": "把本标签前 {n} 名分享为图片",
 "View: size, filters, search and more": "视图：大小、筛选、搜索等",
 "Volume surges, breakouts, sharp drops, buy and sell pressure and top-trader holdings across pump.fun, Base, crypto and stocks": "pump.fun、Base、加密货币与股票中的放量、突破、急跌、买卖压力与顶级交易员持仓",
@@ -278,6 +281,7 @@ Z = {
 "Daily net flow, Bitcoin ETFs": "比特币 ETF 每日净流入", "ETF flows are not available right now.": "ETF 资金流暂时不可用。",
 "The ETF data source is not answering right now. The table fills in when it does.": "ETF 数据源暂时没有响应，恢复后表格会自动填充。",
 # ---- calendar
+"times in your time zone · from the Fed’s and the US agencies’ own schedules · not financial advice": "时间为你所在时区 · 来自美联储与美国各机构官方日程 · 非投资建议",
 "times in your time zone · from the Fed’s own schedule and Nasdaq’s calendars · not financial advice": "时间为你所在时区 · 来自美联储官方日程与纳斯达克日历 · 非投资建议",
 "Reading the calendars…": "正在读取日历…", "Next Fed decision": "下次美联储决议", "Next market mover:": "下一个影响市场的数据：",
 "Market movers ahead": "即将影响市场", "Next up": "接下来", "Time": "时间", "Release": "数据", "Actual": "实际", "Forecast": "预期", "Previous": "前值",
@@ -286,7 +290,8 @@ Z = {
 "meeting": "会议", "with new projections (dot plot)": "含新预测（点阵图）", "rate": "利率", "consensus": "预期", "before": "此前",
 "Nothing scheduled.": "暂无安排。", "No meetings found.": "未找到会议。", "No company over $5B reports in the next few days.": "未来几天没有市值 50 亿美元以上的公司发布财报。",
 "The Fed’s schedule did not load. It is retried every few minutes.": "美联储日程未能加载，每几分钟会重试。",
-"The earnings calendar did not load. It is retried every few minutes.": "财报日历未能加载，每几分钟会重试。",
+"The earnings calendar is not available right now. It comes back as soon as its source answers.": "财报日历暂时不可用，数据源恢复后会自动显示。",
+"US releases in the next three weeks, on the agencies’ own schedules and in your time zone. Forecasts, results and other countries come back when the usual calendar answers. Not financial advice.": "未来三周美国数据发布，按各机构官方日程列出，时间为你的时区。常用日历恢复后，预测值、公布值和其他国家的数据会重新显示。不构成投资建议。",
 "The economic calendar did not load. It is retried every few minutes.": "经济日历未能加载，每几分钟会重试。",
 # ---- flows
 "{n} DEX volume": "{n} DEX 成交量", "{n} change": "{n} 涨跌", "Week change": "周涨跌", "{n} fees": "{n} 手续费",

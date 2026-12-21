@@ -238,8 +238,9 @@ smoke test's post-deploy 502s.
 make 50 outbound requests: the pump.fun feed (~17), stock windows (~30), Base, flows and the casino
 sweep (~20) did not fit, and everything late in the list failed on "Too many subrequests" — the ETF
 tab's `lastError` said so, its last good read hours old. Now minute % 5 picks the group (0 feeds,
-boost sweep, history · 1 stock windows, Robinhood discovery · 2 Base, flows, majors windows ·
-3 casinos, ETF, compute power · 4 watcher re-arm, Telegram webhook, X poster), each job in its own
+boost sweep, history · 1 stock windows, the stock list · 2 Base, flows, majors windows ·
+3 casinos, ETF, compute power · 4 watcher re-arm, Telegram webhook, X poster, Stocks, Robinhood
+discovery and prices), each job in its own
 try, failures logged as `{ev:'cron-error', job}`. Every job still runs every five minutes; the
 extra invocations are ~1,150 a day against 100,000.
 
@@ -580,7 +581,7 @@ cache TTL and whether it is boostable.
   **A pinned token is never ranked off the map.** $MAC prices correctly at $256k and sat outside
   the top 220 by market cap, so pinning it put it in the cache and still not on screen — which is
   not what pinning means.
-- **stocks** is Nasdaq's own screener: every listed company in one keyless request, with sector and
+- **stocks** is Nasdaq's own screener for the list, Yahoo for the prices (see Backups): every listed company in one keyless request, with sector and
   industry on each row. One company can list several share classes and *each reports the whole
   company's market cap*, so listings are grouped by company and only the largest is kept —
   Alphabet otherwise appears four times and the map shows $9.6T of a $4.2T company.
@@ -728,6 +729,47 @@ Four layers now, each answering one part:
 
 `/api/health` carries `dex: { lastError, lastErrorAt, lastOkAt, memSize }` so the next refusal
 names itself instead of looking like a grey map.
+
+## Backups, and the switch between them (2026-12-21)
+
+Nasdaq had refused the Worker (520) for four days and CoinPaprika answered 402: Stocks and Compute were
+four days old, the Calendar had the Fed's meetings and nothing else, Robinhood was seventeen hours old.
+Each feed had one source. Now (`src/backup.mjs`, `src/feedswitch.mjs`, `src/gate.mjs`, `src/releases.mjs`):
+
+| tab | main | backup |
+|---|---|---|
+| Stocks, Compute's companies | **Yahoo** spark, 20 symbols a request, over Nasdaq's list | Nasdaq's screener |
+| Crypto, Compute's coins | CoinPaprika | Hyperliquid's oracle prices: ~90 of the 250, ~78% of the value |
+| Calendar | Nasdaq | BLS, BEA and Census's own schedules: dates and times, no figures, three weeks ahead |
+
+- **Cap now = cap then × (price now ÷ price then)**, both "then" figures from one row of the last list
+  (`basis:stocks`, `basis:coins` in KV, written once a day, taken from the shared snapshots the first
+  time, never from a copy that was itself priced this way). Past 0.55×–1.9× a stock is left out (a
+  split); a coin past 4× is another coin with the same letters. What a backup lacks is null.
+- **Yahoo leads on Stocks because Nasdaq's screener was a session old**: 35 minutes after Monday's
+  close it still carried Friday's prices and Friday's change for all 300 companies. Nasdaq is read once
+  a day for the list (`/api/stocks/list`, cron group 1). Nasdaq's `volume` is **shares**: it was printed
+  as dollars (AAPL "$55.2M") until this change.
+- **The switch**: console → Feeds, Auto / main / backup per feed (KV `feedswitch`), no deploy. A flip
+  is stamped, and copies built before it stop being served (`flippedAt`). The card also shows each
+  feed's age, which source answered and its last error.
+- `gate.mjs` pauses an upstream that refused (CoinPaprika 5 min, Nasdaq 10), per isolate.
+- Auto waits before using the thinner copy: an hour for Crypto, half an hour for Stocks.
+- **BLS's calendar file ends with the year**; its yearly page does not, so the page is read. A holiday
+  row has no time, and a pattern that ran past it gave New Year's Day the JOLTS release.
+- **Earnings have no permitted free backup**; the view says so while Nasdaq refuses.
+- `DEV_KV=<file.json> npm run dev` starts with those keys in the store, to rehearse a stale deploy.
+
+**Base and Robinhood are swept by one module** (`src/chainsweep.mjs`): six DexScreener requests a tick,
+oldest first, in shares (the map's 220, the rest, addresses never priced). Two bugs behind it: Base took
+its slice in insertion order, so the same ~180 tokens were refreshed for ever while the rest froze (a
+tenth of the map was 60% off), and Robinhood priced all 900 addresses in one build that was thrown away
+whenever half was refused. Its registry had also sat full at 900, which stopped discovery: addresses
+with no pool now give up their place. A swept feed's `age` is its **middle price's** (`dataAt`), and it
+reads as old past 15 minutes. `scripts/backup.test.mjs`, `scripts/chainsweep.test.mjs`.
+
+**CoinPaprika's and DefiLlama's free tiers are for personal use only** (docs/sources.md): permission or
+a paid plan is the operator's to get.
 
 ## Signals and the AI brief (2026-11-22)
 

@@ -50,6 +50,10 @@ mem.set('ads', [
   { id: 'house-1', title: 'YOUR TOKEN HERE', sub: 'ad slot open', url: 'mailto:ads@pumpbubble.fun', img: '' },
 ]);
 
+/* DEV_KV=<file.json> fills the store at start: {"key": value, …}. For rehearsing
+   what a deploy finds in KV, such as a feed whose source has been refusing. */
+if (process.env.DEV_KV) for (const [k, v] of Object.entries(JSON.parse(await readFile(process.env.DEV_KV, 'utf8')))) mem.set(k, v);
+
 /* A half-filled .env is worse than an empty one: a placeholder left in place
    would be used as a URL and every payment check would fail for a reason that
    looks nothing like "you forgot to paste the key". Treat it as unset. */

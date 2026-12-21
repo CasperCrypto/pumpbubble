@@ -20,9 +20,20 @@
    from the one release with a fixed weekday — MBA Mortgage Applications, every
    Wednesday — and assumed to be one day when no Wednesday is in sight.
 
+   When Nasdaq refuses (src/gate.mjs pauses it ten minutes) the US releases
+   come from the agencies' own schedules (src/releases.mjs): dates and times,
+   no figures. There is no free, open list of who reports when, so earnings
+   stay empty and the tab says so.
+
    Nothing is invented: a release not out yet has `a: null`, a consensus
    Nasdaq does not carry is null, and a time Nasdaq gives as "24H" (all day)
    has no clock time. */
+
+import { DAY, ymd, addDays, weekday, usDst, etToUtc, etToday } from './calendar-time.mjs';
+import { officialReleases } from './releases.mjs';
+import { gatePaused, gateShut, gateOpen, gateState } from './gate.mjs';
+
+export { ymd, addDays, weekday, usDst, etToUtc, etToday };
 
 const UA = 'Mozilla/5.0 (compatible; pumpbubble.fun)';
 const NASDAQ = 'https://api.nasdaq.com/api/calendar/';
@@ -44,39 +55,6 @@ export function importance(country, name) {
   if (CB.test(n)) return 3;
   if (country === 'US' ? US_KEY.test(n) : WORLD_KEY.test(n)) return 2;
   return country === 'US' ? 1 : 0;
-}
-
-/* ---- dates: US Eastern without a timezone library ---- */
-const DAY = 86_400_000;
-export const ymd = ms => new Date(ms).toISOString().slice(0, 10);
-const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
-export const addDays = (s, n) => ymd(parseYmd(s) + n * DAY);
-export const weekday = s => new Date(parseYmd(s)).getUTCDay();
-/* n-th Sunday of a month (n = 1, 2), as a day of the month */
-function nthSunday(y, m, n) {
-  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
-  return 1 + ((7 - first) % 7) + (n - 1) * 7;
-}
-/* Daylight time in the US: from 2:00 on the second Sunday of March to 2:00
-   on the first Sunday of November. */
-export function usDst(y, m, d, h = 12) {
-  if (m < 3 || m > 11) return false;
-  if (m > 3 && m < 11) return true;
-  if (m === 3) { const s = nthSunday(y, 3, 2); return d > s || (d === s && h >= 2); }
-  const e = nthSunday(y, 11, 1); return d < e || (d === e && h < 2);
-}
-/* "2026-12-09" + "14:00" in New York → epoch ms */
-export function etToUtc(day, hhmm) {
-  const [y, m, d] = day.split('-').map(Number);
-  const [h, mi] = String(hhmm).split(':').map(Number);
-  if (![y, m, d, h, mi].every(Number.isFinite)) return null;
-  return Date.UTC(y, m - 1, d, h + (usDst(y, m, d, h) ? 4 : 5), mi);
-}
-/* today's date in New York */
-export function etToday(now = Date.now()) {
-  const d = new Date(now);
-  const guess = now - (usDst(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()) ? 4 : 5) * 3_600_000;
-  return ymd(guess);
 }
 
 /* ---- the Fed's own schedule ---- */
@@ -193,8 +171,21 @@ async function getJson(url, fetcher) {
   if (!r.ok) throw new Error(new URL(url).hostname + ' ' + r.status);
   return r.json();
 }
-const nasdaqRows = (kind, q, fetcher) => getJson(NASDAQ + kind + '?date=' + q, fetcher)
-  .then(j => (j && j.data && j.data.rows) || []);
+/* how far the agencies' schedules are shown, in days */
+const OFFICIAL_AHEAD = 21;
+/* Three failures in a row pause Nasdaq's calendar for ten minutes: a build asks
+   it thirteen times, and each can hang for its whole timeout. One day failing
+   among answers is only that day. */
+const GATE = 'nasdaq-calendar', PAUSE_MS = 10 * 60_000, GIVE_UP = 3;
+let misses = 0;
+async function nasdaqRows(kind, q, fetcher) {
+  if (gatePaused(GATE)) throw new Error(gateState(GATE).err || 'nasdaq paused');
+  try {
+    const j = await getJson(NASDAQ + kind + '?date=' + q, fetcher);
+    gateOpen(GATE); misses = 0;
+    return (j && j.data && j.data.rows) || [];
+  } catch (e) { if (++misses >= GIVE_UP) { misses = 0; gateShut(GATE, (e && e.message) || e, PAUSE_MS); } throw e; }
+}
 
 /* In groups of four, so a cold build is not fifteen requests in the same instant */
 async function paced(items, fn, n = 4) {
@@ -204,7 +195,7 @@ async function paced(items, fn, n = 4) {
 }
 
 /* The tab's data: yesterday to six days out (New York days). */
-export async function calendarData({ now = Date.now(), fetcher = fetch, back = 1, ahead = 6 } = {}) {
+export async function calendarData({ now = Date.now(), fetcher = fetch, back = 1, ahead = 6, pick = 'auto' } = {}) {
   const today = etToday(now);
   const errors = {};
   const queries = [];
@@ -212,6 +203,8 @@ export async function calendarData({ now = Date.now(), fetcher = fetch, back = 1
   const days = [];
   for (let i = -back; i <= ahead; i++) days.push(addDays(today, i));
 
+  /* the console can pin the agencies' schedules; Nasdaq is then not asked */
+  const nasdaq = pick !== 'official';
   const [fedR, evR, ernR] = await Promise.all([
     remembered('fed', 12 * 3_600_000, async () => {
       const r = await fetcher(FED_URL, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(8000) });
@@ -220,22 +213,37 @@ export async function calendarData({ now = Date.now(), fetcher = fetch, back = 1
       if (!m.length) throw new Error('federalreserve.gov: no meetings found');
       return m;
     }).then(v => ({ v }), e => ({ e })),
-    paced(queries, q => remembered('ev:' + q, q <= addDays(today, 1) ? 10 * 60_000 : 2 * 3_600_000,
+    paced(nasdaq ? queries : [], q => remembered('ev:' + q, q <= addDays(today, 1) ? 10 * 60_000 : 2 * 3_600_000,
       () => nasdaqRows('economicevents', q, fetcher)).then(rows => ({ q, rows }))),
-    paced(days.filter(d => d >= today && weekday(d) % 6 !== 0), d => remembered('er:' + d, d === today ? 30 * 60_000 : 3 * 3_600_000,
+    paced(nasdaq ? days.filter(d => d >= today && weekday(d) % 6 !== 0) : [], d => remembered('er:' + d, d === today ? 30 * 60_000 : 3 * 3_600_000,
       () => nasdaqRows('earnings', d, fetcher)).then(rows => ({ d, rows }))),
   ]);
 
   const pages = evR.filter(r => r.status === 'fulfilled').map(r => r.value);
   if (pages.length < evR.length) errors.economic = `${evR.length - pages.length} of ${evR.length} days did not load`;
   const shift = measureShift(pages);
-  const first = days[0], last = days[days.length - 1];
-  const events = pages.flatMap(p => eventRows(p.q, p.rows, shift))
+  const first = days[0];
+  let last = days[days.length - 1];
+  let raw = pages.flatMap(p => eventRows(p.q, p.rows, shift)), via = '';
+  /* half the days or more missing: the agencies' whole week beats Nasdaq's holes */
+  if (pages.length * 2 <= queries.length && pick !== 'nasdaq') {
+    try {
+      /* no figures to wait for, so the dates further out are worth more */
+      last = addDays(today, OFFICIAL_AHEAD);
+      const years = [...new Set([today, last].map(d => +d.slice(0, 4)))];
+      const o = await remembered('official:' + years, 12 * 3_600_000, () => officialReleases(fetcher, years));
+      raw = o.events; via = 'official';
+      delete errors.economic;
+      if (o.failed.length) errors.agencies = o.failed.join(', ');
+    } catch (e) { errors.official = String((e && e.message) || e).slice(0, 120); if (!nasdaq) errors.economic = errors.official; }
+  }
+  const events = raw
     .filter(e => e.d >= first && e.d <= last)
     .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0) || ((a.t ?? -1) - (b.t ?? -1)) || b.imp - a.imp);
 
   const ern = ernR.filter(r => r.status === 'fulfilled').map(r => r.value);
   if (ern.length < ernR.length) errors.earnings = `${ernR.length - ern.length} of ${ernR.length} days did not load`;
+  if (!nasdaq) errors.earnings = 'Nasdaq is switched off';
   const earnings = ern.flatMap(x => earningRows(x.d, x.rows));
 
   let fomc = null;
@@ -250,8 +258,8 @@ export async function calendarData({ now = Date.now(), fetcher = fetch, back = 1
     };
   } else errors.fomc = String(fedR.e && fedR.e.message || fedR.e).slice(0, 120);
 
-  return { at: now, today, days, shift, events, earnings, fomc, errors };
+  return { at: now, today, days, shift, events, earnings, fomc, errors, ...(via ? { via } : {}) };
 }
 
 /* tests start each case from an empty memory */
-export function _resetCalendar() { mem.clear(); }
+export function _resetCalendar() { mem.clear(); gateOpen(GATE); misses = 0; }

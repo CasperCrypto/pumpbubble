@@ -61,7 +61,7 @@ on its index already live on Kalshi and Robinhood — retail crypto distribution
 |---|---|---|
 | **Pons (Robinhood Chain)** | Nothing else ranks the chain; our map is its live chart and swap | a link from their site as the chain's live map; co-announcement |
 | **Base ecosystem projects** | the Base map, buy alerts for their groups | link, co-post |
-| **pump.fun creators and communities** | free buy bot, captcha, gold bubble for an hour on setup | install the bot (the distribution) |
+| **pump.fun creators and communities** | free buy bot, captcha, 101 free Tap wars taps on setup | install the bot (the distribution) |
 
 ## First messages (send from the operator's own accounts)
 

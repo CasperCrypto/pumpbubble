@@ -140,3 +140,28 @@ challenge, and not the API they offer); issuers' own sites one by one (Grayscale
 challenges, Fidelity 400, Invesco 406, VanEck redirects, iShares' "CSV" link returns its HTML page —
 and twenty sites would be twenty parsers). TFTC publishes Bitcoin only; there is no open Ether file
 (its `/ethereum-etf-flows/` paths 404), so Ether and the rest still need the SoSoValue key.
+
+## Backups and the calendar's schedules (`src/backup.mjs`, `src/releases.mjs`)
+
+| Data | Source | Terms, as read on 2026-12-21 |
+|---|---|---|
+| Stock prices, the day's change, volume | Yahoo Finance's spark endpoint | unofficial and undocumented, as the chart endpoint already used; no licence to redistribute |
+| Which companies there are, share counts (once a day) | Nasdaq's stock screener | keyless; refuses Cloudflare at times (520 from about 2026-12-17) |
+| Crypto prices when CoinPaprika refuses | Hyperliquid `info` (`metaAndAssetCtxs`), its oracle price | keyless, as the Perps tab |
+| CPI, PPI, jobs report, JOLTS dates | [Bureau of Labor Statistics](https://www.bls.gov/schedule/2027/home.htm), the yearly schedule page | US government work, public domain; asks automated readers to identify themselves |
+| GDP, PCE, trade dates | Bureau of Economic Analysis, `release_dates.json` | US government work, public domain |
+| Retail sales, durable goods, housing dates | [Census Bureau](https://www.census.gov/economic-indicators/calendar-listview.html) | US government work, public domain |
+
+**Two sources the site already uses are free for personal use only, and need the operator's decision:**
+
+- **CoinPaprika** (Crypto, Compute's coins): its free plan is "Personal use
+  only"; commercial use starts at $99 a month and asks for a visible "Powered by CoinPaprika".
+- **DefiLlama** (Chains, Launchpads, Prediction, on-chain casinos, Crypto's 1M and 1Y): its free API is
+  for personal, non-commercial use and bars republishing the data without permission, with liquidated
+  damages of up to $100,000 a violation written into the terms. **Ask for written permission.**
+
+**Not used, and why**: DexPaprika (ranks a whole chain in one request, but its free tier is
+non-commercial and wants a visible credit); CoinLore (DOGE missing, USDe at three times its size);
+Alpha Vantage (25 requests a day); Finnhub (personal use only); Forex Factory's weekly file (its terms
+page answers 403, so they could not be read). **No free source that permits it lists upcoming
+earnings**, so that view is empty while Nasdaq refuses.

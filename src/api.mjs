@@ -31,6 +31,8 @@ import { deliveryAuth as heliusAuth } from './helius.mjs';
 import { solPolling } from './solwatch.mjs';
 import { sweepCasinos, loadHot as loadCasinoHot, totals as casinoTotals } from './casinos.mjs';
 import { discover } from './rhchain.mjs';
+import { SWITCHES, loadSwitches, setSwitch, flippedAt } from './feedswitch.mjs';
+import { gateState } from './gate.mjs';
 import { refreshUniverse, sweep as baseSweep, seed as baseSeed, loadCache as baseCache } from './basechain.mjs';
 import { refreshFlows } from './flows.mjs';
 import { buildTrending, mergeMovers, TREND_SOURCES } from './trending.mjs';
@@ -47,8 +49,8 @@ import {
   applyWindows as applyCryptoWin,
   refreshWindows as refreshCryptoWin,
 } from './cryptowin.mjs';
-import { SOURCES, DEFAULT_SOURCE, sourceOf, aliasOf, publicSources, setCoingeckoKey } from './sources.mjs';
-import { gpuBoard, COMPUTE_STOCKS, computeCgIds, gpuFeed, HIST_KEY as GPU_HIST_KEY } from './compute.mjs';
+import { SOURCES, DEFAULT_SOURCE, sourceOf, aliasOf, publicSources, setCoingeckoKey, stockSyms, refreshStockList } from './sources.mjs';
+import { gpuBoard, computeCgIds, gpuFeed, HIST_KEY as GPU_HIST_KEY } from './compute.mjs';
 import { mapPayload } from './computemap.mjs';
 import { MINERALS } from './minerals.mjs';
 import { MINERAL_SITES } from './mineralsites.mjs';
@@ -697,8 +699,8 @@ async function etfSnapshot(ctx) {
    earnings, drawn as a table from `calendar`. Each upstream read is
    remembered on its own clock inside calendar.mjs; a build that reads
    nothing at all throws, so the snapshot keeps its last good copy. */
-async function calendarSnapshot() {
-  const cal = await calendarData();
+async function calendarSnapshot(ctx) {
+  const cal = await calendarData({ pick: (await loadSwitches(ctx.store)).calendar });
   if (!cal.events.length && !cal.earnings.length && !cal.fomc) throw new Error('calendar: every read failed');
   return {
     ts: Date.now(), sol: 0, count: 0, enriched: 0, withArt: 0, sampleArt: '', solid: 0, signed: true,
@@ -800,6 +802,9 @@ const TABLE_FEED = id => id === 'etf' || id === 'calendar' || id === 'calls' || 
 async function snapshot(ctx, source, force = false) {
   const src = typeof source === 'string' ? sourceOf(source) : (source || sourceOf(DEFAULT_SOURCE));
   const cache = cacheFor(src.id);
+  /* the source was changed in the console: copies from before it do not count */
+  const flip = await flippedAt(ctx.store, src.id);
+  if (flip > (cache.flip || 0)) { cache.flip = flip; cache.at = 0; cache.retryAt = 0; }
   const now = Date.now();
   /* Each source sets its own lifetime. pump.fun tolerates a 10s poll; the free
      GeckoTerminal and CoinGecko tiers are ~30 requests a minute shared across
@@ -826,7 +831,7 @@ async function snapshot(ctx, source, force = false) {
         /* Same rule on the way in. A namespace written by an older build may
            still hold an empty snapshot, and reading it back would reinstate
            exactly the outage the write guard exists to prevent. */
-        if (saved && saved.tokens && saved.tokens.length && Date.now() - saved.ts < ttl) {
+        if (saved && saved.tokens && saved.tokens.length && Date.now() - saved.ts < ttl && saved.ts > flip) {
           cache.data = saved; cache.at = Date.now(); cache.err = null;
           return saved;
         }
@@ -901,7 +906,7 @@ async function snapshot(ctx, source, force = false) {
         : src.id === 'etf'
         ? await etfSnapshot(ctx)
         : src.id === 'calendar'
-        ? await calendarSnapshot()
+        ? await calendarSnapshot(ctx)
         : src.id.startsWith('callers-')
         ? await callersSnapshot(ctx, src.id.slice(8))
         : src.id.startsWith('kols-')
@@ -1736,7 +1741,8 @@ export async function handle(req, ctx) {
       return jsonCompact({
         ok: true,
         ts: snap.ts,
-        age: Date.now() - snap.ts,
+        /* a swept chain is as old as its middle price, not as its build (dataAt) */
+        age: Date.now() - (snap.dataAt || snap.ts),
         sol: snap.sol,
         source: snap.source,
         sourceLabel: snap.sourceLabel,
@@ -1777,7 +1783,9 @@ export async function handle(req, ctx) {
         events: snap.events || undefined,
         arena: snap.arena || undefined,
         goldShare: goldShare(visibleSet(tokens, byMint)),
-        stale: Date.now() - snap.ts > SNAPSHOT_TTL * 3,
+        /* a swept chain's middle price is some minutes old by design; past a
+           quarter of an hour the sweep is being refused */
+        stale: snap.dataAt ? Date.now() - snap.dataAt > 15 * 60_000 : Date.now() - snap.ts > SNAPSHOT_TTL * 3,
         /* why a feed is older than its lifetime: its last build's error, query strings cut */
         buildError: cacheFor(src.id).err && Date.now() - snap.ts > (src.ttl || SNAPSHOT_TTL)
           ? String(cacheFor(src.id).err).replace(/\?\S*/g, '').slice(0, 120) : undefined,
@@ -2775,13 +2783,18 @@ export async function handle(req, ctx) {
        monthly and yearly change; see src/stockwin.mjs for why it is gradual. */
     if (path === '/api/stocks/windows') {
       try {
-        const snap = await snapshot(ctx, sourceOf('stocks'));
-        const syms = (snap.tokens || []).map(t => t.sym).filter(Boolean);
         /* the Compute tab's companies too — half of them sit below the top 300 */
-        const all = [...new Set([...syms, ...Object.values(COMPUTE_STOCKS).flat()])];
-        return json({ ok: true, ...(await refreshWindows(ctx.store, all)) });
+        return json({ ok: true, ...(await refreshWindows(ctx.store, await stockSyms(ctx.store))) });
       } catch (e) {
         return json({ ok: false, error: String(e && e.message || e) }, 502);
+      }
+    }
+    /* Called by cron: which companies the Stocks tab prices, once a day. */
+    if (path === '/api/stocks/list') {
+      try {
+        return json({ ok: true, ...(await refreshStockList(ctx.store)) });
+      } catch (e) {
+        return json({ ok: false, error: String(e && e.message || e).replace(/\?\S*/g, '').slice(0, 160) }, 502);
       }
     }
 
@@ -2901,14 +2914,16 @@ export async function handle(req, ctx) {
           } catch { /* stats are a nice-to-have, not a reason to fail */ }
 
           const feeds = [];
-          for (const id of ['pumpfun', 'majors', 'stocks', 'robinhood', 'base']) {
+          for (const id of ['pumpfun', 'majors', 'stocks', 'compute', 'robinhood', 'base', 'calendar']) {
             try {
               const snap = await snapshot(ctx, sourceOf(id));
               const toks = snap.tokens || [];
               feeds.push({
                 id, tokens: toks.length,
                 solid: toks.filter(t => t.solid).length,
-                age: Date.now() - (snap.ts || Date.now()),
+                age: Date.now() - (snap.dataAt || snap.ts || Date.now()),
+                via: snap.upstream || (snap.calendar && snap.calendar.via) || '',
+                error: String(cacheFor(sourceOf(id).id).err || '').replace(/\?\S*/g, '').slice(0, 140),
               });
             } catch { feeds.push({ id, tokens: 0, solid: 0, age: null }); }
           }
@@ -2936,6 +2951,8 @@ export async function handle(req, ctx) {
               treasury: ctx.env.TREASURY_WALLET || '',
             },
             traffic, feeds,
+            switches: { now: await loadSwitches(ctx.store), options: SWITCHES,
+              paused: Object.fromEntries(['nasdaq-screener', 'nasdaq-calendar', 'coinpaprika'].map(g => [g, gateState(g)])) },
             ads: await readAds(),
             boosts: all.slice(-40).reverse(),
             orders: await (async () => {
@@ -2959,6 +2976,13 @@ export async function handle(req, ctx) {
             token: (await ctx.store.get('ourtoken')) || null,
             seeds, xbot, tg,
           });
+        }
+
+        if (action === 'feed.switch') {
+          try {
+            const now = await setSwitch(ctx.store, String(body.feed || ''), String(body.value || ''));
+            return json({ ok: true, now });
+          } catch (e) { return json({ ok: false, error: String(e && e.message || e).slice(0, 160) }, 400); }
         }
 
         if (action === 'ad.add') {

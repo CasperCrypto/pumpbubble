@@ -25,8 +25,8 @@ console.log('\nthe map');
   const a = '0x' + 'a'.repeat(40), b = '0x' + 'b'.repeat(40);
   const store = { m: new Map([
     ['basechain', { live: {
-      [a]: { sym: 'AAA', name: 'A', img: 'https://dex.example/a.png', mcap: 2e6, pc: { h24: 1 } },
-      [b]: { sym: 'BBB', name: 'B', img: '', mcap: 1e6, pc: { h24: 2 } },
+      [a]: { sym: 'AAA', name: 'A', img: 'https://dex.example/a.png', mcap: 2e6, pc: { h24: 1 }, at: Date.now() },
+      [b]: { sym: 'BBB', name: 'B', img: '', mcap: 1e6, pc: { h24: 2 }, at: Date.now() },
     }, dead: {}, seeds: [], cursor: 0, at: 1 }],
     ['baseuni', { at: 1, addrs: [a, b], logos: { [a]: '1/a.png', [b]: '2/b.png' } }],
   ]), async get(k) { return this.m.get(k) ?? null; }, async put(k, v) { this.m.set(k, v); } };

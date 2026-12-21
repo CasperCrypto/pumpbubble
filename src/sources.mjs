@@ -21,10 +21,14 @@
 import { tradersFor } from './traders.mjs';
 import { smartMoney } from './smartmoney.mjs';
 import { normalizeCoin, fetchPumpCoins, fetchPumpFeed, fetchFresh, feedVia, fastImage, clean, txnsOf } from './core.mjs';
-import { loadRegistry, discover, priceAll, prune } from './rhchain.mjs';
+import { loadRegistry, discover } from './rhchain.mjs';
+import { freshRecs } from './chainsweep.mjs';
+import { gated } from './gate.mjs';
+import { withBackup, keepBasis, loadBasis, basisOf, yahooStocks, hyperliquidCoins, stockLogo, coinLogo,
+  STOCK_BASIS, COIN_BASIS } from './backup.mjs';
 import { baseTokens } from './basechain.mjs';
 import { chainTokens, padTokens, predictionTokens, casinoTokens } from './flows.mjs';
-import { pickCompute } from './compute.mjs';
+import { pickCompute, COMPUTE_STOCKS, COMPUTE_TOKENS } from './compute.mjs';
 import { perpTokens } from './perps.mjs';
 
 const CG = 'https://api.coingecko.com/api/v3';
@@ -92,8 +96,10 @@ function memo(load) {
   };
 }
 
+/* A refusal pauses it for five minutes (src/gate.mjs): 402 is a quota per IP,
+   and the IP is shared. */
 const paprikaRows = memo(async () => {
-  const rows = await jget(PAPRIKA, 15000);
+  const rows = await gated('coinpaprika', 5 * 60_000, () => jget(PAPRIKA, 15000));
   if (!Array.isArray(rows)) return [];
 
   return rows
@@ -110,8 +116,7 @@ const paprikaRows = memo(async () => {
            403 to everyone since 2026-10 (the tab had no art at all). CoinCap
            covers 170 of the top 250; what it lacks is mostly wrapped and
            staked versions, which get a letter rather than a borrowed logo. */
-        rawImg: /^[A-Za-z0-9.]{1,12}$/.test(String(c.symbol))
-          ? 'https://assets.coincap.io/assets/icons/' + encodeURIComponent(String(c.symbol).toLowerCase()) + '@2x.png' : '',
+        rawImg: coinLogo(c.symbol),
         img: '',
         mcap,
         ath: 0,
@@ -140,12 +145,30 @@ const paprikaRows = memo(async () => {
     .filter(Boolean);
 });
 
-async function paprikaMarkets(limit = 250) {
-  return (await paprikaRows())
-    .slice()
-    .sort((a, b) => b.mcap - a.mcap)
-    .slice(0, limit)
-    .map(t => ({ ...t, pc: { ...t.pc } }));
+async function paprikaMarkets(limit = 250, store = null) {
+  const all = await paprikaRows();
+  if (!all.length) throw new Error('coinpaprika: no coins');
+  const top = all.slice().sort((a, b) => b.mcap - a.mcap).slice(0, limit);
+  await keepBasis(store, COIN_BASIS, () => basisOf(top, all.filter(isComputeCoin)));
+  return top.map(t => ({ ...t, pc: { ...t.pc } }));
+}
+const COMPUTE_CP = new Set(COMPUTE_TOKENS.map(t => 'cg:' + t.cp));
+const isComputeCoin = t => COMPUTE_CP.has(t.id);
+const coinBasis = store => loadBasis(store, COIN_BASIS, { tab: 'majors', compute: isComputeCoin, list: up => !up.includes('hyperliquid') });
+
+/* Crypto: CoinPaprika, or Hyperliquid's prices over its last list once that is
+   an hour old (src/backup.mjs). */
+function majorsFeed(store) {
+  return withBackup({
+    store, feed: 'crypto', snap: 'majors', wait: 60 * 60_000,
+    via: v => { feedVia.majors = v; },
+    main: () => paprikaMarkets(250, store),
+    backup: async () => {
+      const b = await coinBasis(store);
+      if (!b) throw new Error('no list to price');
+      return hyperliquidCoins(b.rows.filter(r => r.top));
+    },
+  });
 }
 
 
@@ -162,57 +185,50 @@ async function paprikaMarkets(limit = 250) {
    So the ranking authority is DexScreener, which knows exactly which tokens
    have a pool and what they are worth. What DexScreener does not offer is a
    chain-wide listing, so the *addresses* are accumulated in KV a few per tick
-   (src/rhchain.mjs) and this prices whatever has been found so far.
+   (src/rhchain.mjs), and each tick prices a slice of them. The map reads what
+   was priced: until 2026-12-21 it priced all nine hundred itself, and a build
+   DexScreener half-refused left the tab on a copy seventeen hours old.
 
    Nothing without a pool survives: a market cap for a token nobody can trade
    is a number with nothing behind it. */
 
 async function robinhoodTokens(store, limit = 220) {
   if (!store) return [];
-
   let reg = await loadRegistry(store);
   /* First run on a cold namespace: discover once inline rather than serve an
      empty map until the next cron tick. */
   if (!reg.addrs.length) {
     try { await discover(store); reg = await loadRegistry(store); } catch { return []; }
   }
-  if (!reg.addrs.length) return [];
-
-  /* Seeds first: a hand-added token is in the map even if discovery has not
-     reached it and even if the address cap is full. */
-  const addrs = [...new Set([...(reg.seeds || []), ...reg.addrs])];
-  const priced = await priceAll(addrs);
   const rows = [];
-
-  for (const [addr, p] of priced) {
-    const sym = clean(p.baseToken && p.baseToken.symbol, 12);
-    const mcap = num(p.marketCap) || num(p.fdv);
-    if (!sym || !(mcap > 0)) continue;
-
-    const pc = p.priceChange || {};
+  for (const [addr, v] of freshRecs(reg.live)) {
+    const sym = clean(v.sym, 12);
+    if (!sym) continue;
+    const pc = v.pc || {};
     rows.push({
       id: 'rh:' + addr,
       mint: '',                        // no Solana mint; the contract is the id
       chain: 'robinhood',
       addr,
       sym,
-      name: clean((p.baseToken && p.baseToken.name) || sym, 48) || sym,
-      rawImg: (p.info && typeof p.info.imageUrl === 'string') ? p.info.imageUrl : '',
+      name: clean(v.name || sym, 48) || sym,
+      rawImg: v.img || '',
       img: '',
-      mcap,
+      mcap: v.mcap,
       ath: 0,
-      vol: num(p.volume && p.volume.h24),
-      liq: num(p.liquidity && p.liquidity.usd),
-      price: num(p.priceUsd),
-      created: num(p.pairCreatedAt),
-      txns: txnsOf(p),
-      volH1: num(p.volume && p.volume.h1),
+      vol: v.vol,
+      liq: v.liq,
+      price: v.price,
+      created: v.created,
+      txns: v.txns || null,
+      volH1: v.volH1 || 0,
       /* Absent stays absent. DexScreener omits a window entirely when nothing
          traded in it, and a zero there would claim the price held still. */
       pc: {
         m5: pick(pc.m5), h1: pick(pc.h1), h6: pick(pc.h6), h24: pick(pc.h24),
         d7: null, d30: null, y1: null,
       },
+      at: v.at,                        // when it was priced; buildSnapshot dates the feed by it
     });
   }
 
@@ -233,9 +249,6 @@ async function robinhoodTokens(store, limit = 220) {
     const copies = prev.copies + 1;
     byTicker.set(k, t.liq > prev.liq ? { ...t, copies } : { ...prev, copies });
   }
-
-  /* Addresses that never priced are dead weight against the registry cap. */
-  try { await prune(store, priced); } catch { /* not worth failing a map over */ }
 
   return [...byTicker.values()].sort((x, y) => y.mcap - x.mcap).slice(0, limit);
 }
@@ -275,7 +288,8 @@ export const SOURCES = {
        number of isolates Cloudflare happens to be running. Market caps of this
        size do not move meaningfully in five minutes. */
     chain: 'cg', ttl: 180_000, shared: true, enrich: false, boostable: false, quality: 'major',
-    fetch: () => paprikaMarkets(250),
+    fetch: majorsFeed,
+    upstream: () => feedVia.majors || undefined,
   },
   /* Listed companies. Not boostable for the same reason majors are not: a boost
      is paid in SOL against a Solana mint, and Apple does not have one. */
@@ -286,7 +300,8 @@ export const SOURCES = {
        shared through KV so cold isolates do not each fetch their own. */
     chain: 'stock', ttl: 600_000, shared: true, enrich: false,
     boostable: false, quality: 'major',
-    fetch: () => nasdaqStocks(300),
+    fetch: stocksFeed,
+    upstream: () => feedVia.stocks || undefined,
   },
   /* The Compute tab: what a GPU hour costs (src/compute.mjs, read in the
      route on its own clock) above bubbles for compute tokens and the companies
@@ -297,7 +312,8 @@ export const SOURCES = {
     id: 'compute', label: 'Compute', group: 'Compute',
     chain: 'mixed', ttl: 600_000, shared: true, enrich: false,
     boostable: false, quality: 'major', history: false,
-    fetch: () => computeAssets(),
+    fetch: computeAssets,
+    upstream: () => feedVia.compute || undefined,
   },
   /* Where trading is happening, by chain. Sized by 24h DEX volume rather than
      TVL: TVL is money parked, volume is money moving, and the question is where
@@ -517,8 +533,7 @@ export const SOURCES = {
      an ERC-20 on an L2 does not have one. */
   robinhood: {
     id: 'robinhood', label: 'Robinhood', group: 'Robinhood Chain',
-    /* Two minutes. A build is four Blockscout pages plus seven DexScreener
-       batches, and shared through KV so cold isolates do not each pay it. */
+    /* Three minutes. A build only reads what the cron tick has priced. */
     /* enrich is off: DexScreener already supplied every number here, so the
        generic pass would repeat the same requests to answer the same thing. */
     chain: 'robinhood', ttl: 180_000, shared: true, enrich: false,
@@ -585,7 +600,7 @@ const UNTRUSTED = /depositary|ADR|preferred|warrant|rights?|units?|trackin
    marked `untrusted`: the Stocks tab drops it exactly as before, and Compute
    admits only the one-share ADSs it names (ADS_OK in src/compute.mjs). */
 const nasdaqRows = memo(async () => {
-  const j = await jget(NASDAQ + '?tableonly=true&limit=6000&offset=0&download=true', 15000);
+  const j = await gated('nasdaq-screener', 10 * 60_000, () => jget(NASDAQ + '?tableonly=true&limit=6000&offset=0&download=true', 15000));
   const rows = (j && j.data && (j.data.rows || (j.data.table && j.data.table.rows))) || [];
 
   return rows
@@ -608,11 +623,13 @@ const nasdaqRows = memo(async () => {
            Parqet's CDN, used until then, began answering a Cloudflare block
            page to every symbol. 58 of the top 60 resolve; share classes are
            written BRK-B, where Nasdaq writes BRK/B. */
-        rawImg: 'https://financialmodelingprep.com/image-stock/' + encodeURIComponent(sym.replace(/\//g, '-')) + '.png',
+        rawImg: stockLogo(sym),
         img: '',
         mcap,
         ath: 0,
-        vol: money(r.volume),
+        /* dollars, like every other tab: the screener counts shares, and until
+           2026-12-21 the card printed AAPL's 55M shares as "$55.2M" */
+        vol: money(r.volume) * money(r.lastsale),
         price: money(r.lastsale),
         /* A daily percentage is the only change this feed carries. The shorter
            windows are null, not zero: zero is a claim that the stock has not
@@ -635,8 +652,50 @@ const nasdaqRows = memo(async () => {
     .filter(Boolean);
 });
 
-async function nasdaqStocks(limit = 300) {
-  const out = (await nasdaqRows())
+async function nasdaqStocks(limit = 300, store = null) {
+  const all = await nasdaqRows();
+  if (!all.length) throw new Error('nasdaq: no companies');
+  const top = topCompanies(all, limit);
+  await keepBasis(store, STOCK_BASIS, () => basisOf(top, all.filter(isComputeStock)));
+  return top;
+}
+const COMPUTE_SYMS = new Set(Object.values(COMPUTE_STOCKS).flat());
+const isComputeStock = t => String(t.id).startsWith('stock:') && COMPUTE_SYMS.has(t.sym);
+const stockBasis = store => loadBasis(store, STOCK_BASIS, { tab: 'stocks', compute: isComputeStock, list: up => !up || up.includes('nasdaq') });
+
+/* Stocks: Yahoo's prices over the companies Nasdaq lists; Nasdaq's own when
+   Yahoo refuses and the last copy is half an hour old (src/backup.mjs). */
+async function yahooOver(store, keep) {
+  const b = await stockBasis(store);
+  if (!b) throw new Error('no company list yet');
+  return yahooStocks(b.rows.filter(keep));
+}
+function stocksFeed(store) {
+  return withBackup({
+    store, feed: 'stocks', snap: 'stocks', wait: 30 * 60_000,
+    via: v => { feedVia.stocks = v || 'yahoo'; },
+    main: () => yahooOver(store, r => r.top),
+    backup: () => nasdaqStocks(300, store),
+  });
+}
+/* What the long-window job asks about: the tab's companies and Compute's. Off
+   the list rather than off a snapshot, whose build is fifteen requests in an
+   invocation that is about to make thirty. */
+export async function stockSyms(store) {
+  const b = await stockBasis(store);
+  return [...new Set([...(b ? b.rows.map(r => r.sym) : []), ...COMPUTE_SYMS])];
+}
+/* The cron's: the company list, read from Nasdaq once a day. Until Nasdaq
+   answers, the last list stands (45 days at most). */
+export async function refreshStockList(store, now = Date.now()) {
+  const b = await stockBasis(store);
+  if (b && now - b.at < 24 * 3_600_000) return { fresh: true, companies: b.rows.length };
+  const top = await nasdaqStocks(300, store);
+  return { refreshed: top.length };
+}
+
+function topCompanies(all, limit) {
+  const out = all
     .filter(t => !t.untrusted)
     .map(t => ({ ...t, pc: { ...t.pc } }))
     .sort((a, b) => b.mcap - a.mcap);
@@ -658,12 +717,25 @@ async function nasdaqStocks(limit = 300) {
    companies that sell compute from the screener (src/compute.mjs names them
    all). Half a map is worse than the last whole one, so a side that comes
    back empty fails the build and the snapshot keeps its last good copy. */
-async function computeAssets() {
-  const [coins, stocks] = await Promise.all([paprikaRows(), nasdaqRows()]);
+const some = async (read, who) => { const r = await read(); if (!r.length) throw new Error(who + ': empty'); return r; };
+async function computeAssets(store) {
+  /* Each side has its own main and backup, so Nasdaq refusing no longer stops
+     the coins and CoinPaprika refusing no longer stops the companies: until
+     2026-12-21 one of them failing kept the whole tab on a four-day-old copy. */
+  const via = {};
+  const side = (feed, wait, main, backup) => withBackup({ store, feed, snap: 'compute', wait, main, backup, via: v => { via[feed] = v; } });
+  const [coins, stocks] = await Promise.all([
+    side('crypto', 60 * 60_000, () => some(paprikaRows, 'coinpaprika'), async () => {
+      const b = await coinBasis(store);
+      return b ? hyperliquidCoins(b.rows.filter(isComputeCoin)) : [];
+    }),
+    side('stocks', 30 * 60_000, () => yahooOver(store, isComputeStock), () => some(nasdaqRows, 'nasdaq')),
+  ]);
   const rows = pickCompute(coins, stocks);
   if (!rows.some(t => t.grp === 'tokens') || !rows.some(t => t.grp !== 'tokens')) {
     throw new Error('compute: ' + (coins.length ? 'no stocks' : 'no coins'));
   }
+  feedVia.compute = [via.stocks || 'yahoo', via.crypto].filter(Boolean).join('+');
   return rows;
 }
 

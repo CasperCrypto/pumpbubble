@@ -23,7 +23,7 @@
    So discovery is accumulated rather than fetched. Each cron tick spends a few
    requests widening a registry of addresses — Blockscout's priced head, plus
    one rotating DexScreener search — and the registry is what the map is built
-   from. DexScreener then prices whatever is in it, and *that* is the ranking:
+   from. DexScreener then prices it, a slice a tick (src/chainsweep.mjs), and *that* is the ranking:
    a real market cap for a token that really trades, rather than whichever list
    happened to be sortable.
 
@@ -32,8 +32,9 @@
    ========================================================================== */
 
 const BLOCKSCOUT = 'https://robinhoodchain.blockscout.com/api/v2';
-const DEXS = 'https://api.dexscreener.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0';
+
+import { sweepTick, recsFromSnap, tooSoon } from './chainsweep.mjs';
 
 export const KEY = 'rhchain';
 
@@ -157,12 +158,16 @@ async function fromSearch(term, cursor, pages = PAGES_PER_TICK) {
   return { addrs, syms, next, ok: ok > 0 };
 }
 
-const EMPTY = { addrs: [], syms: [], seeds: [], at: 0, term: 0, cursor: null };
+/* `live` and `dead` are the sweep's (src/chainsweep.mjs): what each address was
+   last priced at, and which ones DexScreener answered "no pool" for. They ride
+   in the registry's own record so discovery and pricing cost one write a tick
+   between them — the free plan has a thousand a day for everything. */
+const EMPTY = { addrs: [], syms: [], seeds: [], at: 0, term: 0, cursor: null, live: {}, dead: {}, sweepCursor: 0 };
 
 export async function loadRegistry(store) {
   try {
     const r = await store.get(KEY);
-    if (!Array.isArray(r && r.addrs)) return { ...EMPTY };
+    if (!Array.isArray(r && r.addrs)) return { ...EMPTY, live: {}, dead: {} };
     return {
       addrs: r.addrs, syms: Array.isArray(r.syms) ? r.syms : [],
       /* Hand-added addresses. Discovery pages through a chain where any one
@@ -170,8 +175,11 @@ export async function loadRegistry(store) {
          reached; these jump the queue and are never pruned. */
       seeds: Array.isArray(r.seeds) ? r.seeds : [],
       at: r.at || 0, term: r.term || 0, cursor: r.cursor || null,
+      live: r.live && typeof r.live === 'object' ? r.live : {},
+      dead: r.dead && typeof r.dead === 'object' ? r.dead : {},
+      sweepCursor: r.sweepCursor || 0,
     };
-  } catch { return { ...EMPTY }; }
+  } catch { return { ...EMPTY, live: {}, dead: {} }; }
 }
 
 /* Fixed vocabulary first, then every ticker already found. */
@@ -187,14 +195,24 @@ function termsFor(reg) {
   return out;
 }
 
-/* Widen the registry by one tick's worth. Returns counts so a scheduled run
-   says what it did rather than reporting silent success. */
-export async function discover(store) {
-  const reg = await loadRegistry(store);
+/* An address with no pool is not looked for again for three days: at the cap it
+   gives up its place, and discovery would only hand it straight back. */
+const DEAD_FORGET = 3 * 24 * 60 * 60 * 1000;
+
+/* Widen the registry by one tick's worth. Changes `reg` in place and returns
+   counts, so a scheduled run says what it did rather than reporting silent
+   success. */
+export async function widen(reg, now = Date.now()) {
+  for (const [a, at] of Object.entries(reg.dead)) if (now - at > DEAD_FORGET) delete reg.dead[a];
+  /* The registry sat full at 900 on 2026-12-21, so discovery had stopped: it
+     was only ever pruned after a build DexScreener answered in full. An
+     address known to have no pool now makes room for one that might. */
+  const pinned = new Set(reg.seeds);
+  if (reg.addrs.length >= MAX_REGISTRY * 0.9) reg.addrs = reg.addrs.filter(a => pinned.has(a) || !reg.dead[a]);
+
   const seen = new Set(reg.addrs);
   const syms = new Set(reg.syms);
   const before = seen.size;
-
   const terms = termsFor(reg);
   const term = terms[(reg.term || 0) % terms.length];
   const cold = !reg.addrs.length;
@@ -205,10 +223,9 @@ export async function discover(store) {
        not nearly empty. */
     fromSearch(term, reg.cursor, cold ? 6 : PAGES_PER_TICK),
   ]);
-
-  for (const a2 of [...head, ...found.addrs]) {
+  for (const a of [...head, ...found.addrs]) {
     if (seen.size >= MAX_REGISTRY) break;
-    seen.add(a2);
+    if (!reg.dead[a]) seen.add(a);
   }
   /* Tickers are kept past the address cap: they are what the next search is
      made of, and they cost almost nothing to store. */
@@ -222,23 +239,31 @@ export async function discover(store) {
      whether the cursor admits it or not, and a failed request has too. */
   const gained = seen.size - before;
   const more = !!found.next && found.ok && gained > 0;
-  const next = {
-    addrs: [...seen],
-    syms: [...syms],
-    at: Date.now(),
-    term: more ? (reg.term || 0) : (((reg.term || 0) + 1) % Math.max(1, terms.length)),
-    cursor: more ? found.next : null,
-  };
-  try { await store.put(KEY, next); } catch { /* next tick retries */ }
-  return {
-    known: next.addrs.length, added: gained,
-    term, more, pool: terms.length,
-  };
+  reg.addrs = [...seen];
+  reg.syms = [...syms];
+  reg.at = now;
+  reg.term = more ? (reg.term || 0) : (((reg.term || 0) + 1) % Math.max(1, terms.length));
+  reg.cursor = more ? found.next : null;
+  return { known: reg.addrs.length, added: gained, term, more, pool: terms.length };
 }
 
-/* Drop what turned out to have no market, so the cap holds tokens that exist
-   rather than the first nine hundred addresses discovery happened to see. A
-   token with no pool cannot be bought and has no price to show. */
+/* One cron tick: find a few more addresses, price a slice of the known ones,
+   and save both in one write. */
+export async function discover(store, { now = Date.now(), fetcher } = {}) {
+  const reg = await loadRegistry(store);
+  if (tooSoon(reg.at, now)) return { skipped: 'ran a moment ago' };
+  const found = await widen(reg, now);
+  /* the first sweep starts from the tokens the map already shows */
+  if (!Object.keys(reg.live).length) {
+    try { reg.live = recsFromSnap(await store.get('snap:robinhood')); } catch { reg.live = {}; }
+  }
+  const cache = { live: reg.live, dead: reg.dead, seeds: reg.seeds, cursor: reg.sweepCursor };
+  const { changed, ...swept } = await sweepTick('robinhood', cache, reg.addrs, { now, ...(fetcher ? { fetcher } : {}) });
+  reg.sweepCursor = cache.cursor;
+  try { await store.put(KEY, reg); } catch { /* next tick retries */ }
+  return { ...found, sweep: swept };
+}
+
 /* Pin an address so it is always in the map, whatever discovery has reached. */
 export async function seed(store, addrs) {
   const reg = await loadRegistry(store);
@@ -249,53 +274,4 @@ export async function seed(store, addrs) {
   const next = { ...reg, seeds: [...seeds], addrs: [...all] };
   await store.put(KEY, next);
   return { seeds: next.seeds.length, added: seeds.size - (reg.seeds || []).length };
-}
-
-export async function prune(store, priced) {
-  const reg = await loadRegistry(store);
-  if (reg.addrs.length < MAX_REGISTRY * 0.9) return { pruned: 0 };
-  const pinned = new Set(reg.seeds || []);
-  const keep = reg.addrs.filter(a => priced.has(a) || pinned.has(a));
-  if (!keep.length) return { pruned: 0 };
-  const pruned = reg.addrs.length - keep.length;
-  try { await store.put(KEY, { ...reg, addrs: keep }); } catch { return { pruned: 0 }; }
-  return { pruned };
-}
-
-/* Price everything in the registry, thirty at a time, and keep only what
-   actually trades. DexScreener is the authority here: a token it has no pool
-   for cannot be bought, and a market cap for it would be a number with nothing
-   behind it. */
-export async function priceAll(addrs, report) {
-  const batches = [];
-  for (let i = 0; i < addrs.length; i += 30) batches.push(addrs.slice(i, i + 30));
-
-  let ok = 0, bad = 0, why = '';
-  const best = new Map();
-  for (let i = 0; i < batches.length; i += 4) {
-    const group = batches.slice(i, i + 4);
-    const res = await Promise.allSettled(group.map(b =>
-      jget(DEXS + '/tokens/v1/robinhood/' + b.join(','), 8000)));
-    for (const r of res) {
-      if (r.status !== 'fulfilled' || !Array.isArray(r.value)) {
-        bad++;
-        const m = String((r.reason && r.reason.message) || r.reason || 'not-an-array');
-        if (!why) why = m.slice(0, 60);
-        continue;
-      }
-      ok++;
-      for (const p of r.value) {
-        const a = p && p.baseToken && norm(p.baseToken.address);
-        if (!a) continue;
-        /* A token can have several pools; the deepest one is the price that
-           somebody could actually trade against. */
-        const prev = best.get(a);
-        const liq = (p.liquidity && p.liquidity.usd) || 0;
-        const prevLiq = (prev && prev.liquidity && prev.liquidity.usd) || 0;
-        if (!prev || liq > prevLiq) best.set(a, p);
-      }
-    }
-  }
-  if (report) Object.assign(report, { batches: batches.length, ok, bad, why });
-  return best;
 }

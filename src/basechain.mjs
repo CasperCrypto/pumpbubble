@@ -21,15 +21,13 @@
    maintains means a token has to have been listed before it can appear at all.
 
    Pricing 2,677 addresses is ninety DexScreener requests, far too many for one
-   build, so it is swept: each cron tick prices a slice and caches it, tokens
-   with a pool are refreshed often and the rest are re-checked slowly. The map
-   reads the cache, so it never waits for any of this.
+   build, so it is swept (src/chainsweep.mjs): each cron tick prices a slice and
+   caches it, and the map reads the cache, so it never waits for any of this.
    ========================================================================== */
 
-import { txnsOf } from './core.mjs';
+import { sweepTick, freshRecs, tooSoon } from './chainsweep.mjs';
 
 const LIST = 'https://tokens.coingecko.com/base/all.json';
-const DEXS = 'https://api.dexscreener.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0';
 const HEAD = { accept: 'application/json', 'user-agent': UA };
 
@@ -39,21 +37,8 @@ export const UNIVERSE_KEY = 'baseuni';
 /* The list barely changes day to day and is half a megabyte. */
 const UNIVERSE_TTL = 24 * 60 * 60 * 1000;
 
-/* Per cron tick. Six batches of thirty is 180 addresses, which sweeps the whole
-   universe in about a quarter of a day and leaves room for every other feed
-   sharing the invocation. */
-const BATCHES_PER_TICK = 6;
-
-/* A token with a pool is worth re-checking often; one without is worth
-   re-checking eventually, in case it lists later. */
-const LIVE_TTL = 12 * 60 * 1000;
-const DEAD_TTL = 6 * 60 * 60 * 1000;
-
 const norm = a => String(a || '').toLowerCase();
 const isAddr = a => /^0x[0-9a-f]{40}$/.test(norm(a));
-const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
-/* A window with no data is null, not zero. */
-const pick = v => (v == null || !Number.isFinite(+v)) ? null : +v;
 
 async function jget(url, ms = 15000) {
   const r = await fetch(url, { headers: HEAD, signal: AbortSignal.timeout(ms) });
@@ -141,108 +126,15 @@ export async function seed(store, addrs) {
   return { seeds: seeds.length, added: seeds.length - c.seeds.length };
 }
 
-async function priceBatch(addrs) {
-  const j = await jget(DEXS + '/tokens/v1/base/' + addrs.join(','), 9000);
-  if (!Array.isArray(j)) throw new Error('shape');
-  const best = new Map();
-  for (const p of j) {
-    const a = p && p.baseToken && norm(p.baseToken.address);
-    if (!a) continue;
-    /* A token can sit in several pools; the deepest is the one somebody could
-       actually trade against. */
-    const prev = best.get(a);
-    const liq = (p.liquidity && p.liquidity.usd) || 0;
-    if (!prev || liq > (((prev.liquidity && prev.liquidity.usd)) || 0)) best.set(a, p);
-  }
-  return best;
-}
-
-/* One tick's worth of sweeping. Returns counts so a scheduled run says what it
-   did rather than reporting silent success. */
-export async function sweep(store) {
+/* One tick's worth of sweeping (src/chainsweep.mjs: the oldest first). */
+export async function sweep(store, opts = {}) {
   const uni = await loadUniverse(store);
   if (!uni) return { skipped: 'no universe' };
-
   const c = await loadCache(store);
-  const now = Date.now();
-
-  /* What to spend this tick on, in priority order: pinned tokens, then live
-     ones that have gone stale, then addresses never checked, then the long
-     tail of dead ones. */
-  const due = [];
-  const push = a => { if (a && !due.includes(a) && due.length < BATCHES_PER_TICK * 30) due.push(a); };
-
-  for (const a of c.seeds) push(a);
-  for (const [a, v] of Object.entries(c.live)) {
-    if (now - (v.at || 0) > LIVE_TTL) push(a);
-  }
-  const n = uni.addrs.length;
-  for (let i = 0; i < n && due.length < BATCHES_PER_TICK * 30; i++) {
-    const a = uni.addrs[(c.cursor + i) % n];
-    if (c.live[a] && now - (c.live[a].at || 0) <= LIVE_TTL) continue;
-    if (c.dead[a] && now - c.dead[a] <= DEAD_TTL) continue;
-    push(a);
-  }
-
-  if (!due.length) return { priced: 0, live: Object.keys(c.live).length, note: 'all fresh' };
-
-  const batches = [];
-  for (let i = 0; i < due.length; i += 30) batches.push(due.slice(i, i + 30));
-
-  let ok = 0, bad = 0, why = '';
-  const found = new Map();
-  for (let i = 0; i < batches.length; i += 3) {
-    const group = batches.slice(i, i + 3);
-    const res = await Promise.allSettled(group.map(priceBatch));
-    for (const r of res) {
-      if (r.status !== 'fulfilled') {
-        bad++;
-        if (!why) why = String((r.reason && r.reason.message) || r.reason).slice(0, 40);
-        continue;
-      }
-      ok++;
-      for (const [a, p] of r.value) found.set(a, p);
-    }
-  }
-
-  /* A tick where every request failed must not mark the whole slice dead. */
-  if (!ok) return { priced: 0, live: Object.keys(c.live).length, failed: bad, why };
-
-  let added = 0;
-  for (const a of due) {
-    const p = found.get(a);
-    if (!p) {
-      if (!c.live[a]) c.dead[a] = now;
-      continue;
-    }
-    delete c.dead[a];
-    const pc = p.priceChange || {};
-    if (!c.live[a]) added++;
-    c.live[a] = {
-      sym: String((p.baseToken && p.baseToken.symbol) || '').slice(0, 12),
-      name: String((p.baseToken && p.baseToken.name) || '').slice(0, 48),
-      img: (p.info && typeof p.info.imageUrl === 'string') ? p.info.imageUrl : '',
-      mcap: num(p.marketCap) || num(p.fdv),
-      vol: num(p.volume && p.volume.h24),
-      liq: num(p.liquidity && p.liquidity.usd),
-      price: num(p.priceUsd),
-      created: num(p.pairCreatedAt),
-      pc: { m5: pick(pc.m5), h1: pick(pc.h1), h6: pick(pc.h6), h24: pick(pc.h24) },
-      txns: txnsOf(p),
-      volH1: num(p.volume && p.volume.h1),
-      at: now,
-    };
-  }
-
-  c.cursor = (c.cursor + due.length) % Math.max(1, uni.addrs.length);
-  c.at = now;
-  try { await store.put(KEY, c); } catch { /* next tick retries */ }
-
-  return {
-    priced: due.length, matched: found.size, added,
-    live: Object.keys(c.live).length, dead: Object.keys(c.dead).length,
-    batches: batches.length, ok, failed: bad,
-  };
+  if (tooSoon(c.at, opts.now)) return { skipped: 'swept a moment ago' };
+  const { changed, ...r } = await sweepTick('base', c, uni.addrs, opts);
+  if (changed) { try { await store.put(KEY, c); } catch { /* next tick retries */ } }
+  return r;
 }
 
 /* Build the map from what is cached. Never fetches, so the map is never
@@ -254,8 +146,7 @@ export async function baseTokens(store, limit = 220) {
   const uni = await loadUniverse(store).catch(() => null);
   const logos = (uni && uni.logos) || {};
   const rows = [];
-  for (const [addr, v] of Object.entries(c.live)) {
-    if (!v || !v.sym || !(v.mcap > 0)) continue;
+  for (const [addr, v] of freshRecs(c.live)) {
     rows.push({
       id: 'base:' + addr,
       mint: '',                       // no Solana mint; the contract is the id
@@ -277,6 +168,7 @@ export async function baseTokens(store, limit = 220) {
       txns: v.txns || null,
       volH1: v.volH1 || 0,
       pc: { ...v.pc, d7: null, d30: null, y1: null },
+      at: v.at,                       // when it was priced; buildSnapshot dates the feed by it
     });
   }
   rows.sort((a, b) => b.mcap - a.mcap);

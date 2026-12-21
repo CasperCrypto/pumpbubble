@@ -330,7 +330,7 @@ ${mock}
 <h2>Set up in 30 seconds</h2>
 <ol class="steps"><li><a href="${BOT_ADD}" rel="noopener">Add @pumpbubblebot to your group</a> — Telegram asks for the admin rights the captcha needs.</li>
 <li>In the group, send <code>/setup</code> followed by your token's contract address.</li>
-<li>Tap <b>Test alert</b>, then set your GIF, emoji and minimum buy with the buttons. Done — and on its first setup your token turns gold on pumpbubble.fun's live map for an hour.</li></ol>`;
+<li>Tap <b>Test alert</b>, then set your GIF, emoji and minimum buy with the buttons. Done — and on its first setup your token enters Tap wars on pumpbubble.fun with 101 taps, where the most tapped tokens win a free ad slot and a golden bubble.</li></ol>`;
   return layout({
     path: '/bot', now, live: BOT_ADD, ctaText: 'Add it to your group — free →', dated: false,
     title: 'Free Telegram buy bot for pump.fun, Base and Robinhood Chain tokens — pumpbubble',

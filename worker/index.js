@@ -1344,8 +1344,8 @@ export default {
         case 1:
           /* One slice of stock long-windows per tick (~30 requests). */
           await run('stocks-windows', () => hit('/api/stocks/windows'));
-          /* Robinhood Chain discovery, a little at a time. */
-          await run('rh-discover', () => hit('/api/robinhood/discover'));
+          /* Which companies there are, from Nasdaq, once a day. */
+          await run('stocks-list', () => hit('/api/stocks/list'));
           break;
         case 2:
           /* Chain, launchpad, prediction and casino flows, every twenty
@@ -1389,6 +1389,11 @@ export default {
               [feed('pumpfun'), feed('majors'), feed('stocks')]);
             return { pumpfun, majors, stocks };
           }));
+          /* Stocks stay warm for Signals and the first visitor (~15 requests). */
+          await run('stocks', () => hit('/api/tokens?source=stocks'));
+          /* Robinhood Chain: a few more addresses and a slice of prices (~11
+             requests, so not beside the thirty of the stock windows). */
+          await run('rh-discover', () => hit('/api/robinhood/discover'));
           break;
       }
     })());

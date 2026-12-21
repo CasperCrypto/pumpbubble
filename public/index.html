@@ -2103,7 +2103,8 @@ function subbar0(){
   }
   if(cal){
     document.querySelectorAll('#calView [data-calv]').forEach(b=>b.classList.toggle('on',b.dataset.calv===(S.calView||'key')));
-    document.getElementById('smNote').textContent='times in your time zone \u00b7 from the Fed\u2019s own schedule and Nasdaq\u2019s calendars \u00b7 not financial advice';
+    document.getElementById('smNote').textContent=S.calMeta&&S.calMeta.via==='official'?'times in your time zone \u00b7 from the Fed\u2019s and the US agencies\u2019 own schedules \u00b7 not financial advice'
+      :'times in your time zone \u00b7 from the Fed\u2019s own schedule and Nasdaq\u2019s calendars \u00b7 not financial advice';
     return;
   }
   if(cp){
@@ -2181,6 +2182,13 @@ function fixTf(){
      window both carry, so half the map is not grey on arrival */
   if(S.mode==='compute'){
     if(S.tf==='h24'||S.tf==='d30'||S.tf==='y1')return;
+    S.tf='h24';
+    document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='h24'));
+    return;
+  }
+  /* Crypto on its backup has the day's move and the long windows, no 1H or 1W */
+  if(S.mode==='majors'&&S.upstream==='hyperliquid'){
+    if(S.tf!=='h1'&&S.tf!=='d7')return;
     S.tf='h24';
     document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='h24'));
     return;
@@ -2320,12 +2328,12 @@ async function fetchLive(){
   S.sol=j.sol||0; S.age=j.age||0; S.goldShare=j.goldShare||0; S.serverStale=!!j.stale;
   S.degraded=!!j.degraded;
   /* 'jupiter' while pump.fun refuses servers: the toolbar says where the coins came from */
-  S.upstream=j.upstream||''; S.kolMeta=j.kols||null; S.asOf=+j.asOf||0;
+  S.upstream=j.upstream||''; if(S.upstream==='hyperliquid')fixTf(); S.kolMeta=j.kols||null; S.asOf=+j.asOf||0;
   S.events=Array.isArray(j.events)?j.events:[]; S.arena=j.arena||null; S.callMeta=j.callers||null; S.insMeta=j.insiders||null;
   if(src==='signals')S.sigMeta=j.signals||null;
   /* ETF flows: the whole table rides the feed; a response without it keeps the last */
   if(src==='etf')S.etfMeta=j.etf||S.etfMeta||null;
-  if(src==='calendar')S.calMeta=j.calendar||S.calMeta||null;
+  if(src==='calendar'){S.calMeta=j.calendar||S.calMeta||null;subbar()}   // its note names the source
   const eb=document.querySelector('#mode [data-mode="etf"]');
   if(eb)eb.hidden=!j.etfOn&&S.mode!=='etf';
   if(String(src).startsWith('traders-'))S.earnMeta=j.earnings||null;
@@ -2614,14 +2622,18 @@ function rebuild(){
   /* Say what was hidden and why — a filtered screener that hides the fact it is
      filtering is the same lie as showing the paper caps in the first place. */
   const hn=document.getElementById('hiddenNote');
-  const via=S.upstream==='jupiter'&&(S.mode==='pumpfun'||S.mode==='bonding')?'via Jupiter':'';
+  /* a tab on its backup says whose prices these are (src/backup.mjs) */
+  const bk={majors:{hyperliquid:'via Hyperliquid'},stocks:{nasdaq:'via Nasdaq'},compute:{nasdaq:'via Nasdaq','yahoo+hyperliquid':'via Hyperliquid','nasdaq+hyperliquid':'via Nasdaq and Hyperliquid'}}[S.mode];
+  const via=S.upstream==='jupiter'&&(S.mode==='pumpfun'||S.mode==='bonding')?'via Jupiter':bk&&bk[S.upstream]||'';
   /* The live pill that said "live · 14m old" is gone from the header, so an
      old copy says its age here: Crypto served a 14-minute-old copy while
      CoinPaprika refused the Worker, Robinhood one five hours old. */
   const am=Math.round((S.age||0)/6e4);
   const old=S.live&&S.serverStale&&am>=5?'prices '+(am<90?am+'m':Math.round(am/60)+'h')+' old':'';
   hn.textContent=[via,old,S.degraded?'prices refreshing \u2014 showing all':S.hidden?`${S.hidden} unbacked hidden`:''].filter(Boolean).join(' \u00b7 ');
-  hn.title=[old?'The source has not answered for a while, so this is the last good copy it gave.':'',via?'pump.fun is refusing requests from servers, so its coins are read from Jupiter\u2019s token data: the same launches, priced by Jupiter.':'',
+  hn.title=[old?'The source has not answered for a while, so this is the last good copy it gave.':'',via==='via Jupiter'?'pump.fun is refusing requests from servers, so its coins are read from Jupiter\u2019s token data: the same launches, priced by Jupiter.'
+    :S.mode==='majors'&&via?'The usual source is not answering. These are the coins Hyperliquid lists, at its prices; the rest of the top 250 come back when it does.'
+    :via?'The usual source is not answering, so these prices come from a second one.':'',
     S.hidden?'Hidden: market cap far above pool liquidity, no trading, a ticker shared across many mints, or below the size worth charting.':''].filter(Boolean).join(' ');
   stats();
 }
@@ -3535,6 +3547,8 @@ function renderCalendar(box){
   const m=S.calMeta;
   if(!m){box.innerHTML=emptyNote('Reading the calendars…');return}
   const v=S.calView||'key',now=Date.now();
+  /* the agencies' own schedules, while Nasdaq refuses: when, and no figures */
+  const sched=m.via==='official';
   /* a day's header row spans the columns the screen shows: a hidden column still counts in a colspan */
   const PH=matchMedia('(max-width:700px)').matches;
   const dash='<span style="color:var(--dim)">—</span>';
@@ -3573,7 +3587,7 @@ function renderCalendar(box){
         `<tr><td>${x.when?esc(W[x.when]):dash}</td><td><b>${esc(x.sym)}</b><small>${esc(x.name)}${x.q?' · quarter to '+esc(x.q):''}</small></td><td class="num c-dt">${esc(fmtUsd(x.cap))}</td>`
         +`<td class="num c-dt">${x.eps?esc(x.eps):dash}</td><td class="num c-dt">${x.ests||dash}</td><td class="num c-dt">${x.lastEps?esc(x.lastEps):dash}</td>`
         +`<td class="num c-ph"><b>${esc(fmtUsd(x.cap))}</b><small>${x.eps?'EPS '+esc(x.eps):''}</small></td></tr>`).join('')).join('')
-      +'</tbody></table>':emptyNote(m.errors&&m.errors.earnings?'The earnings calendar did not load. It is retried every few minutes.':'No company over $5B reports in the next few days.'))
+      +'</tbody></table>':emptyNote(m.errors&&m.errors.earnings?'The earnings calendar is not available right now. It comes back as soon as its source answers.':'No company over $5B reports in the next few days.'))
       +'<p class="etfN">Companies worth $5 billion or more reporting in the next five trading days, from Nasdaq’s earnings calendar. EPS is earnings per share; the forecast is the analysts’ consensus. Not financial advice.</p></div>';
     return;
   }
@@ -3584,18 +3598,18 @@ function renderCalendar(box){
   const days=[...new Set(rows.map(e=>e.k))];
   /* the biggest names reporting that day ride on the day's own line */
   const big=d=>(m.earnings||[]).filter(x=>x.d===d&&x.cap>=1e11).slice(0,5).map(x=>'$'+x.sym);
-  box.innerHTML='<div class="etf cal">'+head+(rows.length?'<table class="calT"><thead><tr><th>Time</th><th>Release</th><th class="num c-dt">Actual</th><th class="num c-dt">Consensus</th><th class="num c-dt">Previous</th><th class="num c-ph">Actual</th></tr></thead><tbody>'
-    +days.map(d=>{const b=big(d);return `<tr class="calDay"><td colspan="${PH?3:5}">${esc(calDayLabel(d))}${b.length?' <small>· reporting '+esc(b.join(', '))+'</small>':''}</td></tr>`
-      +rows.filter(e=>e.k===d).map(e=>{const vs=calVs(e.a,e.f),pend=!e.a&&e.t&&e.t<=now;
-        const act=e.a?'<b>'+esc(e.a)+'</b>'+(vs?'<small>'+vs+' consensus</small>':''):pend?'<span style="color:var(--dim)">awaiting</span>':dash;
+  box.innerHTML='<div class="etf cal">'+head+(rows.length?'<table class="calT"><thead><tr><th>Time</th><th>Release</th>'+(sched?'':'<th class="num c-dt">Actual</th><th class="num c-dt">Consensus</th><th class="num c-dt">Previous</th><th class="num c-ph">Actual</th>')+'</tr></thead><tbody>'
+    +days.map(d=>{const b=big(d);return `<tr class="calDay"><td colspan="${sched?2:PH?3:5}">${esc(calDayLabel(d))}${b.length?' <small>· reporting '+esc(b.join(', '))+'</small>':''}</td></tr>`
+      +rows.filter(e=>e.k===d).map(e=>{const vs=calVs(e.a,e.f),pend=!sched&&!e.a&&e.t&&e.t<=now;
+        const act=sched?'':e.a?'<b>'+esc(e.a)+'</b>'+(vs?'<small>'+vs+' consensus</small>':''):pend?'<span style="color:var(--dim)">awaiting</span>':dash;
         return `<tr class="${e.imp>=3?'calCb':''}"><td>${e.t?esc(calTime(e.t)):'all day'}${e.t&&e.t>now&&e.t-now<864e5?'<small>'+esc(calIn(e.t))+'</small>':''}</td>`
           +`<td><span class="cc">${esc(e.c)}</span><b>${esc(e.n)}</b></td>`
-          +`<td class="num c-dt">${act}</td>`
+          +(sched?'</tr>':`<td class="num c-dt">${act}</td>`
           +`<td class="num c-dt">${e.f?esc(e.f):dash}</td><td class="num c-dt">${e.p?esc(e.p):dash}</td>`
-          +`<td class="num c-ph">${e.a?'<b>'+esc(e.a)+'</b>':pend?'<span style="color:var(--dim)">awaiting</span>':dash}<small>${e.f?'cons. '+esc(e.f):e.p?'before '+esc(e.p):''}</small></td></tr>`}).join('')}).join('')
+          +`<td class="num c-ph">${e.a?'<b>'+esc(e.a)+'</b>':pend?'<span style="color:var(--dim)">awaiting</span>':dash}<small>${e.f?'cons. '+esc(e.f):e.p?'before '+esc(e.p):''}</small></td></tr>`)}).join('')}).join('')
     +'</tbody></table>':emptyNote(m.errors&&m.errors.economic?'The economic calendar did not load. It is retried every few minutes.':'Nothing scheduled.'))
-    +'<p class="etfN">'+(v==='us'?'Every US release Nasdaq lists.':'The releases markets move on: central-bank decisions, inflation, jobs, growth and spending, for the US, the euro area, the UK, Japan, China, Canada, Australia and Switzerland.')
-    +' Some releases come as two rows (month on month and year on year). Times in your time zone; consensus is the economists’ forecast. From Nasdaq’s economic calendar. Not financial advice.</p></div>';
+    +'<p class="etfN">'+(sched?'US releases in the next three weeks, on the agencies’ own schedules and in your time zone. Forecasts, results and other countries come back when the usual calendar answers. Not financial advice.</p></div>':(v==='us'?'Every US release Nasdaq lists.':'The releases markets move on: central-bank decisions, inflation, jobs, growth and spending, for the US, the euro area, the UK, Japan, China, Canada, Australia and Switzerland.')
+    +' Some releases come as two rows (month on month and year on year). Times in your time zone; consensus is the economists’ forecast. From Nasdaq’s economic calendar. Not financial advice.</p></div>');
 }
 /* the managers the feed carries, biggest book first (the server sends them in
    that order); built only when the set changes so a refresh never resets a scroll */
