@@ -269,7 +269,17 @@ until 2026-10-08); the image proxy
 (one request per bubble's art on a first visit; the browser caches it after). `[observability]` is
 on at a tenth of requests, so the dashboard's Logs name the route that is spending it.
 
-**The bot hears Telegram by polling, not by webhook** (2026-12-20, `src/tgpoll.mjs`, the `TgPollDO`,
+**The bot hears Telegram by webhook again** (2026-12-21, `TG_UPDATES = "webhook"`). Polling (below) ran one
+day: by 20:00 UTC on 2026-12-21 every object answered *"Exceeded allowed duration in Durable Objects free
+tier"* — the arena, the StoreDO, Calls, Insiders, ETF, the buy watchers — so Tap wars, Calls, KOLs, Insiders
+and ETF flows were empty and the bot could not read a group's settings. The likeliest cause: an alarm every
+2.5–6 s means the object is never idle long enough to leave memory, and an object in memory is billed for
+its wall time — 86,400 s × 0.128 GB ≈ 11,000 GB-s a day, most of the 13,000 free, from one object. The bot
+was in **one group** that day, so its webhook cost little. Rule: **no object may alarm faster than it can
+afford to stay resident** — read `/api/health/do` → `busy` before adding one. The code stays for Workers
+Paid.
+
+**The bot heard Telegram by polling for a day** (2026-12-20, `src/tgpoll.mjs`, the `TgPollDO`,
 `TG_UPDATES = "poll"`). A webhook is one Worker invocation per update, and a bot that is an admin in a
 group receives every message there — group chatter was spending the site's 100,000. One getUpdates per
 alarm (2.5 s busy, 6 s after two quiet minutes) feeds each update through `handle()` in-process, so it

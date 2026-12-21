@@ -68,7 +68,9 @@ SOL_BUYS = "poll"
 # How the bot hears Telegram: "poll" — the TgPollDO below asks getUpdates every
 # few seconds (src/tgpoll.mjs), so group chatter spends no Worker requests —
 # or anything else for the webhook at /tg/webhook. The cron switches over.
-TG_UPDATES = "poll"
+# Webhook since 2026-12-21: polling every few seconds kept the object in memory
+# all day and spent the Durable Objects' free run time (see CLAUDE.md).
+TG_UPDATES = "webhook"
 AD_CONTACT = "https://t.me/casper_crypto"
 # The operator's pump.fun invite link: shown to new traders on Solana token
 # cards and in the bot's Start menu (src/refs.mjs pumpJoin). Public by nature.
