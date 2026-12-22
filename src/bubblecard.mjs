@@ -1,7 +1,7 @@
 /* ==========================================================================
    pumpbubble.fun — the generative share card
 
-   The ranked card (`buildBoardSvg`) is a list: five rows, a number hard-right.
+   The boards are a podium and a list (podiumcard.mjs).
    It is the right shape for "who moved", and the wrong shape for what this
    site actually looks like. This one draws the top ten as the map draws them —
    bubbles, packed, sized by rank, coloured by direction — so a post carries a

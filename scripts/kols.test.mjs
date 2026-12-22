@@ -110,18 +110,18 @@ console.log('\nthe book');
   is('a saved book reads back', [back.board('all').rows[0].followers, back.people.size], [118253, 4]);
 }
 
+const asked = [];
+const http = (fail = {}) => ({ get: async url => {
+  asked.push(url);
+  for (const [frag, status] of Object.entries(fail)) if (url.includes(frag)) { const e = new Error(String(status)); e.status = status; throw e; }
+  if (url.startsWith(PAYOUTS)) return { entries: Array.from({ length: 40 }, (_, i) => entry(i)), totalEarners: 500 };
+  if (url.includes('/callout/list/')) return { callouts: [{ marketCap: 2e5, maxMultiplier: 2.2, multiple: 0.8 }] };
+  if (url.includes('/users/')) return { followers: 1000 };
+  return {};
+} });
+
 console.log('\nthe tick');
 {
-  const asked = [];
-  const http = (fail = {}) => ({ get: async url => {
-    asked.push(url);
-    for (const [frag, status] of Object.entries(fail)) if (url.includes(frag)) { const e = new Error(String(status)); e.status = status; throw e; }
-    if (url.startsWith(PAYOUTS)) return { entries: Array.from({ length: 40 }, (_, i) => entry(i)), totalEarners: 500 };
-    if (url.includes('/callout/list/')) return { callouts: [{ marketCap: 2e5, maxMultiplier: 2.2, multiple: 0.8 }] };
-    if (url.includes('/users/')) return { followers: 1000 };
-    return {};
-  } });
-
   const kb = new KolBook();
   let out = await pollKols(kb, NOW, http());
   is('the first tick reads all four boards', asked.filter(u => u.startsWith(PAYOUTS)).length, Object.keys(KOL_PERIODS).length);
@@ -146,6 +146,31 @@ console.log('\nthe tick');
   const kb2 = new KolBook();
   await pollKols(kb2, NOW, http({ 'period=1d': 500 }));
   is('one board failing keeps the others', Object.keys(kb2.boards).sort(), ['1m', '1w', 'all']);
+}
+
+console.log('\nthe call lists closed to us');
+{
+  asked.length = 0;
+  const kb = new KolBook();
+  await pollKols(kb, NOW, http());
+  const before = kb.person(sol(1)).histAt;
+  const later = NOW + 13 * 3600_000;
+  kb.due = later + 1e9; asked.length = 0;
+  const out = await pollKols(kb, later, http({ '/callout/list/': 403 }));
+  is('asked once, not once per KOL', asked.filter(u => u.includes('/callout/list/')).length, 1);
+  is('the followers are read all the same', [out.people, [...kb.people.values()].filter(p => p.profileAt === later).length], [5, 5]);
+  is('the old record stays, with its own date', kb.person(sol(1)).histAt, before);
+  asked.length = 0;
+  const again = KolBook.from(JSON.parse(JSON.stringify(kb)));
+  await pollKols(again, later + 60_000, http({ '/callout/list/': 403 }));
+  is('and it is remembered when the object restarts', asked.filter(u => u.includes('/callout/list/')).length, 0);
+  const wall = kbx => pollKols(kbx, later + 26 * 3600_000, { get: async () => { const e = new Error('403'); e.status = 403; e.challenge = true; throw e; } });
+  const kc = KolBook.from(JSON.parse(JSON.stringify(kb)));
+  await wall(kc);
+  is('a wall in front of all of pump.fun is not that answer', kc.listShut, kb.listShut);
+  asked.length = 0;
+  await pollKols(again, later + 13 * 3600_000, http());
+  is('half a day later it is tried again', asked.some(u => u.includes('/callout/list/')), true);
 }
 
 console.log('\nthe dev wrapper');

@@ -1468,6 +1468,14 @@ The summary states correlations and shares; it never says why pump.fun pays as i
 - Filters: Holders up (hold-now ≥ 1×, 10+ calls), Calls ≥ $100K, Also top traders. **Trading is joined on**
   (`tradingOf`, from the PnL-board ranks the CallersDO already reads): a KOL's card says where the
   same wallets sit on pump.fun's trading boards — "on top of the rewards".
+- **pump.fun closed the call lists to servers** (found 2026-12-22: `/callout/list/<wallet>` answers 403
+  "Client not allowed"; the last record read is from 23 Oct). That is its access control, so it is asked
+  twice a day (`LIST_SHUT`), and the profile is read regardless — a throw had frozen follower counts for the
+  same two months. So average cap at the call, median peak, 2× rate and **Hold now** on this board are
+  October's, and say so. `/users/<wallet>/callout-stats` is open and better: 30-day calls, median peak, 2×
+  rate, and what the people who bought *through* the calls made within 1, 4 and 24 hours (`tailCohort24h`,
+  `tailPnl24hUsd`; cupsey on 2026-12-22: 27,878 followers, −$187K together). Moving the board, its card and
+  the `/kols` pages to it is the next step.
 - **Record age is shown** (`histAt`): every record's newest call was 22–23 Oct while the payout
   board was read 13 Nov, so the records had stopped refreshing weeks before the challenge (the
   call-list endpoint 429s hard; see Callers). The table and card say "record read 26d ago".

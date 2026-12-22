@@ -42,6 +42,7 @@ export const KOL_PERIODS = { all: '', '1m': '1m', '1w': '1w', '1d': '1d' };
 export const PAY_SIZE = 100;
 export const PAY_EVERY = 30 * 60_000;
 export const HIST_TTL = 6 * 3600_000;
+export const LIST_SHUT = 12 * 3600_000;
 export const PROFILE_TTL = 12 * 3600_000;
 export const KOL_PER_TICK = 2;          // KOLs refreshed per tick, two requests each
 export const KOL_WARM = 5;              // while most have no record yet
@@ -205,6 +206,7 @@ export class KolBook {
     this.people = new Map();   // wallet → { profile, profileAt, hist, histAt, failAt }
     this.due = 0;              // next payout-board refresh
     this.backoff = 0;
+    this.listShut = 0;         // pump.fun refuses the call lists until at least then
     this.polls = { lastOk: 0, lastError: '', errors: 0 };
   }
   static from(saved) {
@@ -213,11 +215,12 @@ export class KolBook {
       if (saved.boards && typeof saved.boards === 'object') k.boards = saved.boards;
       for (const p of saved.people || []) if (p && p.wallet) k.people.set(p.wallet, p);
       k.due = num(saved.due);
+      k.listShut = num(saved.listShut);
     }
     return k;
   }
   toJSON() {
-    return { boards: this.boards, people: [...this.people.values()], due: this.due };
+    return { boards: this.boards, people: [...this.people.values()], due: this.due, listShut: this.listShut };
   }
 
   applyPayouts(period, json, now = Date.now()) {
@@ -251,12 +254,13 @@ export class KolBook {
     for (const [w, rank] of want) {
       const p = this.people.get(w) || { wallet: w };
       if (p.failAt && now - p.failAt < 15 * 60_000) continue;
-      const stale = !p.histAt || now - p.histAt > HIST_TTL || !p.profileAt || now - p.profileAt > PROFILE_TTL;
-      if (stale) due.push({ w, rank, cold: !p.histAt });
+      const stale = this.wantsList(p, now) || !p.profileAt || now - p.profileAt > PROFILE_TTL;
+      if (stale) due.push({ w, rank, cold: !p.histAt && !p.profileAt });
     }
     due.sort((a, b) => (b.cold ? 1 : 0) - (a.cold ? 1 : 0) || a.rank - b.rank);
     return due.slice(0, n).map(d => d.w);
   }
+  wantsList(p, now) { return now >= this.listShut && (!p.histAt || now - p.histAt > HIST_TTL); }
   person(w) {
     if (!this.people.has(w)) this.people.set(w, { wallet: w });
     return this.people.get(w);
@@ -333,7 +337,18 @@ export async function pollKols(kb, now = Date.now(), http) {
   for (const w of kb.needed(now, n)) {
     try {
       const p = kb.person(w);
-      if (!p.histAt || now - p.histAt > HIST_TTL) kb.applyHistory(w, await http.get(listUrl(w)), now);
+      if (kb.wantsList(p, now)) {
+        try { kb.applyHistory(w, await http.get(listUrl(w)), now); } catch (e) {
+          /* "Client not allowed": pump.fun closed the call lists to servers, some
+             time after 2026-10-23. That is its answer for everyone, so it is asked
+             again twice a day, not twice a minute — and it must not cost the
+             profile below, which is open: follower counts stood still for two
+             months because this line threw past them. */
+          if (!e || e.status !== 403 || e.challenge) throw e;
+          kb.listShut = now + LIST_SHUT;
+          note('call lists', e);
+        }
+      }
       if (!p.profileAt || now - p.profileAt > PROFILE_TTL) kb.applyProfile(w, await http.get(userUrl(w)), now);
       out.people++;
     } catch (e) {
