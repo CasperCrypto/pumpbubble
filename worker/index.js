@@ -233,7 +233,7 @@ export class SolWatch {
     let b = {};
     try { b = await req.json(); } catch { b = {}; }
     let out = { ok: true };
-    if (b.op === 'status') out = { ok: true, ...this.stat, backoffMs: this.back };
+    if (b.op === 'status') out = { ok: true, ...this.stat, eps: this.eps.report(), backoffMs: this.back };
     if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err };
     if (b.op === 'track') this.fresh = true;
     if (solPolling(this.env)) await rearm(this.state);
@@ -299,11 +299,11 @@ export class SolWatch {
       if (/not found/i.test(this.stat.err) || this.errs % 10 === 0) this.st = { vaults: this.st.vaults || {}, cu: this.st.cu || null };
       /* every endpoint refused: back off, doubling — to three minutes once
          it keeps happening, because a poller that cannot read is still an
-         alarm, a write and run time out of the allowance every object shares */
-      this.back = Math.min(this.errs >= 3 ? 180_000 : 30_000, SOL_EVERY * 2 ** Math.min(this.errs, 6));
+         alarm, a write and run time out of the allowance every object shares.
+         One that is only busy is asked again inside a minute. */
+      this.back = Math.min(this.errs >= 3 ? (this.eps.busy() ? 45_000 : 180_000) : 30_000, SOL_EVERY * 2 ** Math.min(this.errs, 6));
       await this.save(true).catch(() => {});
     }
-    this.stat.eps = this.eps.report();
     const every = solOverPace(this.st.cu, now) ? SOL_SLIM : now - this.movedAt > SOL_QUIET ? SOL_IDLE : SOL_EVERY;
     await this.state.storage.setAlarm(Date.now() + (this.back || every));
   }

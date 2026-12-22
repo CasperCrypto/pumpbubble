@@ -202,7 +202,10 @@ export async function rpcCall(url, body, fetcher = fetch, ms = 8000) {
   if (r.status === 429 || /too many requests|rate limit/i.test(msg)) {
     /* what the provider said, because "slow down" and "the month is spent"
        are both a 429 and only one of them ends by itself */
-    const e = new Error('429 ' + host(url) + (msg ? ' ' + String(msg).replace(/https?:\/\/\S+/g, '').trim().slice(0, 90) : '')); e.limited = true; throw e;
+    const e = new Error('429 ' + host(url) + (msg ? ' ' + String(msg).replace(/https?:\/\/\S+/g, '').trim().slice(0, 90) : '')); e.limited = true;
+    const after = +((r.headers && r.headers.get && r.headers.get('retry-after')) || 0);
+    if (after > 0) e.afterMs = after * 1000;
+    throw e;
   }
   if (Array.isArray(body)) {
     if (!Array.isArray(j)) {
@@ -228,30 +231,60 @@ export async function rpcCall(url, body, fetcher = fetch, ms = 8000) {
   return j.result;
 }
 
+/* A rate limit is asked again after a pause, twice at most. PublicNode counts
+   by IP and a Cloudflare IP is shared, so it refuses about one light request
+   in six at random (10 of 12 answered from the live Worker, 2026-12-22): one
+   refusal says nothing about the next request. The pause is the provider's
+   Retry-After where it gives one, and a long one is obeyed by not asking. A
+   poll may add RETRY_BUDGET requests this way, because the free plan allows
+   fifty an alarm, alerts included. */
+export const PAUSES = [700, 1600], PAUSE_MAX = 4000, RETRY_BUDGET = 8;
+async function gentle(eps, url, body, fetcher) {
+  for (let go = 0; ; go++) {
+    try { return await rpcCall(url, body, fetcher); }
+    catch (e) {
+      const ms = e.afterMs || PAUSES[go];
+      if (!e.limited || SPENT.test(e.message) || go >= PAUSES.length || ms > PAUSE_MAX || !(eps.extra > 0)) throw e;
+      eps.extra--;
+      await eps.wait(ms);
+    }
+  }
+}
+
 /* The endpoints and what each has shown it can do. An idle object sleeps and
    forgets, so what was learned is stored (dump/load) — by host, because a
    path is where a key would be. Without that, every wake-up asked the three
    that refuse before the one that answers. */
 export class Endpoints {
-  constructor(urls) { this.urls = urls.slice(); this.bench = new Map(); this.single = new Set(); this.errs = new Map(); this.fails = new Map(); this.cap = new Map(); }
+  constructor(urls) { this.urls = urls.slice(); this.bench = new Map(); this.single = new Set(); this.errs = new Map(); this.fails = new Map(); this.cap = new Map();
+    this.extra = RETRY_BUDGET; this.wait = ms => new Promise(r => setTimeout(r, ms)); }
   live(now = Date.now()) {
     const up = this.urls.filter(u => !(this.bench.get(u) > now));
-    return up.length ? up : this.urls.slice();          // everyone benched: try them all anyway
+    if (up.length) return up;
+    /* everyone is sitting out: whoever is back soonest is asked anyway, and
+       one that said it is done for the month, or for good, only when nobody
+       else is left */
+    const by = this.urls.slice().sort((a, b) => this.bench.get(a) - this.bench.get(b));
+    const soon = by.filter(u => this.bench.get(u) - now <= LIMIT_BENCH_MAX_MS);
+    return soon.length ? soon : by;
   }
+  /* Is anyone refusing only because it is busy? Then it is worth asking again
+     within the minute; otherwise not for a while. */
+  busy(now = Date.now()) { return this.urls.some(u => { const e = this.errs.get(u); return !!e && e.lim && now - e.at < 600_000; }); }
   sit(url, now = Date.now(), e = null) {
     const n = Math.min((this.fails.get(url) || 0) + 1, 12), lim = !!(e && e.limited);
     this.fails.set(url, n);
     const ms = e && SPENT.test(String(e.message || e)) ? SPENT_BENCH_MS
       : Math.min((lim ? LIMIT_BENCH_MS : BENCH_MS) * 2 ** (n - 1), lim ? LIMIT_BENCH_MAX_MS : BENCH_MAX_MS);
     this.bench.set(url, now + ms);
-    if (e) this.errs.set(url, { err: String(e.message || e).slice(0, 120), at: now });
+    if (e) this.errs.set(url, { err: String(e.message || e).slice(0, 120), at: now, lim: lim && !SPENT.test(String(e.message || e)) });
   }
   ok(url) { this.fails.delete(url); this.bench.delete(url); }
   dump() {
     const out = {};
     for (const u of this.urls) if (this.fails.has(u) || this.cap.has(u) || this.single.has(u)) {
       const e = this.errs.get(u) || {};
-      out[host(u)] = { b: this.bench.get(u) || 0, n: this.fails.get(u) || 0, c: this.cap.get(u) || 0, s: this.single.has(u), e: e.err || '', t: e.at || 0 };
+      out[host(u)] = { b: this.bench.get(u) || 0, n: this.fails.get(u) || 0, c: this.cap.get(u) || 0, s: this.single.has(u), e: e.err || '', t: e.at || 0, l: e.lim ? 1 : 0 };
     }
     return out;
   }
@@ -262,7 +295,7 @@ export class Endpoints {
       if (x.n) { this.fails.set(u, x.n); this.bench.set(u, x.b || 0); }
       if (x.c) this.cap.set(u, x.c);
       if (x.s) this.single.add(u);
-      if (x.e) this.errs.set(u, { err: x.e, at: x.t || 0 });
+      if (x.e) this.errs.set(u, { err: x.e, at: x.t || 0, lim: !!x.l });
     }
     return this;
   }
@@ -282,7 +315,7 @@ export class Endpoints {
 async function firstAnswer(eps, body, fetcher, now) {
   let last = null;
   for (const url of eps.live(now)) {
-    try { const res = await rpcCall(url, body, fetcher); eps.ok(url); return { url, res }; }
+    try { const res = await gentle(eps, url, body, fetcher); eps.ok(url); return { url, res }; }
     catch (e) { last = e; eps.sit(url, now, e); }
   }
   throw last || new Error('no rpc');
@@ -300,8 +333,13 @@ export async function readTxs(eps, url, sigs, fetcher = fetch) {
     try { return await fillLimited(url, reqs, await rpcCall(url, reqs, fetcher), fetcher); }
     catch (e) { if (!e.noBatch) throw e; eps.single.add(url); }
   }
-  return Promise.all(reqs.map((q, i) => i >= SINGLE_MAX ? null
-    : rpcCall(url, q, fetcher).catch(e => { if (e.limited) throw e; return null; })));
+  /* a refused one is left for the next poll; only a share refused whole is
+     the endpoint refusing */
+  let lim = null, got = 0;
+  const out = await Promise.all(reqs.map((q, i) => i >= SINGLE_MAX ? null
+    : gentle(eps, url, q, fetcher).then(r => { got++; return r; }, e => { if (e.limited) lim = e; return null; })));
+  if (lim && !got) throw lim;
+  return out;
 }
 
 /* getTransaction for every signature, spread over the endpoints that are not
@@ -409,27 +447,30 @@ async function ask(eps, method, params, fetcher, now) {
   throw last || new Error('no rpc serves ' + method);
 }
 
-/* Accounts by address, from the first endpoint that answers for all of them.
-   How many one request may name differs (a hundred by the book, ten on
-   PublicNode), and the refusal says the number, so it is learned from that. */
-export const READ_AT_ONCE = 3;
+/* Accounts by address. How many one request may name differs (a hundred by the
+   book, ten on PublicNode), and the refusal says the number, so it is learned
+   from that. One request at a time, and **what was answered is kept**: this
+   used to send three at once and throw the lot away when one was refused, so
+   against an endpoint refusing one in six the first deployed version read
+   nothing for hours. What nobody answered is `undefined` in `value` — not
+   read, which is never "empty" — and only a read with no answer at all is a
+   failure. */
 async function readAccounts(eps, accts, opts, fetcher, now) {
-  let last = null, calls = 0;
+  const value = accts.map(() => undefined);
+  let last = null, calls = 0, from = '';
   for (const url of eps.live(now)) {
-    for (let go = 0; go < 2; go++) {
-      const n = eps.cap.get(url) || PROBE_MAX, parts = [], value = [];
-      for (let i = 0; i < accts.length; i += n) parts.push(accts.slice(i, i + n));
+    let left = accts.map((_, i) => i).filter(i => value[i] === undefined);
+    if (!left.length) break;
+    while (left.length) {
+      const n = eps.cap.get(url) || PROBE_MAX, part = left.slice(0, n);
       try {
-        for (let i = 0; i < parts.length; i += READ_AT_ONCE) {
-          const got = await Promise.all(parts.slice(i, i + READ_AT_ONCE).map(p => {
-            calls++;
-            return rpcCall(url, { jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [p, { encoding: 'base64', commitment: 'confirmed', ...opts }] }, fetcher)
-              .then(r => { const v = (r && r.value) || []; if (v.length !== p.length) throw new Error(host(url) + ' balances: ' + v.length + ' of ' + p.length); return v; });
-          }));
-          for (const v of got) value.push(...v);
-        }
-        eps.ok(url);
-        return { url, value, calls };
+        calls++;
+        const r = await gentle(eps, url, { jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [part.map(i => accts[i]), { encoding: 'base64', commitment: 'confirmed', ...opts }] }, fetcher);
+        const v = (r && r.value) || [];
+        if (v.length !== part.length) throw new Error(host(url) + ' balances: ' + v.length + ' of ' + part.length);
+        part.forEach((i, k) => { value[i] = v[k] === undefined ? null : v[k]; });
+        left = left.slice(n);
+        from = from || url;
       } catch (e) {
         last = e;
         const m = /maximum of (\d+) accounts/i.exec(String(e.message));
@@ -438,7 +479,9 @@ async function readAccounts(eps, accts, opts, fetcher, now) {
         break;
       }
     }
+    if (!left.length) eps.ok(url);
   }
+  if (from || !accts.length) return { url: from, value, calls, missed: value.filter(v => v === undefined).length, last };
   const e = last || new Error('no rpc');
   e.calls = calls;
   throw e;
@@ -446,7 +489,7 @@ async function readAccounts(eps, accts, opts, fetcher, now) {
 
 /* Where each token's balance sits, worked out (src/solata.mjs) and checked in
    one light read: mint → accounts, empty where the computed places hold
-   nothing. */
+   nothing, and no entry at all where part of the answer is missing. */
 export async function findAccounts(tokens, eps, { fetcher = fetch, now = Date.now() } = {}) {
   const want = await Promise.all(tokens.map(async t => ({ t, a: await poolAccounts(t) })));
   const all = [...new Set(want.flatMap(w => [...w.a, w.t.pool].filter(Boolean)))];
@@ -455,6 +498,7 @@ export async function findAccounts(tokens, eps, { fetcher = fetch, now = Date.no
   const { value, calls } = await readAccounts(eps, all, {}, fetcher, now);
   const at = new Map(all.map((a, i) => [a, value[i]]));
   for (const { t, a } of want) {
+    if ([...a, t.pool].some(x => x && at.get(x) === undefined)) { out.delete(t.mint); continue; }
     const ray = raydiumVault(at.get(t.pool), t.mint);
     out.set(t.mint, [...new Set([...a.filter(x => holds(at.get(x), t.mint)), ray].filter(Boolean))].slice(0, VAULTS_PER));
   }
@@ -495,6 +539,7 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   const tokens = [...new Map((list || []).filter(t => t && t.mint).map(t => [String(t.mint), { mint: String(t.mint), pool: String(t.pool || '') }])).values()];
   const slim = overPace(st.cu, now);
   let cu = 0;
+  eps.extra = RETRY_BUDGET;
 
   /* where each token's balance sits */
   const vaults = {};
@@ -510,6 +555,7 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   }
   /* nobody answered even that: asking for more would only repeat it */
   for (const t of worked ? stale : []) {
+    if (!worked.has(t.mint)) { findErr = findErr || 'part of an account lookup went unanswered'; continue; }   // asked again next poll
     const mine = worked.get(t.mint) || [];
     if (mine.length) { vaults[t.mint] = { a: mine, at: now, pool: t.pool }; continue; }
     const f = await findVaults(t, eps, { fetcher, now });
@@ -521,18 +567,25 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     else vaults[t.mint] = { a: old ? old.a : [], at: old && old.a.length ? now - VAULT_TTL + VAULT_RETRY : now, pool: t.pool };
   }
 
-  /* every balance in one call, or one per hundred */
-  const accts = [...new Set(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : [])))];
-  const fresh = {};
+  /* every balance in one call, or one per hundred; those the last poll could
+     not read go first, so a busy endpoint never leaves the same ones waiting */
+  const waiting = new Set(st.unread || []);
+  const accts = [...new Set(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : [])))]
+    .sort((a, b) => (waiting.has(b) ? 1 : 0) - (waiting.has(a) ? 1 : 0));
+  const fresh = {}, unread = [];
   let rpc = '';
   /* what a failed poll still learned: where the balances are, and what it cost */
   const partial = () => ({ ...st, vaults, cu: spend(st.cu, cu, now) });
   try {
     if (accts.length) {
-      const { url, value, calls } = await readAccounts(eps, accts, { dataSlice: { offset: 64, length: 8 } }, fetcher, now);
+      const { url, value, calls, last } = await readAccounts(eps, accts, { dataSlice: { offset: 64, length: 8 } }, fetcher, now);
       cu += CU.getMultipleAccounts * calls;
       rpc = host(url);
-      accts.forEach((a, k) => { fresh[a] = value[k] && value[k].data ? String(value[k].data[0] || '') : ''; });
+      accts.forEach((a, k) => {
+        if (value[k] === undefined) unread.push(a);
+        else fresh[a] = value[k] && value[k].data ? String(value[k].data[0] || '') : '';
+      });
+      if (unread.length) findErr = unread.length + ' of ' + accts.length + ' balances unread: ' + String((last && last.message) || '').slice(0, 80);
     }
   } catch (e) { cu += CU.getMultipleAccounts * (e.calls || 0); e.st = partial(); throw e; }
   const bal = {}, due = {}, first = {};
@@ -542,6 +595,7 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   }
   const moved = [];
   for (const a of accts) {
+    if (fresh[a] === undefined) continue;                              // not read this time: nothing is known, nothing changes
     if (bal[a] === undefined) { bal[a] = fresh[a]; first[a] = Math.floor(now / 1000) - 3; continue; }   // a first look only remembers
     if (bal[a] !== fresh[a]) moved.push(a);
     else if (due[a]) moved.push(a);
@@ -554,17 +608,18 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   }
 
   const reads = moved.slice(0, slim ? Math.ceil(READ_MAX / 2) : READ_MAX);
-  /* tokens nobody could find an account for, a couple at a time, the old way */
+  /* tokens looked up and found to have no account we know, a couple at a
+     time, the old way — one still waiting to be looked up is not one of them */
   const lane = {};
   for (const t of tokens) if (st.lane[t.mint]) lane[t.mint] = st.lane[t.mint];
-  const slow = tokens.filter(t => !(vaults[t.mint] && vaults[t.mint].a.length) && now - (lane[t.mint] || 0) >= LANE_EVERY)
+  const slow = tokens.filter(t => vaults[t.mint] && !vaults[t.mint].a.length && now - (lane[t.mint] || 0) >= LANE_EVERY)
     .sort((a, b) => (lane[a.mint] || 0) - (lane[b.mint] || 0)).slice(0, LANE_MAX);
   const slowAddrs = [...new Set(slow.flatMap(t => [t.mint, t.pool].filter(Boolean)))];
 
   const keep = new Set([...accts, ...tokens.flatMap(t => [t.mint, t.pool])]);
   const cur = {};
   for (const [a, s] of Object.entries(st.cur)) if (keep.has(a)) cur[a] = s;
-  const out = { txs: [], skipped: 0, again: [], rpc, diag: { rows: [], warn: findErr, moved: moved.length, accounts: accts.length, slow: slowAddrs.length, slim } };
+  const out = { txs: [], skipped: 0, again: [], rpc, diag: { rows: [], warn: findErr, moved: moved.length, accounts: accts.length, unread: unread.length, slow: slowAddrs.length, slim } };
   const max = slim ? SLIM_TX : TX_MAX;
   const take = r => {
     out.txs.push(...r.txs); out.skipped += r.skipped; out.again.push(...r.again); out.rpc = r.rpc || out.rpc;
@@ -595,8 +650,11 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   if (slowAddrs.length && !out.failed) {
     try {
       take(await poll(slowAddrs, cur, eps, { now, seen, fetcher, max, prefer: new Set(slow.map(t => t.pool).filter(Boolean)) }));
-      for (const t of slow) lane[t.mint] = now;
-    } catch (e) { out.failed = e; }
+    } catch (e) {
+      /* the balances were read, so the poll did its job for everyone else */
+      if (accts.length) out.diag.warn = String(e.message || e).slice(0, 120); else out.failed = e;
+    }
+    for (const t of slow) lane[t.mint] = now;
   }
-  return { ...out, st: { cur, bal, first, vaults, due, lane, cu: spend(st.cu, cu, now) } };
+  return { ...out, st: { cur, bal, first, vaults, due, lane, unread, cu: spend(st.cu, cu, now) } };
 }

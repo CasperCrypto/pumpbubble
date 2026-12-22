@@ -29,7 +29,7 @@ const MINT = 'So1MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', POOL = 'So1PooqBBBB
 const BUYER = 'So1BuyerDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
 let clock = Date.now();
 const realNow = Date.now; Date.now = () => clock;
-let bal = 1000, sigs = [], refuse = false, sent = [], rpc = 0;
+let bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0;
 const b64 = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
 const tx = s => ({ slot: 1, blockTime: Math.floor(clock / 1000), transaction: { signatures: [s], message: { header: { numRequiredSignatures: 1 }, accountKeys: [BUYER, POOL, 'TokAcct111111111111111111111111111111111111'] } },
   meta: { err: null, fee: 5000, preBalances: [3_000_005_000, 0, 0], postBalances: [1_000_000_000, 0, 0], loadedAddresses: { writable: [], readonly: [] },
@@ -46,6 +46,7 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (!/solana|alchemy|publicnode/.test(u)) return new Response('{}', { status: 404 });
   rpc++;
+  if (busy) return new Response('', { status: 429, headers: { 'retry-after': '30' } });
   if (refuse) return new Response(JSON.stringify({ error: { code: 429, message: 'Monthly capacity limit exceeded.' } }), { status: 429 });
   const body = JSON.parse(init.body), one = q => {
     const [p0, p1] = q.params;
@@ -99,6 +100,15 @@ refuse = false; buy('sigTwo');
 await poll();
 ok('the buy made meanwhile is posted when it answers', sent.length === 2, sent.length);
 ok('and the pace is back', (await poll()) <= 20);
+clock += 700_000; alarmAt = clock; await poll(); await poll();   // the spent month is behind it
+busy = true;
+const busyWaits = []; for (let i = 0; i < 6; i++) busyWaits.push(await poll());
+st = await status();
+ok('only busy: asked again inside a minute, however long it lasts', Math.max(...busyWaits) <= 45, busyWaits.join());
+ok('and the status names every provider\'s answer after a sleep', Object.keys(st.eps).length >= 2 && !/testkey/.test(JSON.stringify(st)), JSON.stringify(st.eps));
+busy = false; buy('sigThree'); await poll();
+ok('and the buy made meanwhile is posted', sent.length === 3, sent.length);
+await poll(); await poll();
 const before = rpc; clock = Math.max(clock, alarmAt) + 600_000; alarmAt = clock; await poll();
 ok('a long quiet stretch is one request a poll', rpc - before <= 1, rpc - before);
 

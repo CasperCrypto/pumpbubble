@@ -2978,7 +2978,14 @@ programs are tried), the pool a coin will graduate into is known before it exist
 names its vault in its own account. Indexed lookups are the last resort and never go to PublicNode. It
 takes ten accounts and one transaction a request (`Endpoints.cap` learns the ten from the refusal), a
 hopeless endpoint sits out an hour, and what was learned is stored by host. Run from a cloud machine on 23
-real coins: all found, buys read 2–6 s after the trade, no refusal at a 5 s pace. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
+real coins: all found, buys read 2–6 s after the trade, no refusal at a 5 s pace. **A refusal is one request, not the poll** (the same evening): PublicNode counts by IP and Cloudflare's
+IPs are shared, so from the live Worker it refused 2 of 12 single light requests at random, and the first
+keyless build — three requests at once, all thrown away when one was refused, a coin's old-way read failing
+the poll for everyone, then three minutes of waiting — read nothing. Replayed on real coins with 17% of
+requests refused: 7 of 9 polls failed before, 0 of 9 after. Now requests go one at a time (`gentle()`: the
+provider's `Retry-After`, else 0.7 s and 1.6 s, eight extra a poll), answered balances are kept, unread ones
+go first next time (`st.unread`), and a provider that is only busy is asked again within 45 s. The status
+lists each provider's last answer (`endpoints`), also after the object slept. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
 trade through a small pool that is not among the four is missed. The object sleeps between quiet polls,
 so its balances, cursors, back-off and status are stored (`scripts/solobject.test.mjs` runs the real
 object that way). `/api/tg/status` → `sol`: `error` now carries the provider's own words, because "slow

@@ -385,7 +385,7 @@ console.log('\nversion 1 transactions');
     const w = world(3); w.refuse = () => true;
     const eps = new Endpoints([A, ...RPCS]);
     try { await w.poll(eps); } catch { /* expected */ }
-    is('nobody answers: each is asked once for the balances and once the old way', w.requests, 8);
+    is('nobody answers: each is asked once, and not a second time the old way', w.requests, 4);
   }
   {
     const w = world(1); await w.poll(); await w.poll();
@@ -474,6 +474,88 @@ console.log('\n  no key, and nothing indexed');
   is('a spent month is not knocked on every poll', new Endpoints([ALC, PN]).load(disk).live(w.now), [PN]);
   is('and an hour later it is asked again', new Endpoints([ALC, PN]).load(disk).live(w.now + 3700_000).length, 2);
   is('what is stored names no key', /SECRETKEY/.test(JSON.stringify(disk)), false);
+}
+
+/* PublicNode counts by IP and a Cloudflare IP is shared, so it refuses some
+   requests whoever is asking. The first version read nothing for hours: three
+   requests at once, all thrown away when one was refused. */
+console.log('\n  an endpoint that refuses some of the time');
+{
+  const PN = 'https://solana-rpc.publicnode.com', DOWN = 'https://public.rpc.solanavibestation.com';
+  const key = n => b58encode(Uint8Array.from({ length: 32 }, (_, i) => (i < 31 ? 7 : n)));
+  const mints = Array.from({ length: 25 }, (_, i) => key(i + 1)), acct = m => 'vault-' + m;
+  const known = Object.fromEntries(mints.map(m => [m, { a: [acct(m)], at: NOW, pool: '' }]));
+  const make = refuse => {
+    const w = { n: 0, waits: [], bal: Object.fromEntries(mints.map(m => [acct(m), 1000])), sigs: {}, read: [], methods: [] };
+    w.fetcher = async (url, init) => {
+      const q = JSON.parse(init.body), k = ++w.n;
+      w.methods.push(Array.isArray(q) ? q[0].method : q.method);
+      if (url !== PN) return new Response('error code: 521', { status: 521 });
+      const no = refuse(k, q); if (no) return no === true ? new Response('', { status: 429 }) : no;
+      const one = x => {
+        const [p, o] = x.params;
+        if (x.method === 'getMultipleAccounts') { w.read.push(...p); return { value: p.map(a => w.bal[a] === undefined ? null : { data: [Buffer.from(String(w.bal[a])).toString('base64'), 'base64'] }) }; }
+        if (x.method === 'getSignaturesForAddress') return o.until ? [] : (w.sigs[p] || []);
+        if (x.method === 'getTransaction') return { transaction: { signatures: [p] } };
+      };
+      return new Response(JSON.stringify(Array.isArray(q) ? q.map(x => ({ id: x.id, result: one(x) })) : { id: q.id, result: one(q) }));
+    };
+    w.eps = new Endpoints([PN, DOWN]); w.eps.cap.set(PN, 10); w.eps.wait = async ms => { w.waits.push(ms); };
+    w.poll = (st, o = {}) => watch(o.list || mints.map(mint => ({ mint, pool: '' })), st, w.eps, { now: o.now || NOW, fetcher: w.fetcher });
+    return w;
+  };
+  {
+    const w = make(k => k === 2);
+    const r = await w.poll({ vaults: known });
+    is('one refusal in the middle is asked again after a pause, and nothing is lost', [r.diag.unread, w.waits, w.read.length, !!r.failed], [0, [700], 25, false]);
+  }
+  {
+    /* the second ten are refused however often they are asked */
+    const second = new Set(mints.slice(10, 20).map(acct));
+    const w = make((k, q) => q.method === 'getMultipleAccounts' && q.params[0].some(a => second.has(a)));
+    const r = await w.poll({ vaults: known });
+    is('refused for good: what was answered is kept', [r.diag.unread, Object.keys(r.st.bal).length, !!r.failed], [15, 10, false]);
+    is('and the status says how much was not read', /15 of 25 balances unread/.test(r.diag.warn), true);
+    const w2 = make(() => false); w2.bal = { ...w.bal };
+    const r2 = await w2.poll(r.st, { now: NOW + 8000 });
+    is('those go first next time', w2.read.slice(0, 15).sort(), r.st.unread.slice().sort());
+    is('a balance that was not read is neither moved nor empty', [r2.diag.moved, r2.txs.length, Object.values(r2.st.vaults).every(v => v.at)], [0, 0, true]);
+  }
+  {
+    /* a buy while its account went unread is found when it is read */
+    const w = make(() => false); let st = (await w.poll({ vaults: known })).st;
+    w.bal[acct(mints[24])] = 990; w.sigs[acct(mints[24])] = [{ signature: 'late', slot: 9, blockTime: T + 2, err: null }];
+    const no = make((k, q) => q.method === 'getMultipleAccounts' && q.params[0].includes(acct(mints[24])));
+    no.bal = w.bal; no.sigs = w.sigs;
+    const miss = await no.poll(st, { now: NOW + 8000 });
+    const hit = await w.poll(miss.st, { now: NOW + 16_000 });
+    is('a buy in an unread account waits for the next look', [miss.txs.length, hit.txs.map(t => t.transaction.signatures[0])], [0, ['late']]);
+  }
+  {
+    const w = make(k => k === 1 && new Response('', { status: 429, headers: { 'retry-after': '3' } }));
+    await w.poll({ vaults: known });
+    is('the provider\'s own pause is kept', w.waits, [3000]);
+    const l = make(() => new Response('', { status: 429, headers: { 'retry-after': '60' } }));
+    try { await l.poll({ vaults: known }); } catch { /* expected */ }
+    is('a long one is obeyed by not asking', [l.waits, l.methods.length], [[], 2]);
+    const all = make(() => true); let e = null;
+    try { await all.poll({ vaults: known }); } catch (x) { e = x; }
+    is('refused every time: three tries, then thrown', [!!e, all.waits, all.eps.busy(NOW)], [true, [700, 1600], true]);
+    const spent = make(() => new Response(JSON.stringify({ error: { message: 'Monthly capacity limit exceeded' } }), { status: 429 }));
+    try { await spent.poll({ vaults: known }); } catch { /* expected */ }
+    is('a spent month is not asked again, nor called busy', [spent.waits, spent.eps.busy(NOW)], [[], false]);
+  }
+  {
+    /* ten coins nobody has looked up yet: four are, the rest wait their turn */
+    const w = make(() => false); const lookups = mints.slice(0, 10).map(mint => ({ mint, pool: '' }));
+    const r = await w.poll({}, { list: lookups });
+    is('coins still waiting to be looked up are not read the old way', [r.diag.slow <= 2, Object.keys(r.st.vaults).length], [true, 4]);
+    /* the old way refused, balances read: the poll did its job */
+    const f = make((k, q) => Array.isArray(q) || /Owner|Largest/.test(q.method));
+    const r2 = await f.poll({ vaults: { ...Object.fromEntries(Object.entries(known).slice(0, 5)), [mints[5]]: { a: [], at: NOW, pool: '' } } }, { list: mints.slice(0, 6).map(mint => ({ mint, pool: '' })) });
+    is('one coin without an account does not fail the poll for the rest', [!!r2.failed, r2.diag.accounts, !!r2.diag.warn], [false, 5, true]);
+    is('a poll adds eight requests at most by asking again', (() => { const n = f.waits.length; return n <= 8; })(), true);
+  }
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);
