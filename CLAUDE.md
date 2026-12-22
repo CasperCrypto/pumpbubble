@@ -86,7 +86,14 @@ the whole architecture.
 - **pump.fun** `frontend-api-v3.pump.fun/coins` — the spine: mint, **ticker**, **image**,
   **market cap**, graduation state, ATH, creation and last-trade time. 6 pages × 50 = 300 tokens,
   ~2s cold. Deep pagination works; no rate limiting observed at this volume.
-  **One coin by mint is `/coins-v2/<mint>`** (`pumpCoin()`, v3 as the spare). pump.fun retired
+  **One coin by mint is the bulk route, `POST /coins-v2/mints`** (`pumpCoins()`, `pumpCoin()`), since
+  2026-12-22: `/coins-v2/<mint>` had been retired too, and so had the list, `GET /coins` — six dead
+  requests on every build of the default map, which then showed Jupiter's lists alone (124 coins). The
+  bulk record now carries the day's volume, 24h change and the pool's liquidity (within 0.45% of
+  Jupiter's cap at the median), a hundred coins in ~0.35 s, so `fetchPumpFeed()` takes Jupiter's rows
+  and asks pump.fun for each of `pumpseed.mjs`'s two hundred that Jupiter did not answer: 272 coins, and
+  198 with Jupiter and DexScreener both refusing. `/coins-v3/<mint>` answers "Client not allowed", so it
+  is not tried. Before that pump.fun had retired
   `GET /coins/<mint>` — 404 "Cannot GET" — and it was found on 2026-09-30 only because the swap
   page could not name UDR, a token on the map: every single-token lookup (the boost box, a boost
   for a token off the map, the bot's `/setup` and alert market cap, Tap wars adds) had been
@@ -2963,7 +2970,15 @@ free **30 million a month**, 300 units and 15 requests a second. Now a poll is o
 one moved: a quiet day is ~86,000 units however many groups there are. The accounts come from
 `getTokenAccountsByOwner(pool)` and the mint's largest holders (the curve itself before graduation),
 four a token, found again twice a day or when one empties. A token with none found is read the old way
-once a minute. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
+once a minute. **Since the same afternoon it needs no key** (`src/solata.mjs`): the live status named the
+two refusals — Alchemy "Monthly capacity limit exceeded", PublicNode "Indexed requests require a personal
+token" — and PublicNode answers every light read. So the accounts are computed instead of asked for: a
+PumpSwap pool and a bonding curve keep their tokens in their associated token account (a hash; both token
+programs are tried), the pool a coin will graduate into is known before it exists, and a Raydium v4 pool
+names its vault in its own account. Indexed lookups are the last resort and never go to PublicNode. It
+takes ten accounts and one transaction a request (`Endpoints.cap` learns the ten from the refusal), a
+hopeless endpoint sits out an hour, and what was learned is stored by host. Run from a cloud machine on 23
+real coins: all found, buys read 2–6 s after the trade, no refusal at a 5 s pace. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
 trade through a small pool that is not among the four is missed. The object sleeps between quiet polls,
 so its balances, cursors, back-off and status are stored (`scripts/solobject.test.mjs` runs the real
 object that way). `/api/tg/status` → `sol`: `error` now carries the provider's own words, because "slow

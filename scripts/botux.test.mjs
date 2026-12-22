@@ -32,7 +32,8 @@ const real = globalThis.fetch;
 globalThis.fetch = async (url, opts = {}) => {
   const u = String(url);
   if (u.endsWith('/bot-avatar.jpg')) return new Response(new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), { status: 200 });
-  if (u.includes('pump.fun/coins') && u.includes(MINT)) return new Response(JSON.stringify({ mint: MINT, symbol: 'HELL', name: 'Hell', usd_market_cap: 1_580_000, complete: true }), { status: 200 });
+  /* pump.fun as it answers since 2026-12-22: the bulk lookup, and nothing by path */
+  if (u.endsWith('pump.fun/coins-v2/mints') && opts.method === 'POST') return new Response(JSON.stringify(JSON.parse(opts.body).mints.filter(m => m === MINT).map(mint => ({ mint, symbol: 'HELL', name: 'Hell', usd_market_cap: 1_580_000, complete: true }))), { status: 200 });
   const m = u.match(/api\.telegram\.org\/bot[^/]+\/(\w+)$/);
   if (!m) return new Response('{}', { status: 404 });
   const method = m[1];

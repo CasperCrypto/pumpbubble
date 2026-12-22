@@ -99,7 +99,7 @@ try {
     is('a non-mint id is refused', normalizeJup(jrow(5, { id: '0xabc' })), null);
   }
 
-  console.log('\nthe feed, pump.fun refusing');
+  console.log('\nthe feed');
   {
     _resetPumpGate(); _resetFeedMem();
     let pumpAsked = 0, jupAsked = 0;
@@ -117,24 +117,48 @@ try {
       return new Response('[]', { status: 200 });
     };
     const g = await fetchPumpFeed({ complete: true }, { seed: [] });
-    is('pump.fun asked once per page, then paused', pumpAsked <= 6 && pumpAsked >= 1, true);
     is('the feed comes from Jupiter', feedVia.pumpfun, 'jupiter');
-    is('…and says why', /challenge|refuses/.test(feedVia.error), true);
+    is('pump.fun is not asked for a list it retired', pumpAsked, 0);
     is('only pump.fun launches, graduated, with a cap', g.map(t => t.sym).join(','), 'C2,C1');
-    const before = pumpAsked;
     _resetFeedMem();
-    const b = await fetchPumpFeed({ complete: false }, { seed: [] });
-    is('the next build does not knock on pump.fun again', pumpAsked, before);
-    is('the bonding stage is its own', b.map(t => t.sym).join(','), 'C3');
+    const b = await fetchPumpFeed({ complete: false }, { seed: [mint(9)] });
+    is('the bonding stage is its own, and the seed is not part of it', b.map(t => t.sym).join(',') + pumpAsked, 'C30');
     const asked = jupAsked;
     await fetchPumpFeed({ complete: true }, { seed: [] });
     is('Jupiter rows are kept a few seconds, not re-asked every build', jupAsked, asked);
 
+    /* an established coin Jupiter did not answer for */
+    const rec = m => ({ mint: m, symbol: 'P' + m.slice(1, 2), usd_market_cap: 9e6, complete: true, volume_24h_usd: 1e5, canonical_pool_liquidity_usd: 4e5, price_change_24h_bps: 250 });
+    let own = [];
+    const pump = rows => async (url, init) => {
+      const u = String(url);
+      if (u.includes('pump.fun')) { own = JSON.parse(init.body).mints; return new Response(JSON.stringify(rows || own.map(rec)), { status: 200 }); }
+      if (u.includes('jup.ag') && !u.includes('search')) return new Response(JSON.stringify([jrow(1), jrow(2)]), { status: 200 });
+      return new Response('nope', { status: 429 });
+    };
+    _resetFeedMem(); globalThis.fetch = pump();
+    const mix = await fetchPumpFeed({ complete: true }, { seed: [mint(1), mint(20), mint(21)] });
+    is('pump.fun is asked only for the coins Jupiter missed', own.join(), [mint(20), mint(21)].join());
+    is('and they are on the map beside Jupiter’s', mix.length, 4);
+    is('with pump.fun’s own day', [mix[0].pc.h24, mix[0].liq, mix[0].vol].join(), '2.5,400000,100000');
+    _resetFeedMem(); globalThis.fetch = pump([{ ...rec(mint(20)), complete: false }, { ...rec(mint(21)), hidden: true }]);
+    is('one still on its curve, or hidden by pump.fun, is not', (await fetchPumpFeed({ complete: true }, { seed: [mint(20), mint(21)] })).length, 2);
+
     _resetFeedMem();
-    globalThis.fetch = async url => String(url).includes('pump.fun') ? challenge() : new Response('nope', { status: 503 });
+    globalThis.fetch = async (url, init) => String(url).includes('pump.fun') ? new Response(JSON.stringify(JSON.parse(init.body).mints.map(rec)), { status: 200 }) : new Response('', { status: 429 });
+    const alone = await fetchPumpFeed({ complete: true }, { seed: [mint(20), mint(21)] });
+    is('Jupiter refusing altogether still leaves the established coins', alone.length + ' ' + feedVia.pumpfun, '2 pump.fun');
+    is('…and says why', /429/.test(feedVia.error), true);
+
+    _resetFeedMem();
+    let knocks = 0;
+    globalThis.fetch = async url => String(url).includes('pump.fun') ? (knocks++, challenge()) : new Response('nope', { status: 503 });
     let threw = null;
-    try { await fetchPumpFeed({ complete: true }, { seed: [] }); } catch (e) { threw = e; }
+    try { await fetchPumpFeed({ complete: true }, { seed: [mint(20)] }); } catch (e) { threw = e; }
     is('both down is an error, never an empty map passed off as data', !!threw, true);
+    _resetFeedMem();
+    await fetchPumpFeed({ complete: true }, { seed: [mint(20)] }).catch(() => {});
+    is('a challenge is not knocked on again', knocks, 1);
     _resetPumpGate(); _resetFeedMem();
   }
 

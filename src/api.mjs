@@ -975,7 +975,10 @@ async function snapshot(ctx, source, force = false) {
          still builds: 82 coins where the build before had 214. `hold` says how
          much of the last build is normal; under it that build stays, but only
          for three minutes — a feed that really shrank is not argued with. */
-      const thin = !!src.hold && had > 0 && got < had * src.hold && Date.now() - (prior.ts || 0) < HOLD_MS;
+      /* the hour as well as the count: with Jupiter refusing, pump.fun's own
+         records keep every coin on the map but carry no 1h change */
+      const hour = m => ((m && m.tokens) || []).reduce((n, t) => n + (t.pc && t.pc.h1 != null ? 1 : 0), 0);
+      const thin = !!src.hold && had > 0 && (got < had * src.hold || hour(snap) < hour(prior) * src.hold) && Date.now() - (prior.ts || 0) < HOLD_MS;
       const empty = !EMPTY_OK.has(src.id) && (got === 0 || (had > 0 && got < had * 0.25) || enrichBroke || thin);
 
       if (empty && had) {

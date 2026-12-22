@@ -15,7 +15,7 @@
      - nothing is ever made up where no source answered.
    ========================================================================== */
 
-import { enrich, scoreQuality, pumpCoin, fetchCoin, _dexMemForTests, _actMemForTests } from '../src/core.mjs';
+import { enrich, scoreQuality, pumpCoin, pumpCoins, normalizeCoin, fetchCoin, _dexMemForTests, _actMemForTests } from '../src/core.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -130,50 +130,54 @@ try {
   }
 } finally { globalThis.fetch = real; }
 
-/* One coin by mint. pump.fun retired GET /coins/<mint> (404 "Cannot GET"),
-   and every single-token lookup — boost box, /setup, Tap wars adds — failed
-   as "no token found" for anything not in a warm feed. Pinned: the retired
-   route is never asked, v2 is, v3 catches a v2 failure, and a record for some
+/* One coin by mint. pump.fun retired GET /coins/<mint> and then
+   /coins-v2/<mint> (404 "Cannot GET" both), and every single-token lookup —
+   boost box, /setup, Tap wars adds — lost its record without a word. Pinned:
+   only the bulk route is asked, a hundred to a request, and a record for some
    other mint is not accepted as this one. */
+console.log('\n  pump.fun, by mint');
 {
   const M = mint(7);
-  const coin = { mint: M, symbol: 'UDR', name: 'United', usd_market_cap: 5e8, complete: true, image_uri: '' };
-  const asked = [];
-  const route = (fail = {}) => async (url) => {
+  const coin = { mint: M, symbol: 'UDR', name: 'United', usd_market_cap: 5e8, complete: true, image_uri: '',
+    volume_24h_usd: 250_000, volume_1h_usd: 9_000, canonical_pool_liquidity_usd: 6e6, price_usd: 0.5, price_change_24h_bps: -478 };
+  let asked = [];
+  const route = ({ pump = 'ok' } = {}) => async (url, init = {}) => {
     const u = String(url);
+    if (!u.includes('pump.fun')) return new Response('[]', { status: 200 });     // enrichment: nothing to add
     asked.push(u);
-    if (u.includes('/coins/' + M)) return new Response('{"message":"Cannot GET"}', { status: 404 });
-    for (const v of ['v2', 'v3']) {
-      if (u.includes('/coins-' + v + '/')) {
-        if (fail[v] === 'down') return new Response('', { status: 503 });
-        if (fail[v] === 'other') return new Response(JSON.stringify({ ...coin, mint: mint(8) }), { status: 200 });
-        return new Response(JSON.stringify(coin), { status: 200 });
-      }
-    }
-    return new Response('[]', { status: 200 });   // enrichment calls: nothing to add
+    if (!u.endsWith('/coins-v2/mints') || init.method !== 'POST') return new Response('{"message":"Cannot GET"}', { status: 404 });
+    if (pump === 'down') return new Response('', { status: 503 });
+    const { mints } = JSON.parse(init.body);
+    if (mints.length > 100) return new Response('', { status: 400 });
+    if (pump === 'other') return new Response(JSON.stringify([{ ...coin, mint: mint(8) }]), { status: 200 });
+    return new Response(JSON.stringify(mints.map(m => ({ ...coin, mint: m }))), { status: 200 });
   };
   try {
     globalThis.fetch = route();
-    let c = await pumpCoin(M);
-    is('a coin resolves through /coins-v2/', c && c.symbol, 'UDR');
-    is('the retired /coins/<mint> is never asked', asked.some(u => u.includes('/coins/' + M)), false);
-    is('v2 answered, so v3 was not asked', asked.some(u => u.includes('/coins-v3/')), false);
+    is('a coin resolves through the bulk route', (await pumpCoin(M) || {}).symbol, 'UDR');
+    is('in one request, and no retired route is asked', asked.length, 1);
 
-    asked.length = 0; globalThis.fetch = route({ v2: 'down' });
-    c = await pumpCoin(M);
-    is('v3 answers when v2 is down', c && c.symbol, 'UDR');
+    asked = [];
+    is('two hundred and fifty coins', (await pumpCoins(Array.from({ length: 250 }, (_, i) => mint(i + 1)))).size, 250);
+    is('are three requests', asked.length, 3);
 
-    asked.length = 0; globalThis.fetch = route({ v2: 'other', v3: 'other' });
+    globalThis.fetch = route({ pump: 'other' });
     is('a record for another mint is refused', await pumpCoin(M), null);
-
-    globalThis.fetch = route({ v2: 'down', v3: 'down' });
-    is('both down is null, not a throw', await pumpCoin(M), null);
-    is('not a mint, not asked', await pumpCoin('0xabc'), null);
+    globalThis.fetch = route({ pump: 'down' });
+    is('down is null, not a throw', await pumpCoin(M), null);
+    asked = [];
+    is('not a mint', await pumpCoin('0xabc'), null);
+    is('is not asked', asked.length, 0);
 
     globalThis.fetch = route();
+    _dexMemForTests().clear(); _actMemForTests().clear();
     const t = await fetchCoin(M, '');
     is('fetchCoin builds the token from it', t && t.sym, 'UDR');
     is('with its market cap', t && t.mcap, 5e8);
+    is('and pump.fun’s own day when nobody else answers', t && [t.liq, t.vol, t.pc.h24].join(), '6000000,250000,-4.78');
+    is('the windows it does not have stay unmeasured', t && [t.pc.m5, t.pc.h1, t.pc.h6].join(), ',,');
+    const bare = normalizeCoin({ mint: M, symbol: 'X', usd_market_cap: 1 });
+    is('no 24h change on the record is null, not zero', bare.pc.h24, null);
   } finally { globalThis.fetch = real; }
 }
 

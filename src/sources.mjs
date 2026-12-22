@@ -20,7 +20,7 @@
 
 import { tradersFor } from './traders.mjs';
 import { smartMoney } from './smartmoney.mjs';
-import { normalizeCoin, fetchPumpCoins, fetchPumpFeed, fetchFresh, feedVia, fastImage, clean, txnsOf } from './core.mjs';
+import { fetchPumpFeed, fetchFresh, feedVia, fastImage, clean, txnsOf } from './core.mjs';
 import { loadRegistry, discover } from './rhchain.mjs';
 import { freshRecs } from './chainsweep.mjs';
 import { gated } from './gate.mjs';
@@ -262,9 +262,9 @@ export const SOURCES = {
     /* DexScreener covers ~98% of graduated pump.fun mints, so a build that
        enriched under a quarter of them is a refused pass, not a market. */
     minEnrich: 0.25,
-    /* pump.fun's own list while it answers servers, Jupiter's view of the
-       same launches while it does not (core.mjs fetchPumpFeed) */
-    fetch: () => fetchPumpFeed({ pages: 6, sort: 'market_cap', complete: true }),
+    /* Jupiter's view of pump.fun's launches, and pump.fun's own record of any
+       established coin Jupiter did not answer for (core.mjs fetchPumpFeed) */
+    fetch: () => fetchPumpFeed({ complete: true }),
     upstream: () => feedVia.pumpfun,
   },
   /* New pump.fun coins that pass measured checks (core.mjs fetchFresh), read
@@ -278,7 +278,7 @@ export const SOURCES = {
   bonding: {
     id: 'bonding', label: 'pump.fun bonding', group: 'Solana launchpads',
     chain: 'solana', ttl: 10_000, enrich: true, boostable: true, quality: 'memecoin',
-    fetch: () => fetchPumpFeed({ pages: 6, sort: 'last_trade_timestamp', complete: false }),
+    fetch: () => fetchPumpFeed({ complete: false }),
   },
   /* The wider market. Deliberately a longer TTL: Bitcoin's market cap does not
      move enough in ten seconds to be worth a request, and the budget is better

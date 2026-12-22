@@ -25,12 +25,13 @@ export const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0'
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 
-async function jget(url, { ms = 9000, headers = {} } = {}) {
+async function jget(url, { ms = 9000, headers = {}, ...init } = {}) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), ms);
   try {
     /* every pump.fun URL goes through the gate (src/pumpgate.mjs) */
     const r = await pumpFetch(url, {
+      ...init,
       signal: c.signal,
       headers: { accept: 'application/json', 'user-agent': UA, ...headers },
     });
@@ -126,14 +127,23 @@ export function normalizeCoin(c) {
     img: '',                                 // filled in below with a signed proxy URL
     mcap,
     ath: num(c.ath_market_cap),
-    vol: 0,                                  // DexScreener fills this
-    /* pump.fun has no change field, so every window starts unmeasured. It
-       started at zero, and a coin no upstream priced (DexScreener refusing,
+    /* pump.fun's own day, on every record since it began indexing pools
+       (seen 2026-12-22): volume, the canonical pool's liquidity, the price and
+       its 24h change. Checked on 100 coins against Jupiter: market cap within
+       0.45% at the median, liquidity 0.96x (one pool, not all of them), the
+       change 0.4 points apart. enrich() replaces them with a source that has
+       every window whenever one answers. */
+    vol: num(c.volume_24h_usd),
+    volH1: num(c.volume_1h_usd),
+    liq: num(c.canonical_pool_liquidity_usd),
+    price: num(c.price_usd),
+    /* It has no shorter window, so those start unmeasured. They started at
+       zero, and a coin no upstream priced (DexScreener refusing,
        Jupiter and pump.fun's activity silent) kept those zeros: the map
        painted "+0.00%" on a market nobody had measured, and the token page
        printed it as the 24h move. enrich() and our own history fill what is
        measured; the rest stays null and draws grey. */
-    pc: { m5: null, h1: null, h6: null, h24: null },
+    pc: { m5: null, h1: null, h6: null, h24: pctOf(c.price_change_24h_bps) == null ? null : +c.price_change_24h_bps / 100 },
     grad: !!c.complete,                      // graduated off the bonding curve
     liveStream: !!c.is_currently_live,
     pumpBoost: !!(c.boost_mode && c.boost_mode !== 'NONE'),
@@ -152,30 +162,6 @@ export function normalizeCoin(c) {
     website: typeof c.website === 'string' ? c.website.slice(0, 200) : '',
     boost: 0,                                // our paid boost, applied by the worker
   };
-}
-
-/* `complete` selects the lifecycle stage: true = graduated onto a DEX,
-   false = still on the bonding curve, undefined = both. The two have completely
-   different lifetimes, so they are never mixed by default (CLAUDE.md). */
-export async function fetchPumpCoins({ pages = 6, perPage = 50, sort = 'market_cap',
-                                       includeNsfw = false, complete } = {}) {
-  const offsets = Array.from({ length: pages }, (_, i) => i * perPage);
-  const filter = complete === undefined ? '' : '&complete=' + complete;
-  const results = await Promise.allSettled(offsets.map(off =>
-    jget(PUMP + '/coins?offset=' + off + '&limit=' + perPage +
-         '&sort=' + sort + '&order=DESC&includeNsfw=' + includeNsfw + filter)
-  ));
-  const seen = new Map();
-  for (const r of results) {
-    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
-    for (const c of r.value) {
-      if (!c || !c.mint || seen.has(c.mint)) continue;
-      const t = normalizeCoin(c);
-      if (t.mcap > 0) seen.set(c.mint, t);
-    }
-  }
-  if (!seen.size) throw new Error('pump.fun returned nothing');
-  return [...seen.values()];
 }
 
 /* A Jupiter token row (src/jupfeed.mjs) → a map token, the same shape
@@ -230,46 +216,55 @@ export function normalizeJup(j) {
   };
 }
 
-/* The pump.fun feed with its second source. pump.fun first while it answers;
-   once its challenge is seen (src/pumpgate.mjs) the same coins come from
-   Jupiter — its trending lists plus the established names in pumpseed.mjs —
-   kept to pump.fun's own launches and to the stage asked for. `feedVia` says
-   which answered, and the page says so. Jupiter's rows are kept twenty seconds
-   per isolate: the feed rebuilds every ten and its lists move slower. */
+/* The pump.fun feed. **pump.fun retired its coin list** (`GET /coins` answers
+   404 "Cannot GET", found 2026-12-22: six dead requests on every build), so
+   which coins there are comes from Jupiter's lists and the established names
+   in pumpseed.mjs. Jupiter prices them, because it is the source with every
+   window; pump.fun's bulk lookup answers for each established coin Jupiter did
+   not, a hundred to a request, so a refusal on Jupiter's shared limit no longer
+   costs the map its coins (it read 214, 132, 82 on three requests in a row).
+   Both kept twenty seconds per isolate: the feed rebuilds every ten and its
+   lists move slower. `feedVia` says who answered. */
 /* majors, stocks and compute: the backup's name while it is the one answering
    (src/backup.mjs), empty otherwise */
 export const feedVia = { pumpfun: 'pump.fun', at: 0, error: '', majors: '', stocks: '', compute: '' };
-let jupMem = { at: 0, rows: null };
+let jupMem = { at: 0, rows: null }, ownMem = { at: 0, key: '', rows: null };
 const JUP_MEM_MS = 20_000;
-export async function fetchPumpFeed(opts = {}, { jup = jupRows, seed = PUMP_SEED } = {}) {
+export async function fetchPumpFeed({ complete: want } = {}, { jup = jupRows, seed = PUMP_SEED, coins = pumpCoins } = {}) {
+  const now = Date.now(), out = [], met = new Set();
   let err = '';
-  if (!pumpPaused()) {
-    try {
-      const t = await fetchPumpCoins(opts);
-      feedVia.pumpfun = 'pump.fun'; feedVia.at = Date.now(); feedVia.error = '';
-      return t;
-    } catch (e) {
-      /* the pages swallow their own errors, so name the challenge if it was one */
-      err = pumpStatus.blocked ? pumpStatus.lastError : String((e && e.message) || e).slice(0, 120);
+  try {
+    for (const r of await jupPumpRows(jup, seed, now)) {
+      if (!r) continue;
+      met.add(r.id);
+      if (r.launchpad !== 'pump.fun') continue;
+      if (want === true && !r.graduatedPool) continue;
+      if (want === false && r.graduatedPool) continue;
+      const t = normalizeJup(r);
+      if (t && t.mcap > 0) out.push(t);
     }
-  } else err = pumpStatus.lastError || 'pump.fun paused';
-  const now = Date.now();
-  const rows = await jupPumpRows(jup, seed, now);
-  const want = opts.complete;
-  const out = [];
-  for (const r of rows) {
-    if (!r || r.launchpad !== 'pump.fun') continue;
-    if (want === true && !r.graduatedPool) continue;
-    if (want === false && r.graduatedPool) continue;
-    const t = normalizeJup(r);
-    if (t && t.mcap > 0) out.push(t);
+  } catch (e) { err = String((e && e.message) || e).slice(0, 120); }
+  const fromJup = out.length;
+  /* the seed is graduated coins, so it says nothing about the bonding stage */
+  const miss = want === false ? [] : seed.filter(m => !met.has(m));
+  if (miss.length) {
+    try {
+      const key = miss.length + miss[0];
+      if (!(ownMem.rows && ownMem.key === key && now - ownMem.at < JUP_MEM_MS)) {
+        ownMem = { at: now, key, rows: await coins(miss) };
+      }
+      for (const c of ownMem.rows.values()) {
+        const t = c.complete && !c.hidden ? normalizeCoin(c) : null;
+        if (t && t.mcap > 0) out.push(t);
+      }
+    } catch (e) { err = err || String((e && e.message) || e).slice(0, 120); }
   }
-  if (!out.length) throw new Error('pump.fun refused and Jupiter returned no pump.fun coins');
+  if (!out.length) throw new Error('no pump.fun coins: ' + (err || 'Jupiter and pump.fun returned none'));
   out.sort((a, b) => b.mcap - a.mcap);
-  feedVia.pumpfun = 'jupiter'; feedVia.at = now; feedVia.error = err;
+  feedVia.pumpfun = fromJup ? 'jupiter' : 'pump.fun'; feedVia.at = now; feedVia.error = err;
   return out;
 }
-export function _resetFeedMem() { jupMem = { at: 0, rows: null }; }
+export function _resetFeedMem() { jupMem = { at: 0, rows: null }; ownMem = { at: 0, key: '', rows: null }; }
 
 /* Jupiter's rows, shared by the pump.fun feed and Fresh for twenty seconds. */
 async function jupPumpRows(jup = jupRows, seed = PUMP_SEED, now = Date.now()) {
@@ -324,27 +319,33 @@ export async function fetchFresh({ jup = jupRows, seed = PUMP_SEED, now = Date.n
    community that came here specifically to boost their own coin — is invisible
    to it. Being unable to sell those is leaving money on the table, and it is
    the exact case where someone arrives with a contract address in hand. */
-/* One pump.fun coin record by mint.
+/* pump.fun coin records by mint, a hundred to a request.
 
-   **pump.fun retired `GET /coins/<mint>`** — it answers 404 "Cannot GET" now,
-   found 2026-09-30 when production could not name UDR, a token sitting on the
-   map: three lookups in four 404'd in 0.3s, and the one that worked was served
-   from a warm feed. Everything that names a single token went through that
-   route — the boost box, a boost for a token off the map, the bot's /setup and
-   its alert market cap, adding to Tap wars — so all of it failed quietly as
-   "no token found". `/coins-v2/<mint>` is the same record (socials included
-   when the creator set any); v3 is the spare. The list pages and the batch
-   `coins-v2/mints` are unaffected. */
-export const COIN_PATHS = ['/coins-v2/', '/coins-v3/'];
+   **The single-coin route is gone, twice.** `GET /coins/<mint>` was retired in
+   September and `/coins-v2/<mint>` by 2026-12-22 — 404 "Cannot GET" both — and
+   both times nothing said so: the boost box, a boost for a token off the map,
+   the bot's /setup and Tap wars adds just lost pump.fun's record and leaned on
+   a backup. `/coins-v3/<mint>` answers 403 "Client not allowed", which is a
+   door they closed, so it is not tried. The bulk route is what their own app
+   reads and what Smart money has read since September; one coin is a bulk
+   of one. */
+export const COINS_BULK = '/coins-v2/mints';
+export async function pumpCoins(mints, ms = 7000) {
+  const want = [...new Set((mints || []).filter(isMint))], out = new Map();
+  let err = null;
+  for (let i = 0; i < want.length; i += 100) {
+    const chunk = want.slice(i, i + 100);
+    try {
+      const rows = await jget(PUMP + COINS_BULK, { ms, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mints: chunk }) });
+      for (const c of Array.isArray(rows) ? rows : []) if (c && chunk.includes(c.mint)) out.set(c.mint, c);
+    } catch (e) { err = e; }
+  }
+  if (!out.size && err) throw err;
+  return out;
+}
 export async function pumpCoin(mint, ms = 7000) {
   if (!isMint(mint)) return null;
-  for (const p of COIN_PATHS) {
-    try {
-      const c = await jget(PUMP + p + encodeURIComponent(mint), { ms });
-      if (c && c.mint === mint) return c;
-    } catch { /* next route */ }
-  }
-  return null;
+  try { return (await pumpCoins([mint], ms)).get(mint) || null; } catch { return null; }
 }
 
 export async function fetchCoin(mint, secret) {
@@ -660,11 +661,12 @@ export async function enrich(tokens, chain = 'solana') {
       t.volH1 = num(a['1h'] && a['1h'].volumeUSD);
       const buys = num(d && d.numBuys), sells = num(d && d.numSells), n = buys + sells;
       t.txns = n ? { buys, sells, n, sellShare: sells / n } : null;
-      t.liqUnknown = true;
+      t.liqUnknown = !(t.liq > 0);
       continue;
     }
     const p = byMint.get(keyOf(t));
-    if (!p) continue;
+    /* nobody else answered, and pump.fun's record carries a day of its own */
+    if (!p) { if (t.liq > 0 && t.pc && t.pc.h24 != null) hit++; continue; }
     hit++;
     const pc = p.priceChange || {};
     /* Absent stays absent. DexScreener omits a window entirely when nothing

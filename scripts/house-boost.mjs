@@ -64,9 +64,12 @@ if (REMOVE) {
 /* Real metadata, so the bubble carries the token's own art and ticker. The
    re-add path reads these when the token is not in the current feed, which is
    exactly when a permanent boost most needs them. */
-const r = await fetch('https://frontend-api-v3.pump.fun/coins-v2/' + MINT)  // /coins/<mint> is retired (core.mjs pumpCoin);
+const r = await fetch('https://frontend-api-v3.pump.fun/coins-v2/mints', {   // the bulk route: single lookups are retired (core.mjs pumpCoins)
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mints: [MINT] }),
+});
 if (!r.ok) { console.error('  pump.fun returned ' + r.status); process.exit(1); }
-const c = await r.json();
+const c = (await r.json())[0] || {};
+if (c.mint !== MINT) { console.error('  pump.fun does not know that mint'); process.exit(1); }
 
 const boost = {
   house: true,

@@ -78,9 +78,12 @@ const sub = arg('sub', 'sponsored');
 const mint = arg('mint', null);
 
 if (mint) {
-  const r = await fetch('https://frontend-api-v3.pump.fun/coins-v2/' + mint)  // /coins/<mint> is retired (core.mjs pumpCoin);
+  const r = await fetch('https://frontend-api-v3.pump.fun/coins-v2/mints', {   // the bulk route: single lookups are retired (core.mjs pumpCoins)
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mints: [mint] }),
+});
   if (!r.ok) { console.error('  pump.fun returned ' + r.status); process.exit(1); }
-  const c = await r.json();
+  const c = (await r.json())[0] || {};
+if (c.mint !== mint) { console.error('  pump.fun does not know that mint'); process.exit(1); }
   title = title || c.symbol || c.name || '';
   img = img || c.image_uri || '';
   url = url || ('https://pump.fun/coin/' + mint);

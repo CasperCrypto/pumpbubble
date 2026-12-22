@@ -54,7 +54,7 @@ Z = {
 "Launch a pump.fun token with its page, a Telegram group and the buy bot": "发行 pump.fun 代币，自带页面、Telegram 群和买单机器人",
 "Free buy alerts and a captcha for your Telegram group": "为你的 Telegram 群提供免费买单提醒和验证码",
 "Map controls": "地图控制", "Close": "关闭", "Search": "搜索",
-"pump.fun is refusing requests from servers, so its coins are read from Jupiter’s token data: the same launches, priced by Jupiter. Hidden: market cap far above pool liquidity, no trading, a ticker shared across many mints, or below the size worth charting.": "pump.fun 正在拒绝服务器请求，因此其代币改由 Jupiter 的数据读取：同样的代币，由 Jupiter 定价。已隐藏：市值远高于池子流动性、无交易、多个合约共用同一代码，或规模太小。",
+"pump.fun no longer publishes a list of its coins, so they are read from Jupiter’s token data: the same launches, priced by Jupiter. Hidden: market cap far above pool liquidity, no trading, a ticker shared across many mints, or below the size worth charting.": "pump.fun 不再公布代币列表，因此其代币改由 Jupiter 的数据读取：同样的代币，由 Jupiter 定价。已隐藏：市值远高于池子流动性、无交易、多个合约共用同一代码，或规模太小。",
 "Hidden: market cap far above pool liquidity, no trading, a ticker shared across many mints, or below the size worth charting.": "已隐藏：市值远高于池子流动性、无交易、多个合约共用同一代码，或规模太小。",
 "The source has not answered for a while, so this is the last good copy it gave. Hidden: market cap far above pool liquidity, no trading, a ticker shared across many mints, or below the size worth charting.": "数据源暂时没有响应，这是它最后一次的有效数据。已隐藏：市值远高于池子流动性、无交易、多个合约共用同一代码，或规模太小。",
 "The source has not answered for a while, so this is the last good copy it gave.": "数据源暂时没有响应，这是它最后一次的有效数据。",

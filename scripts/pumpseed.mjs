@@ -5,7 +5,8 @@
    Jupiter's verified list (`/tokens/v2/tag?query=verified`) is ~5 MB, too
    much for a free-plan Worker request to parse in its 10 ms of CPU, so it is
    read here, offline, and only the mints are committed. At runtime the map
-   asks Jupiter about these mints in one batched search call.
+   asks Jupiter about these mints in two batched search calls, and pump.fun
+   about whichever of them Jupiter did not answer for.
 
      node scripts/pumpseed.mjs           print what would be written
      node scripts/pumpseed.mjs --write   write src/pumpseed.mjs
@@ -13,9 +14,9 @@
    Re-run when the top of pump.fun turns over. */
 import { writeFileSync } from 'node:fs';
 
-const MIN_MCAP = 500_000;
-const MIN_LIQ = 50_000;
-const KEEP = 100;
+const MIN_MCAP = 100_000;
+const MIN_LIQ = 20_000;
+const KEEP = 200;       // two bulk lookups, at Jupiter or at pump.fun
 
 const r = await fetch('https://lite-api.jup.ag/tokens/v2/tag?query=verified', {
   headers: { accept: 'application/json', 'user-agent': 'pumpbubble.fun/1.0 (+https://pumpbubble.fun)' },

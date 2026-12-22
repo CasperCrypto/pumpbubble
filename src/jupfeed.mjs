@@ -22,10 +22,10 @@
      volume per window, holders, and an audit: top holders' share, the
      deployer's share and how many tokens the deployer has minted.
 
-   The keyless tier answered with `x-ratelimit-remaining: 4` and a one-second
-   reset, i.e. about five requests a second per caller, so calls go out in
-   paced bursts of four. With `JUP_API_KEY` set the keyed host is used and the
-   quota is ours rather than shared with whoever else is on the same egress IP.
+   The keyless tier is thirty requests a minute per IP (read 2026-12-22), and
+   the IP is Cloudflare's, so calls go out in paced bursts of four and as few as
+   will do. With `JUP_API_KEY` set the keyed host is used: sixty a minute, ours
+   alone, for the whole site.
 
    This module is HTTP only. The rows are shaped into map tokens by
    `normalizeJup()` in core.mjs, beside `normalizeCoin()`, so nothing here
@@ -52,10 +52,10 @@ export const SEARCH_MAX = 100;
 
 /* The lists that carry pump.fun's coins, most useful first (measured greedy
    coverage of the 199: 5m trending 58, 6h +42, recent +26, organic 1h +26,
-   24h trending +15, 1h trending +12 — the other seven lists added 20). */
-export const PUMP_LISTS = [
-  'toptrending/5m', 'toptrending/6h', 'toporganicscore/1h', 'toptrending/24h', 'toptrending/1h', 'recent',
-];
+   24h trending +15, 1h trending +12 — the other seven lists added 20). The last
+   two are not asked since the seed went to two hundred coins (2026-12-22): a
+   build is six calls of the thirty a minute the keyless tier allows an IP. */
+export const PUMP_LISTS = ['toptrending/5m', 'toptrending/6h', 'toporganicscore/1h', 'recent'];
 
 async function jj(path, { ms = 8000, http = fetch } = {}) {
   const headers = { accept: 'application/json', 'user-agent': UA };
