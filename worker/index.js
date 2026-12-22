@@ -13,7 +13,7 @@ import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
-import { Endpoints, rpcList as solRpcs, watch as solPoll, overPace as solOverPace, SLIM_EVERY as SOL_SLIM, solPolling, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
+import { Endpoints, rpcList as solRpcs, watch as solPoll, overPace as solOverPace, SLIM_EVERY as SOL_SLIM, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
@@ -199,7 +199,7 @@ export class SolWatch {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.st = null; this.savedAt = 0; this.back = 0; this.movedAt = 0; this.errs = 0; this.fresh = false;
-    this.eps = new Endpoints(solRpcs(env));
+    this.eps = new Endpoints(solRpcs(env)); this.own = '';
     this.seen = new Set(); this.retry = [];
     this.sol = { v: 0, at: 0 };
     this.stat = { okAt: 0, err: '', errAt: 0, polls: 0, txs: 0, buys: 0, sent: 0, skipped: 0, rpc: '', tokens: 0 };
@@ -212,6 +212,8 @@ export class SolWatch {
   async load() {
     if (this.st) return;
     const s = (await this.state.storage.get('s')) || {};
+    const rpc = await this.state.storage.get('rpc');
+    this.useOwn(rpc && rpc.url || '');
     const old = s.st || { cur: s.cur || {} };
     /* where the balances are and what the day has cost outlive a long stop */
     this.st = s.at && Date.now() - s.at < 600_000 ? old : { vaults: old.vaults || {}, cu: old.cu || null };
@@ -223,6 +225,27 @@ export class SolWatch {
     if (s.stat) this.stat = { ...this.stat, ...s.stat };
     this.eps.load(s.eps);
   }
+  useOwn(url) { this.own = url; this.eps = new Endpoints([...new Set([url, ...solRpcs(this.env)].filter(Boolean))]); }
+  /* The console's data link: tried from here, because here is where it has to
+     work, and stored only when it does all a poll needs. It lives in this
+     object alone, and no answer ever carries it back. */
+  async setRpc(raw) {
+    if (!String(raw || '').trim()) {
+      await this.state.storage.put('rpc', { url: '', at: Date.now() });
+      this.useOwn('');
+      return { ok: true, own: '' };
+    }
+    const u = ownRpc(raw);
+    if (u.error) return { ok: false, error: u.error };
+    const t = await tryRpc(u.url);
+    if (!t.ok) { const bad = t.steps.find(x => !x.ok) || {}; return { ok: false, error: `${t.host} failed at ${bad.name || 'the test'}: ${bad.err || 'no answer'}`, steps: t.steps }; }
+    await this.state.storage.put('rpc', { url: u.url, at: Date.now() });
+    this.useOwn(u.url);
+    this.errs = 0; this.back = 0; this.stat.err = ''; this.stat.errAt = 0;
+    await this.save(true);
+    await this.state.storage.setAlarm(Date.now() + 1000);
+    return { ok: true, own: t.host, steps: t.steps };
+  }
   async save(force) {
     if (!force && Date.now() - this.savedAt < 120_000) return;
     this.savedAt = Date.now();
@@ -233,7 +256,8 @@ export class SolWatch {
     let b = {};
     try { b = await req.json(); } catch { b = {}; }
     let out = { ok: true };
-    if (b.op === 'status') out = { ok: true, ...this.stat, eps: this.eps.report(), backoffMs: this.back };
+    if (b.op === 'status') out = { ok: true, ...this.stat, eps: this.eps.report(), own: this.own ? solHost(this.own) : '', backoffMs: this.back };
+    if (b.op === 'setRpc') out = await this.setRpc(b.url);
     if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err };
     if (b.op === 'track') this.fresh = true;
     if (solPolling(this.env)) await rearm(this.state);
@@ -268,7 +292,9 @@ export class SolWatch {
       const r = await solPoll(list, this.st, this.eps, { now, seen: this.seen, retry: this.retry });
       this.st = r.st; this.retry = r.again;
       if (r.failed && !r.txs.length) throw r.failed;
-      this.stat.rpc = r.rpc; this.stat.okAt = Date.now(); this.stat.polls++; this.stat.skipped += r.skipped;
+      this.stat.polls++; this.stat.skipped += r.skipped;
+      /* read means a balance or a list of trades came back, not that nothing threw */
+      if (r.diag.accounts > r.diag.unread || r.diag.rows.length) { this.stat.rpc = r.rpc; this.stat.okAt = Date.now(); }
       this.stat.last = r.diag; this.stat.cursors = Object.keys(this.st.bal || {}).length;
       if (r.diag && r.diag.warn) { this.stat.warn = r.diag.warn; this.stat.warnAt = Date.now(); }
       const wasFailing = this.errs > 0;

@@ -2985,7 +2985,16 @@ the poll for everyone, then three minutes of waiting — read nothing. Replayed 
 requests refused: 7 of 9 polls failed before, 0 of 9 after. Now requests go one at a time (`gentle()`: the
 provider's `Retry-After`, else 0.7 s and 1.6 s, eight extra a poll), answered balances are kept, unread ones
 go first next time (`st.unread`), and a provider that is only busy is asked again within 45 s. The status
-lists each provider's last answer (`endpoints`), also after the object slept. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
+lists each provider's last answer (`endpoints`), also after the object slept. **It was
+not enough**: live, PublicNode answers the Worker and refuses the watcher's object every time, naming a
+personal token as the way to a higher limit. Moving the object about to find a kinder IP would be dodging
+that limit, so the answer is a key of our own: console → **Solana buy alerts** takes one link
+(`solrpc.set` → `SolWatch.setRpc`), tries the three things a poll asks for *from the object itself*
+(`tryRpc`), stores it in that object's storage only, asks it first, never shows it again, and never uses it
+for payments (a dishonest endpoint could report money that never came). Chainstack's free Developer plan
+fits: 3M requests a month, 5 a second, no card (read 2026-12-22); `DAY_CU` keeps the watcher under half of
+that. `lastReadS` now moves only when a balance or a trade list came back — a poll that read nothing used to
+count as a good one. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
 trade through a small pool that is not among the four is missed. The object sleeps between quiet polls,
 so its balances, cursors, back-off and status are stored (`scripts/solobject.test.mjs` runs the real
 object that way). `/api/tg/status` → `sol`: `error` now carries the provider's own words, because "slow

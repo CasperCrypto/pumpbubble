@@ -2971,6 +2971,8 @@ export async function handle(req, ctx) {
               treasury: ctx.env.TREASURY_WALLET || '',
             },
             traffic, feeds,
+            alerts: ctx.sol ? await ctx.sol('status').then(s => ({ tokens: s.tokens || 0, okAt: s.okAt || 0, own: s.own || '', rpc: s.rpc || '', err: s.errAt > (s.okAt || 0) ? s.err : '',
+              found: s.last && s.last.found, sent: s.sent || 0, endpoints: s.eps || {} })).catch(() => null) : null,
             switches: { now: await loadSwitches(ctx.store), options: SWITCHES,
               paused: Object.fromEntries(['nasdaq-screener', 'nasdaq-calendar', 'coinpaprika'].map(g => [g, gateState(g)])) },
             ads: await readAds(),
@@ -2996,6 +2998,15 @@ export async function handle(req, ctx) {
             token: (await ctx.store.get('ourtoken')) || null,
             seeds, xbot, tg,
           });
+        }
+
+        /* The buy alerts' own data link: tested by the watcher from where it
+           runs, kept in its storage, never sent back (worker/index.js). */
+        if (action === 'solrpc.set') {
+          if (!ctx.sol) return json({ ok: false, error: 'the buy watcher is not running here' }, 400);
+          const r = await ctx.sol('setRpc', { url: String(body.url || '').slice(0, 400) }).catch(e => ({ ok: false, error: 'the watcher did not answer: ' + String(e && e.message || e).slice(0, 100) }));
+          tgStatusMem = null;
+          return json({ ok: !!(r && r.ok), own: (r && r.own) || '', steps: (r && r.steps) || [], error: (r && r.error) || '' }, r && r.ok ? 200 : 400);
         }
 
         if (action === 'feed.switch') {

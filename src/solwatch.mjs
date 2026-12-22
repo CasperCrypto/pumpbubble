@@ -106,6 +106,50 @@ export function rpcList(env = {}) {
     .concat(RPCS);
 }
 
+/* The operator's own data link, pasted in the console (2026-12-22): every free
+   endpoint refuses Cloudflare's shared addresses, and a key of our own is what
+   the providers themselves say to use. It goes to buy alerts only — never to
+   payments, where a dishonest endpoint could report money that never came. */
+export function ownRpc(raw) {
+  const s = String(raw || '').trim();
+  let u; try { u = new URL(s); } catch { return { error: 'that is not a link — copy the whole address, starting with https://' }; }
+  if (u.protocol !== 'https:') return { error: u.protocol === 'wss:' ? 'that is the WebSocket link (wss) — copy the HTTPS one' : 'the link must start with https://' };
+  if (s.length > 300 || u.username || u.password || !/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(u.hostname) || /(^|\.)pumpbubble\.fun$|\.(local|internal|localhost)$/i.test(u.hostname)) return { error: 'that link cannot be used' };
+  if (RPCS.some(r => host(r) === u.host) && u.pathname.length < 2 && !u.search) return { error: 'that is the public address, which refuses us — copy the one with your own key in it' };
+  return { url: u.href };
+}
+
+/* Does this endpoint do the three things a poll asks for? Asked of USDC's own
+   mint, which only exists on mainnet and trades every second. */
+const LATER = 'it returned nothing';
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+export async function tryRpc(url, { fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  const steps = [];
+  const step = async (name, method, params, good) => {
+    const t0 = Date.now();
+    for (let go = 0; ; go++) {
+      try {
+        const res = await rpcCall(url, { jsonrpc: '2.0', id: 1, method, params }, fetcher);
+        const why = good(res);
+        /* a trade listed a second ago may not be readable yet: that is the
+           chain being new, not the link being bad */
+        if (why === LATER && go < 3) { await wait(1500); continue; }
+        steps.push({ name, ok: !why, err: why || '', ms: Date.now() - t0 });
+        return why ? null : res;
+      } catch (e) {
+        if (e.limited && !SPENT.test(e.message) && go < 2) { await wait(1200); continue; }
+        steps.push({ name, ok: false, err: String(e.message || e).replaceAll(host(url), '').trim().slice(0, 140), ms: Date.now() - t0 });
+        return null;
+      }
+    }
+  };
+  if (await step('reading balances', 'getMultipleAccounts', [[USDC], { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 0, length: 8 } }], r => (r && r.value && r.value[0] ? '' : 'this is not Solana mainnet'))) {
+    const sigs = await step('listing trades', 'getSignaturesForAddress', [USDC, { limit: 5, commitment: 'confirmed' }], r => (Array.isArray(r) && r.length ? '' : 'it listed nothing'));
+    if (sigs) await step('reading a trade', 'getTransaction', [sigs[sigs.length - 1].signature, TX_OPTS], r => (r && r.transaction ? '' : LATER));
+  }
+  return { ok: steps.length === 3 && steps.every(s => s.ok), host: host(url), steps };
+}
+
 /* For status lines and errors: the host, never a path that might carry a key. */
 export const host = u => { try { return new URL(u).host; } catch { return ''; } };
 
@@ -167,7 +211,7 @@ export const LIMITED = /too many|rate limit|429|compute units per second|capacit
    once. Those addresses were otherwise read only on a later poll, and buys
    older than MAX_AGE_S by then were dropped as history. */
 export const RETRY_CHUNK = 4;
-export const RETRY_GAP_MS = 400;
+export const RETRY_GAP_MS = 1100;          // four a second and a bit: Chainstack's free plan allows five
 export async function fillLimited(url, reqs, res, fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms))) {
   if (!Array.isArray(res) || !(res.errors || []).some(m => LIMITED.test(m))) return res;
   const idx = [];
@@ -280,17 +324,19 @@ export class Endpoints {
     if (e) this.errs.set(url, { err: String(e.message || e).slice(0, 120), at: now, lim: lim && !SPENT.test(String(e.message || e)) });
   }
   ok(url) { this.fails.delete(url); this.bench.delete(url); }
+  /* An endpoint by its host; a second one on the same host is told apart. */
+  id(u) { const n = this.urls.slice(0, this.urls.indexOf(u)).filter(x => host(x) === host(u)).length; return host(u) + (n ? '#' + (n + 1) : ''); }
   dump() {
     const out = {};
     for (const u of this.urls) if (this.fails.has(u) || this.cap.has(u) || this.single.has(u)) {
       const e = this.errs.get(u) || {};
-      out[host(u)] = { b: this.bench.get(u) || 0, n: this.fails.get(u) || 0, c: this.cap.get(u) || 0, s: this.single.has(u), e: e.err || '', t: e.at || 0, l: e.lim ? 1 : 0 };
+      out[this.id(u)] = { b: this.bench.get(u) || 0, n: this.fails.get(u) || 0, c: this.cap.get(u) || 0, s: this.single.has(u), e: e.err || '', t: e.at || 0, l: e.lim ? 1 : 0 };
     }
     return out;
   }
   load(o) {
     for (const u of this.urls) {
-      const x = o && o[host(u)];
+      const x = o && o[this.id(u)];
       if (!x) continue;
       if (x.n) { this.fails.set(u, x.n); this.bench.set(u, x.b || 0); }
       if (x.c) this.cap.set(u, x.c);
@@ -305,7 +351,7 @@ export class Endpoints {
     const out = {};
     for (const u of this.urls) {
       const e = this.errs.get(u), benched = this.bench.get(u) > now;
-      if (e || benched) out[host(u)] = { benched, err: e ? e.err : '', agoS: e ? Math.round((now - e.at) / 1000) : null };
+      if (e || benched) out[this.id(u)] = { benched, err: e ? e.err : '', agoS: e ? Math.round((now - e.at) / 1000) : null };
     }
     return out;
   }
@@ -569,6 +615,13 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
 
   /* every balance in one call, or one per hundred; those the last poll could
      not read go first, so a busy endpoint never leaves the same ones waiting */
+  /* Nobody answered the lookup and no token has an account yet: this poll read
+     nothing at all, and must not count as one that did. */
+  if (!worked && stale.length && !tokens.some(t => vaults[t.mint])) {
+    const e = new Error(findErr || 'no rpc'); e.limited = LIMITED.test(findErr);
+    e.st = { ...st, vaults, cu: spend(st.cu, cu, now) };
+    throw e;
+  }
   const waiting = new Set(st.unread || []);
   const accts = [...new Set(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : [])))]
     .sort((a, b) => (waiting.has(b) ? 1 : 0) - (waiting.has(a) ? 1 : 0));
@@ -619,7 +672,7 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   const keep = new Set([...accts, ...tokens.flatMap(t => [t.mint, t.pool])]);
   const cur = {};
   for (const [a, s] of Object.entries(st.cur)) if (keep.has(a)) cur[a] = s;
-  const out = { txs: [], skipped: 0, again: [], rpc, diag: { rows: [], warn: findErr, moved: moved.length, accounts: accts.length, unread: unread.length, slow: slowAddrs.length, slim } };
+  const out = { txs: [], skipped: 0, again: [], rpc, diag: { rows: [], warn: findErr, moved: moved.length, accounts: accts.length, unread: unread.length, found: tokens.filter(t => vaults[t.mint] && vaults[t.mint].a.length).length, slow: slowAddrs.length, slim } };
   const max = slim ? SLIM_TX : TX_MAX;
   const take = r => {
     out.txs.push(...r.txs); out.skipped += r.skipped; out.again.push(...r.again); out.rpc = r.rpc || out.rpc;

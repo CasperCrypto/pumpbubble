@@ -14,7 +14,7 @@
 
 import { poolAccounts, bondingCurve, graduatedPool, ata, onCurve, b58decode, b58encode, raydiumVault, TOKEN, TOKEN_2022, RAYDIUM_V4 } from '../src/solata.mjs';
 import { fillLimited, RETRY_CHUNK, watchList, pickNew, rpcCall, Endpoints, readTxs, readSpread, poll, rpcList, solPolling, host, LIMIT_BENCH_MS,
-  RPCS, MAX_AGE_S, TX_MAX, SINGLE_MAX, TX_OPTS, watch, findVaults, overPace, spend, CU, DAY_CU, SLIM_TX, LANE_EVERY, VAULT_TTL } from '../src/solwatch.mjs';
+  RPCS, MAX_AGE_S, TX_MAX, SINGLE_MAX, TX_OPTS, watch, findVaults, overPace, spend, CU, DAY_CU, SLIM_TX, LANE_EVERY, VAULT_TTL, ownRpc, tryRpc } from '../src/solwatch.mjs';
 import { buysFromPayload, parseBuys } from '../src/solbuy.mjs';
 import { readFileSync } from 'node:fs';
 import { addrHash } from '../src/helius.mjs';
@@ -557,6 +557,41 @@ console.log('\n  an endpoint that refuses some of the time');
     is('a poll adds eight requests at most by asking again', (() => { const n = f.waits.length; return n <= 8; })(), true);
   }
 }
+
+/* The link the operator pastes in the console */
+console.log('\n  a data link of our own');
+{
+  const bad = x => !!ownRpc(x).error;
+  is('a provider\'s link is taken, spaces trimmed', ownRpc('  https://solana-mainnet.core.chainstack.com/abc123 ').url, 'https://solana-mainnet.core.chainstack.com/abc123');
+  is('what is not one is refused', ['', 'chainstack', 'http://a.example/k', 'https://127.0.0.1/k', 'https://[::1]/k', 'https://localhost/k', 'https://u:p@a.example/k', 'https://pumpbubble.fun/api', 'https://x.internal/k', 'https://a.example/' + 'k'.repeat(300)].map(bad), Array(10).fill(true));
+  is('the WebSocket link says which one to copy', /HTTPS one/.test(ownRpc('wss://solana-mainnet.core.chainstack.com/abc').error), true);
+  is('the public address without a key is refused, with one taken', [bad('https://solana-rpc.publicnode.com/'), bad('https://solana-rpc.publicnode.com/mytoken')], [true, false]);
+  const net = over => async (_, init) => {
+    const q = JSON.parse(init.body), o = over[q.method];
+    if (o) return o();
+    const result = { getMultipleAccounts: { value: [{ data: ['', 'base64'] }] }, getSignaturesForAddress: [{ signature: 'a' }, { signature: 'b' }], getTransaction: { transaction: { signatures: [q.params[0]] } } }[q.method];
+    return new Response(JSON.stringify({ id: 1, result }));
+  };
+  const U = 'https://solana-mainnet.core.chainstack.com/SECRETKEY', wait = async () => {};
+  const good = await tryRpc(U, { fetcher: net({}), wait });
+  is('all three things a poll does are tried', [good.ok, good.steps.map(x => x.ok)], [true, [true, true, true]]);
+  const dev = await tryRpc(U, { fetcher: net({ getMultipleAccounts: () => new Response(JSON.stringify({ id: 1, result: { value: [null] } })) }), wait });
+  is('a devnet link is told apart', [dev.ok, dev.steps.length, dev.steps[0].err], [false, 1, 'this is not Solana mainnet']);
+  const paid = await tryRpc(U, { fetcher: net({ getSignaturesForAddress: () => new Response(JSON.stringify({ id: 1, error: { message: 'method not available on your plan' } }), { status: 403 }) }), wait });
+  is('a method the plan leaves out names itself', [paid.ok, /listing trades/.test(paid.steps[1].name), /not available on your plan/.test(paid.steps[1].err)], [false, true, true]);
+  let n = 0; const busy = await tryRpc(U, { fetcher: net({ getTransaction: () => ++n < 2 ? new Response('', { status: 429 }) : new Response(JSON.stringify({ id: 1, result: { transaction: {} } })) }), wait });
+  is('a busy moment is asked again', [busy.ok, n], [true, 2]);
+  let m = 0; const fresh = await tryRpc(U, { fetcher: net({ getTransaction: () => new Response(JSON.stringify({ id: 1, result: ++m < 3 ? null : { transaction: {} } })) }), wait });
+  is('a trade too new to be readable is waited for', [fresh.ok, m], [true, 3]);
+  is('no answer carries the key', /SECRETKEY/.test(JSON.stringify([good, dev, paid, busy])), false);
+  const two = new Endpoints(['https://solana-rpc.publicnode.com/tok', 'https://solana-rpc.publicnode.com']);
+  two.sit('https://solana-rpc.publicnode.com', NOW, new Error('no'));
+  is('two links on one host are kept apart', new Endpoints(two.urls).load(two.dump()).live(NOW + 1000), ['https://solana-rpc.publicnode.com/tok']);
+  /* nobody answered and nothing is known: that is a failed look, not a quiet one */
+  let e = null; try { await watch([{ mint: G0(), pool: '' }], {}, Object.assign(new Endpoints([U]), { wait }), { now: NOW, fetcher: async () => new Response('', { status: 429 }) }); } catch (x) { e = x; }
+  is('a look that read nothing fails', [!!e, !!(e && e.limited), !!(e && e.st)], [true, true, true]);
+}
+function G0() { return 'FeR8VBqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump'; }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

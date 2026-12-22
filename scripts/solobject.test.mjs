@@ -29,7 +29,7 @@ const MINT = 'So1MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', POOL = 'So1PooqBBBB
 const BUYER = 'So1BuyerDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
 let clock = Date.now();
 const realNow = Date.now; Date.now = () => clock;
-let bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0;
+let bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0; const used = [];
 const b64 = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
 const tx = s => ({ slot: 1, blockTime: Math.floor(clock / 1000), transaction: { signatures: [s], message: { header: { numRequiredSignatures: 1 }, accountKeys: [BUYER, POOL, 'TokAcct111111111111111111111111111111111111'] } },
   meta: { err: null, fee: 5000, preBalances: [3_000_005_000, 0, 0], postBalances: [1_000_000_000, 0, 0], loadedAddresses: { writable: [], readonly: [] },
@@ -44,8 +44,8 @@ globalThis.fetch = async (url, init = {}) => {
     if (/^send/.test(method)) sent.push({ method, body: String(init.body || '') });
     return new Response(JSON.stringify({ ok: true, result: method === 'getMe' ? { username: 'pumpbubblebot', id: 1 } : { message_id: sent.length } }));
   }
-  if (!/solana|alchemy|publicnode/.test(u)) return new Response('{}', { status: 404 });
-  rpc++;
+  if (!/solana|alchemy|publicnode|chainstack/.test(u)) return new Response('{}', { status: 404 });
+  rpc++; used.push(new URL(u).host);
   if (busy) return new Response('', { status: 429, headers: { 'retry-after': '30' } });
   if (refuse) return new Response(JSON.stringify({ error: { code: 429, message: 'Monthly capacity limit exceeded.' } }), { status: 429 });
   const body = JSON.parse(init.body), one = q => {
@@ -111,6 +111,25 @@ ok('and the buy made meanwhile is posted', sent.length === 3, sent.length);
 await poll(); await poll();
 const before = rpc; clock = Math.max(clock, alarmAt) + 600_000; alarmAt = clock; await poll();
 ok('a long quiet stretch is one request a poll', rpc - before <= 1, rpc - before);
+
+console.log('\n  the operator\'s own link');
+{
+  const ask = async b => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: JSON.stringify(b) }))).json();
+  const LINK = 'https://solana-mainnet.core.chainstack.com/OWNKEY';
+  refuse = true; for (let i = 0; i < 4; i++) await poll();
+  const no = await ask({ op: 'setRpc', url: LINK });
+  ok('a link that does not answer is not kept', !no.ok && /chainstack/.test(no.error) && !(await ask({ op: 'status' })).own, JSON.stringify(no).slice(0, 160));
+  refuse = false; sigs.push({ signature: 'old', slot: 0, blockTime: Math.floor(clock / 1000) - 9000, err: null });
+  const yes = await ask({ op: 'setRpc', url: LINK });
+  ok('one that does is, and the next look is right away', yes.ok && yes.own === 'solana-mainnet.core.chainstack.com' && alarmAt - clock <= 1000, JSON.stringify(yes).slice(0, 160));
+  used.length = 0; await poll(); const had = sent.length; buy('sigOwn'); await poll();
+  ok('it is asked first, and alone, after a sleep', used.length && used.every(h => h === 'solana-mainnet.core.chainstack.com'), used.join());
+  ok('and the buy is posted, once', sent.length === had + 1, had + ' then ' + sent.length);
+  const s2 = JSON.stringify(await ask({ op: 'status' }));
+  ok('the status names the provider and never the key', /core\.chainstack\.com/.test(s2) && !/OWNKEY/.test(s2) && !/OWNKEY/.test(JSON.stringify([no, yes])));
+  await ask({ op: 'setRpc', url: '' });
+  ok('and it can be removed', !(await ask({ op: 'status' })).own);
+}
 
 Date.now = realNow;
 console.log(`\n${pass} passed, ${fail} failed\n`);
