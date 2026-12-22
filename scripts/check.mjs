@@ -13,7 +13,7 @@ const fail = (name, why) => { failed++; console.log(`  FAIL  ${name}  ${why}`); 
 
 async function get(path, ms = 45000) {
   const r = await fetch(BASE + path, { signal: AbortSignal.timeout(ms) });
-  return { status: r.status, headers: r.headers, json: async () => r.json(), r };
+  return { status: r.status, headers: r.headers, json: async () => r.json(), arrayBuffer: () => r.arrayBuffer(), r };
 }
 
 console.log('checking ' + BASE + '\n');

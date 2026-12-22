@@ -32,7 +32,17 @@ const CARD_LOOK = 'v5';        // bump when the design changes: old pictures are
 async function cardResponse(ctx, url, key, spec, ttl = 600) {
   const store = globalThis.caches && globalThis.caches.default;
   const ck = new Request(url.origin + '/api/card/' + CARD_LOOK + '/' + key.map(k => encodeURIComponent(String(k))).join('/'));
-  if (store) { const hit = await store.match(ck); if (hit) return hit; }
+  if (store) {
+    const hit = await store.match(ck);
+    if (hit) {
+      /* The zone's browser-cache setting rewrites cache-control on a cached
+         answer to four hours, so a card with a picture missing would sit in
+         somebody's browser all evening. Ours is put back. */
+      const h = new Headers(hit.headers);
+      h.set('cache-control', 'public, max-age=' + (+hit.headers.get('x-ttl') || 60));
+      return new Response(hit.body, { status: 200, headers: h });
+    }
+  }
   let png = null, missing = 0;
   if (ctx.env && ctx.env.CARDS) {
     try {
@@ -51,8 +61,9 @@ async function cardResponse(ctx, url, key, spec, ttl = 600) {
     missing = out.missing;
     png = await svgToPng(out.svg, CARD_W);
   }
+  const keep = missing ? Math.min(60, ttl) : ttl;
   const res = new Response(png, { headers: {
-    'content-type': 'image/png', 'cache-control': 'public, max-age=' + (missing ? 60 : ttl), 'access-control-allow-origin': '*',
+    'content-type': 'image/png', 'cache-control': 'public, max-age=' + keep, 'x-ttl': String(keep), 'access-control-allow-origin': '*',
   } });
   if (store) await store.put(ck, res.clone());
   return res;
@@ -2222,7 +2233,11 @@ export async function handle(req, ctx) {
         /* a board asked for as bubbles is still a board */
         const spec = isBoard ? boardSpec(srcId, top, tf, { at: snap.ts || Date.now(), title: TEN_TITLE[srcId] })
           : bubbleSpec(srcId, top, tf, { at: snap.ts || Date.now(), title: TEN_TITLE[srcId], seed });
-        return cardResponse(ctx, url, ['bubbles', srcId, tf, seed], spec);
+        /* Trending without pump.fun's own list is a different top ten — wrapped
+           ether and bridged stocks. Right after a deploy that is what a cold
+           isolate has for a few seconds, so such a card is not kept. */
+        const half = snap.degraded || (srcId === 'trending' && !(snap.movers && snap.movers.n > 0));
+        return cardResponse(ctx, url, ['bubbles', srcId, tf, seed], spec, half ? 30 : 600);
       }
 
       const found = await findToken(ctx, url.origin, {

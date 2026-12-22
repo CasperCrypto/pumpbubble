@@ -174,7 +174,11 @@ export function buildBubbleSvg({ rows, title = 'Trending now', sub = '', when = 
       + text(x, y + y2, label, { size: s2, face: 'black', anchor: 'middle', fill: hot, max: chord(y2), min: s2 * 0.5 });
 
     /* the rank, on the rim, over every bubble: a neighbour used to cover it */
-    const br = Math.max(11, R * 0.15), a = -2.3, qx = x + Math.cos(a) * (R - w), qy = y + Math.sin(a) * (R - w);
+    const br = Math.max(11, R * 0.15);
+    /* top left, unless a neighbour is there: a badge must not sit on the
+       neighbour's number, which is at the foot of its bubble */
+    const room = a => Math.min(...P.map((q, j) => (j === i ? 1e9 : Math.hypot(x + Math.cos(a) * (R - w) - q.x, y + Math.sin(a) * (R - w) - q.y) - q.r)));
+    const a = [-2.3, -2.7, -1.9, -0.84, -0.44, -1.57, -3.1].reduce((best, c) => (room(best) > br + 2 ? best : room(c) > room(best) ? c : best)), qx = x + Math.cos(a) * (R - w), qy = y + Math.sin(a) * (R - w);
     ranks += `<circle cx="${r1(qx)}" cy="${r1(qy)}" r="${r1(br + 2.5)}" fill="#05080a"/><circle cx="${r1(qx)}" cy="${r1(qy)}" r="${r1(br)}" fill="${hot}"/>`
       + text(qx, qy + br * 0.37, String(i + 1), { size: br * 1.08, face: 'black', anchor: 'middle', fill: '#04120a' });
   });

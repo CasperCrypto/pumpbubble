@@ -2056,6 +2056,10 @@ board, with forty-W names too.
   The request now sends only the spec; without the object it draws in place. A picture gets 4.5 s
   (`ART_MS`), and a card with one missing is kept a minute instead of ten. `CARD_LOOK` in api.mjs is
   the cache version: bump it when a design changes. `scripts/check.mjs` asks for two cards.
+- **Not kept for long when it is not the real thing**: a Trending card drawn before pump.fun's own list had
+  loaded (a cold isolate after a deploy) showed wrapped ether and tokenised Nvidia for ten minutes; now 30 s.
+  And the zone's browser-cache setting rewrites `cache-control` to four hours on anything `cache.match`
+  returns, so `cardResponse` puts its own back (`x-ttl`).
 - **WebP is read by our own decoder** (`src/webp.mjs`, `webptables.mjs`): most coin art is WebP, resvg reads
   none (its newest alpha neither), and wsrv.nl, which converted it, counts requests per address, which
   Cloudflare shares — six pictures of ten were missing on a live card. Lossy, lossless, alpha, the first

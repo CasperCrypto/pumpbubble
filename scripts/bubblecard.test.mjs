@@ -103,6 +103,22 @@ console.log('\nthe card');
   let threw = '';
   try { buildBubbleSvg({ rows: ten.slice(0, 2), seed: 1 }); } catch (e) { threw = e.message; }
   is('two movers is not a top ten', threw, 'not enough rows');
+
+  /* the rank sits on the rim, clear of the neighbours: one used to cover the
+     percentage at the foot of the bubble above it */
+  let covered = 0, badges = 0;
+  for (let seed = 1; seed <= 60; seed++) {
+    const g = buildBubbleSvg({ rows: ten, seed });
+    const at = (tail) => [...g.matchAll(new RegExp('<circle cx="([\\d.]+)" cy="([\\d.]+)" r="([\\d.]+)" fill="' + tail, 'g'))].map(m => ({ x: +m[1], y: +m[2], r: +m[3] }));
+    const discs = at('url\\(#foot\\)'), marks = at('#05080a"/>');
+    marks.forEach((q, i) => discs.forEach((b, j) => {
+      if (i === j) return;
+      badges++;
+      /* the band the two lines of text live in */
+      if (Math.abs(q.y - (b.y + b.r * 0.55)) < b.r * 0.26 + q.r * 0.6 && Math.hypot(q.x - b.x, q.y - b.y) < b.r * 0.86) covered++;
+    }));
+  }
+  is('sixty layouts, no badge on a neighbour’s number', [badges > 0, covered].join(), 'true,0');
 }
 
 console.log('\nart the rasteriser can read');
