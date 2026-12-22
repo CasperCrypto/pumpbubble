@@ -29,7 +29,7 @@ const svgToPng = async (svg, w) => (pngMod || (pngMod = await import('./png.mjs'
    this request does not (src/cardrender.mjs); drawn here only where there is no
    such object or it is refusing. Kept at the edge, a card with pictures missing
    for a minute only, so one bad gateway does not blank it for everyone. */
-const CARD_LOOK = 'v5';        // bump when the design changes: old pictures are not served again
+const CARD_LOOK = 'v6';        // bump when the design changes: old pictures are not served again
 async function cardResponse(ctx, url, key, spec, ttl = 600) {
   const store = globalThis.caches && globalThis.caches.default;
   const ck = new Request(url.origin + '/api/card/' + CARD_LOOK + '/' + key.map(k => encodeURIComponent(String(k))).join('/'));
@@ -2217,7 +2217,9 @@ export async function handle(req, ctx) {
         const top = movers ? topMovers(pool, tf, 10, srcId) : pickTen(pool, tf);
         if (top.length < 3) return json({ ok: false, error: 'not enough rows' }, 404);
         const spec = boardSpec(srcId, top, tf, { at: snap.ts || Date.now(), title: movers ? MOVERS_TITLE[srcId] : TEN_TITLE[srcId] });
-        return cardResponse(ctx, url, [kind, srcId, tf, seedFor(top, Date.now())], spec);
+        /* a KOL whose record is still being read is a dash for minutes, not a fact to keep */
+        const half = snap.degraded || top.some(t => t.kol && t.wallet && !t.kol.recAt);
+        return cardResponse(ctx, url, [kind, srcId, tf, seedFor(top, Date.now())], spec, half ? 30 : 600);
       }
 
       /* The top ten of a tab, drawn as the map draws them. The seed is the hour

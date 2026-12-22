@@ -24,7 +24,7 @@ const NOW = Date.parse('2026-10-12T09:30:00Z');
 const kol = (i, rec = true, extra = {}) => ({
   id: 'kol:w' + i, kind: 'kol', sym: 'kol' + i, xh: 'x' + i, rank: i + 1, verified: true,
   kol: { paid: 300000 - i * 1000, payouts: 60, followers: 100000 + i, lastPaidAt: NOW - 86400000,
-    ...(rec ? { n: 309, medPeak: 2.2, avgPeak: 3.3, hit2: 0.57, tails: 54000, tailPnl: -296000 } : { n: null }) },
+    ...(rec ? { n: 309, medPeak: 2.2, avgPeak: 3.3, hit2: 0.57, tails: 54000, tailPnl: -296000, recAt: NOW } : { n: null }) },
   ...extra,
 });
 const evil = kol(1, true, { sym: '</script><img src=x onerror=alert(1)>', xh: 'a"b' });
@@ -34,7 +34,8 @@ console.log('\nKOLs');
   const html = kolsPage([kol(0), evil, kol(2, false)], NOW);
   ok('dated answer first', html.includes('As of 12 October 2026') && html.includes('<b>$897K</b>'), 'total paid in the lead');
   ok('the #1 named with what they were paid', html.includes('<b>kol0</b>') && html.includes('$300K'));
-  ok('what the followers lost, in the lead and the row', html.includes('lost <b class="dn">$592K</b> together') && html.includes('<td class="dn">−$296K</td>'));
+  ok('what the followers lost, in the lead and the row', kolsPage([kol(0), kol(1)], NOW).includes('lost <b class="dn">$592K</b> together') && html.includes('<td class="dn">−$296K</td>'));
+  ok('no sum while a third of the records are missing', !html.includes('</b> together'));
   ok('a hostile username is escaped', !html.includes('<img src=x') && html.includes('&lt;/script&gt;&lt;img'));
   ok('it cannot close the JSON-LD script', html.split('<script type="application/ld+json">').slice(1).every(b => !b.split('</script>')[0].includes('<')));
   ok('a KOL with no record yet shows dashes, not zeros', /kol2<small>@x2<\/small><\/a><\/td><td class="up">\$298K<\/td><td>60<\/td><td>100K<\/td><td class="">—<\/td><td>—<\/td><td>—<\/td><td>—<\/td>/.test(html), 'row for kol2');

@@ -201,6 +201,7 @@ Z = {
 "KOLs ranked by what pump.fun paid them for calling": "按 pump.fun 支付的喊单报酬排名 KOL",
 "Callers ranked by how often their calls reach {n}": "按喊单达到 {n} 的频率排名喊单者",
 "paid to these {n} KOLs · the top {n} took": "支付给这 {n} 位 KOL · 前 {n} 名拿走",
+"Reading their call records:": "正在读取喊单战绩：", "of {n} so far": "/ {n}",
 "People who bought through their calls lost": "通过其喊单买入的人合计亏损", "People who bought through their calls made": "通过其喊单买入的人合计盈利",
 "together, 24 hours after buying, over": "（买入 24 小时后计算），共", "buys ·": "笔买入 ·", "of these KOLs cost their followers money ·": "的 KOL 让跟单者亏钱 ·",
 "pay vs {n} rate": "报酬 vs {n} 达成率", ", pay vs followers’ result": "，报酬 vs 跟单者结果",

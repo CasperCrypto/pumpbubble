@@ -16,6 +16,8 @@
    claims more than its data (a missing record is a dash, never a zero).
    ========================================================================== */
 
+import { mostRead } from './kols.mjs';
+
 const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
@@ -142,7 +144,7 @@ export function kolsPage(tokens, now = Date.now()) {
   const top = rows[0];
   const medPeak = median(withRec.map(t => t.kol.medPeak));
   const medHit = median(withRec.map(t => t.kol.hit2));
-  const fol = rows.filter(t => t.kol.tails >= 100 && made(t.kol) != null);
+  const fol = mostRead(rows.map(t => t.kol)) ? rows.filter(t => t.kol.tails >= 100 && made(t.kol) != null) : [];
   const lost = fol.length ? fol.reduce((s, t) => s + made(t.kol), 0) : null;
   const buys = fol.reduce((s, t) => s + t.kol.tails, 0);
   const losing = fol.length ? fol.filter(t => made(t.kol) < 0).length / fol.length : null;
@@ -376,7 +378,7 @@ export function sitemapXml(kols = [], now = Date.now()) {
 export function llmsTxt({ kols = [], now = Date.now() } = {}) {
   const k = kols.filter(t => t && t.kol);
   const paid = k.reduce((s, t) => s + (t.kol.paid || 0), 0);
-  const fol = k.filter(t => t.kol.tails >= 100 && made(t.kol) != null), lost = fol.reduce((s, t) => s + made(t.kol), 0);
+  const fol = mostRead(k.map(t => t.kol)) ? k.filter(t => t.kol.tails >= 100 && made(t.kol) != null) : [], lost = fol.reduce((s, t) => s + made(t.kol), 0);
   return `# pumpbubble.fun
 
 > Free live crypto bubble maps and leaderboards: pump.fun tokens, pump.fun KOLs and callers, top traders by realized profit, Base, Robinhood Chain, the wider crypto market, US stocks, and GPU rental prices. Every bubble is a token: size is market cap, colour is price change. Unbacked market caps are filtered out. Not financial advice.

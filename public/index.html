@@ -3106,9 +3106,9 @@ function renderKolTable(box,list){
   const stale=[readAgo(m.at,'payout board'),hist.length&&Date.now()-Math.max(...hist)>12*36e5?readAgo(Math.max(...hist),'newest call record'):''].filter(Boolean).join(' · ');
   let sum=sm&&sm.paid?'<b>'+esc(fmtUsd(sm.paid))+'</b> paid to these '+sm.kols+' KOLs · the top 10 took <b>'+pc(sm.top10Share)+'</b>'
     +(sm.withTails?'<br>People who bought through their calls '+(sm.tailPnl<0?'lost':'made')+' <b class="'+madeCls(sm.tailPnl)+'">'+esc(fmtUsd(Math.abs(sm.tailPnl)))+'</b> together, 24 hours after buying, over <b>'+esc(fmtK(sm.tails))+'</b> buys · <b>'+pc(sm.losing)+'</b> of these KOLs cost their followers money'
-      +' · <span title="Spearman rank correlation across these KOLs: +1 means more pay always goes with more of it, −1 with less">pay vs 2× rate <b>'+rho(sm.payVsHit2)+'</b>, pay vs followers’ result <b>'+rho(sm.payVsTail)+'</b></span>':''):'';
+      +' · <span title="Spearman rank correlation across these KOLs: +1 means more pay always goes with more of it, −1 with less">pay vs 2× rate <b>'+rho(sm.payVsHit2)+'</b>, pay vs followers’ result <b>'+rho(sm.payVsTail)+'</b></span>':sm.complete===false?'<br>Reading their call records: <b>'+sm.read+'</b> of '+sm.kols+' so far':''):'';
   const kept=allRows.filter(t=>perBuy(t.kol)>0).sort((a,b)=>perBuy(b.kol)-perBuy(a.kol)).slice(0,3);
-  if(kept.length)sum=(sum?sum+'<br>':'')+'Best for followers (100+ buys): '+kept.map(t=>'<b>'+esc(t.xh?'@'+t.xh:t.sym)+'</b> <span class="up">'+esc(perBuyTx(perBuy(t.kol)))+'</span> a buy').join(' · ');
+  if(kept.length&&!(sm&&sm.complete===false))sum=(sum?sum+'<br>':'')+'Best for followers (100+ buys): '+kept.map(t=>'<b>'+esc(t.xh?'@'+t.xh:t.sym)+'</b> <span class="up">'+esc(perBuyTx(perBuy(t.kol)))+'</span> a buy').join(' · ');
   if(stale)sum=(sum?sum+'<br>':'')+stale+(pumpQuiet()?' — pump.fun is refusing requests from servers, so nothing newer can be read':'');
   const nUp=allRows.filter(KL_FILTERS.up).length,nDn=allRows.filter(KL_FILTERS.down).length,nTr=allRows.filter(KL_FILTERS.traders).length;
   const show=tchipN('klf','all',KL_FILTER,'All',allRows.length)
@@ -3981,7 +3981,8 @@ function stats(){
   if(S.mode==='kols'){
     const ks=S.tokens.filter(t=>t.kol);
     lab('stCap','Paid to these KOLs');lab('stGR','Their followers made');lab('stTop','Top earner');
-    const fl=ks.filter(t=>t.kol.tails>0&&t.kol.tailPnl!=null),md=fl.length?fl.reduce((s,t)=>s+t.kol.tailPnl,0):null;
+    /* the summary's own figure: null until most of the records are read */
+    const sm=(S.kolMeta&&S.kolMeta.summary)||{},md=sm.tailPnl!=null?sm.tailPnl:null;
     const top=ks.find(t=>t.rank===1)||ks[0];
     document.getElementById('stCap').textContent=fmtUsd(ks.reduce((s,t)=>s+(t.kol.paid||0),0));
     document.getElementById('stGR').innerHTML=md!=null?`<span class="${madeCls(md)}">${esc(signedUsd(md))}</span>`:'<span class="sb">—</span>';

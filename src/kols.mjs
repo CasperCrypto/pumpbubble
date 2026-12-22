@@ -165,18 +165,25 @@ export function spearman(xs, ys) {
    buy made (−0.18): the peak is there, the average buyer does not catch it. */
 export const MIN_RECORD = 10;           // calls before a 2× rate means anything
 export const MIN_TAILS = 100;           // buys before "followers lost" does
+/* After a deploy the records come in over half an hour. A sum over the ones
+   read so far is not the board's sum, and beside "paid to these 100 KOLs" it
+   would read as one: nothing is added up until most of them are in. */
+export const mostRead = kols => kols.length > 0 && kols.filter(k => k && k.recAt).length >= kols.length * 0.8;
+
 export function boardSummary(rows) {
+  const read = rows.filter(r => r.recAt).length, complete = mostRead(rows);
   const paid = rows.map(r => num(r.paid)).filter(x => x > 0).sort((a, b) => b - a);
   const total = paid.reduce((s, x) => s + x, 0);
   const share = k => total ? paid.slice(0, k).reduce((s, x) => s + x, 0) / total : null;
-  const rec = rows.filter(r => r.n >= MIN_RECORD && r.hit2 != null);
-  const fol = rows.filter(r => r.tails >= MIN_TAILS && r.tailPnl != null);
+  const rec = complete ? rows.filter(r => r.n >= MIN_RECORD && r.hit2 != null) : [];
+  const fol = complete ? rows.filter(r => r.tails >= MIN_TAILS && r.tailPnl != null) : [];
   const folPaid = fol.reduce((s, r) => s + num(r.paid), 0);
   const recAts = rows.map(r => num(r.recAt)).filter(x => x > 0);
   return {
     kols: rows.length,
     paid: total,
     top10Share: share(10),
+    read, complete,
     withRecord: rec.length,
     medHit2: median(rec.map(r => r.hit2)),
     /* the buyers: how many KOLs have enough of them, the buys, the money */

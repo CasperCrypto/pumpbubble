@@ -197,8 +197,10 @@ console.log('\nwhat the board adds up to');
   near('pay against what a buy made: perfectly opposed', s.payVsTail, -1);
   near('pay with the 2× rate: perfectly together', s.payVsHit2, 1);
   is('the records span what was read', s.recordsTo - s.recordsFrom, 9 * 3600_000);
-  is('three calls are not a record', boardSummary([{ paid: 10, n: 3, hit2: 1 }]).withRecord, 0);
-  is('nor are twelve buyers a verdict', [boardSummary([{ paid: 10, n: 50, tails: 12, tailPnl: -900 }]).withTails, boardSummary([{ paid: 10, tails: 12, tailPnl: -900 }]).tailPnl], [0, null]);
+  is('three calls are not a record', boardSummary([{ paid: 10, n: 3, hit2: 1, recAt: NOW }]).withRecord, 0);
+  is('nor are twelve buyers a verdict', [boardSummary([{ paid: 10, n: 50, tails: 12, tailPnl: -900, recAt: NOW }]).withTails, boardSummary([{ paid: 10, tails: 12, tailPnl: -900, recAt: NOW }]).tailPnl], [0, null]);
+  const half = boardSummary(rows.map((r, i) => (i < 5 ? r : { ...r, n: null, tails: null, tailPnl: null, hit2: null, recAt: 0 })));
+  is('half the records read: no sum yet, and it says how far', [half.complete, half.read, half.tailPnl, half.losing, half.paid], [false, 5, null, null, 55000]);
   is('nothing to correlate with under five', spearman([1, 2], [2, 1]), null);
   near('ties are averaged', spearman([1, 1, 2, 3, 4], [1, 1, 2, 3, 4]), 1);
 }
