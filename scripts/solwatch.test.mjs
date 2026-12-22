@@ -12,6 +12,7 @@
    per-batch refusal, word for word.
    ========================================================================== */
 
+import { poolAccounts, bondingCurve, graduatedPool, ata, onCurve, b58decode, b58encode, raydiumVault, TOKEN, TOKEN_2022, RAYDIUM_V4 } from '../src/solata.mjs';
 import { fillLimited, RETRY_CHUNK, watchList, pickNew, rpcCall, Endpoints, readTxs, readSpread, poll, rpcList, solPolling, host, LIMIT_BENCH_MS,
   RPCS, MAX_AGE_S, TX_MAX, SINGLE_MAX, TX_OPTS, watch, findVaults, overPace, spend, CU, DAY_CU, SLIM_TX, LANE_EVERY, VAULT_TTL } from '../src/solwatch.mjs';
 import { buysFromPayload, parseBuys } from '../src/solbuy.mjs';
@@ -215,7 +216,9 @@ console.log('\nbursts and spreading');
   const got = await readSpread(eps, 'https://a.test', sigs, net.fetcher, NOW);
   const hosts = [...new Set(net.asked.map(x => x.url))].sort();
   is('a poll\'s reads are spread over every endpoint', hosts, ['https://a.test', 'https://b.test', 'https://c.test']);
-  is('…the rate-limited share comes back empty for a retry', got.map(t => t ? t.transaction.signatures[0] : null), ['s1', null, 's3', 's4', null, 's6']);
+  is('…and the rate-limited share is read at one that answers', got.map(t => t ? t.transaction.signatures[0] : null), sigs);
+  const busy = Array.from({ length: 20 }, (_, i) => sig(900 + i, 9000 + i)).reverse(), quiet = [sig(400, 4000)];
+  is('one busy coin does not take the quiet one\'s turn', pickNew({ [MINT]: busy, [POOL]: quiet }, { [MINT]: 's1', [POOL]: 's1' }, { now: NOW, max: 3 }).sigs, ['s919', 's400', 's918']);
   is('…and that endpoint sits out fifteen seconds, not a minute', [eps.live(NOW + 1000).includes('https://b.test'), eps.live(NOW + LIMIT_BENCH_MS + 1).includes('https://b.test')], [false, true]);
   const rep = eps.report(NOW + 2000);
   is('status names the host and its error, nothing else', [Object.keys(rep), rep['b.test'].benched, /429/.test(rep['b.test'].err)], [['b.test'], true, true]);
@@ -382,7 +385,7 @@ console.log('\nversion 1 transactions');
     const w = world(3); w.refuse = () => true;
     const eps = new Endpoints([A, ...RPCS]);
     try { await w.poll(eps); } catch { /* expected */ }
-    is('nobody answers: the search stops at the first token, twelve requests in all', w.requests, 12);
+    is('nobody answers: each is asked once for the balances and once the old way', w.requests, 8);
   }
   {
     const w = world(1); await w.poll(); await w.poll();
@@ -413,6 +416,64 @@ console.log('\nversion 1 transactions');
     is('and then fewer are read, never none', (await w.poll()).length, SLIM_TX);
     is('a quiet day of polls costs little', Math.round(86400 / 20 * CU.getMultipleAccounts / 1000) + 'k of ' + DAY_CU / 1000 + 'k', '86k of 900k');
   }
+}
+
+console.log('\n  no key, and nothing indexed');
+{
+  /* pump.fun's own records, read 2026-12-22 */
+  const J = { mint: 'FeR8VBqNRSUD5NtXAj2n3j1dAHkZHfyDktKuLXD4pump', curve: '5djefnuTtaah8p2mpfpUhze8b3m4BcvFoVPMHYu1cefm', vault: 'EuGFQEjxnS8cMMpfJ4qZXjfD2oZv31g7WXzDHiWUY8Lo', pool: '3bC2e2RxcfvF9oP22LvbaNsVwoS2T98q6ErCRoayQYdq' };
+  const G = { mint: '2chUTMXArsXuAZTGoxRZGjgHeFDtUBLmnSEVVUHLYQkq', curve: 'Bbr9HH6PTCYxopVibp9gBiNFDfx2i71o6uUFLi1ri7ic', vault: 'ESDvd2oJUQpvMUYWcrBkg9bgc8pbRttkU2Xd8sGvinon', pool: 'EPhReEn18bqSLJmcYT7YAS3uri1orTT2wYGvb8rTXoFY' };
+  is('a coin\'s bonding curve is worked out', [await bondingCurve(J.mint), await bondingCurve(G.mint)], [J.curve, G.curve]);
+  is('and the account it keeps its tokens in, under either token program', [await ata(J.curve, J.mint, TOKEN), await ata(G.curve, G.mint, TOKEN_2022)], [J.vault, G.vault]);
+  is('and the pool it will graduate into, before it has', await graduatedPool(G.mint), G.pool);
+  is('a wallet is on the curve, a program\'s address is not', [onCurve(b58decode('D1vX1d6zrMhLxVejY4YPmhWZVjjih5yG1cXoxHfqY16F')), onCurve(b58decode(J.curve))], [true, false]);
+  is('base58 there and back, leading ones kept', b58encode(b58decode('11111111111111111111111111111112')), '11111111111111111111111111111112');
+  is('a malformed address gives nothing, not a throw', await poolAccounts({ mint: '0OIl', pool: '' }), []);
+
+  const rec = (owner, len, parts) => { const b = Buffer.alloc(len); for (const [at, v] of parts) (typeof v === 'string' ? Buffer.from(b58decode(v)) : v).copy(b, at); return { owner, data: [b.toString('base64'), 'base64'] }; };
+  const amount = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
+  const RV = 'EuGFQEjxnS8cMMpfJ4qZXjfD2oZv31g7WXzDHiWUY8Lo', SOL = 'So11111111111111111111111111111111111111112';
+  const ray = rec(RAYDIUM_V4, 752, [[336, SOL], [368, RV], [400, SOL], [432, J.mint]]);
+  is('a Raydium pool names its own', [raydiumVault(ray, J.mint), raydiumVault(ray, G.mint), raydiumVault({ ...ray, owner: TOKEN }, J.mint)], [RV, '', '']);
+
+  /* PublicNode as it answered that day: ten accounts a request, one
+     transaction a request, and an indexed request is refused and punished */
+  const PN = 'https://solana-rpc.publicnode.com', ALC = 'https://solana-mainnet.g.alchemy.com/v2/SECRETKEY';
+  const w = { bal: 1000, sigs: [], asked: [], now: NOW, most: 0 };
+  const chain = a => a === J.pool ? ray : a === G.vault ? rec(TOKEN_2022, 170, [[0, G.mint], [64, amount(w.bal)]]) : a === J.vault ? rec(TOKEN, 165, [[0, J.mint]]) : a === RV ? rec(TOKEN, 165, [[0, J.mint], [64, amount(5)]]) : null;
+  const cut = (v, s) => v && s ? { ...v, data: [Buffer.from(v.data[0], 'base64').subarray(s.offset, s.offset + s.length).toString('base64'), 'base64'] } : v;
+  const fetcher = async (url, init) => {
+    const q = JSON.parse(init.body); w.asked.push([url === PN ? 'pn' : 'alc', Array.isArray(q) ? 'batch' : q.method]);
+    const no = (s, message) => new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: -1, message }, id: 1 }), { status: s });
+    if (url === ALC) return no(429, 'Monthly capacity limit exceeded. Visit https://x to upgrade');
+    const one = x => {
+      const [p, o] = x.params;
+      if (x.method === 'getMultipleAccounts') { w.most = Math.max(w.most, p.length); return { value: p.map(a => cut(chain(a), o.dataSlice)) }; }
+      if (x.method === 'getSignaturesForAddress') { const k = o.until ? w.sigs.findIndex(r => r.signature === o.until) : -1; return p !== G.vault ? [] : k >= 0 ? w.sigs.slice(0, k) : w.sigs; }
+      if (x.method === 'getTransaction') return { transaction: { signatures: [p] } };
+    };
+    if (Array.isArray(q)) return q[0].method === 'getTransaction' ? no(200, 'batch size too large') : new Response(JSON.stringify(q.map(x => ({ id: x.id, result: one(x) }))));
+    if (/TokenAccountsByOwner|LargestAccounts/.test(q.method)) return no(403, 'Indexed requests require a personal token. Get one at: https://x');
+    if (q.method === 'getMultipleAccounts' && q.params[0].length > 10) return no(200, 'A maximum of 10 accounts is allowed. No limit on a dedicated node: https://x');
+    return new Response(JSON.stringify({ id: q.id, result: one(q) }));
+  };
+  let st = {}, disk = {};
+  const poll1 = async () => {
+    w.asked = []; w.now += 20_000;
+    const eps = new Endpoints([ALC, PN]).load(JSON.parse(JSON.stringify(disk)));      // asleep in between
+    const r = await watch([{ mint: J.mint, pool: J.pool }, { mint: G.mint, pool: '' }], JSON.parse(JSON.stringify(st)), eps, { now: w.now, fetcher });
+    st = r.st; disk = eps.dump(); return r.txs.map(t => t.transaction.signatures[0]);
+  };
+  await poll1();
+  is('both coins are found without an indexed request', [st.vaults[J.mint].a, st.vaults[G.mint].a, w.asked.some(x => /Owner|Largest/.test(x[1]))], [[RV], [G.vault], false]);
+  await poll1();
+  is('a quiet poll is one request, to the one that answers', w.asked, [['pn', 'getMultipleAccounts']]);
+  w.bal -= 9; w.sigs = [{ signature: 'curveBuy', slot: 9, blockTime: w.now / 1000 + 18, err: null }];
+  is('a buy on the curve is read', await poll1(), ['curveBuy']);
+  is('and once', await poll1(), []);
+  is('a spent month is not knocked on every poll', new Endpoints([ALC, PN]).load(disk).live(w.now), [PN]);
+  is('and an hour later it is asked again', new Endpoints([ALC, PN]).load(disk).live(w.now + 3700_000).length, 2);
+  is('what is stored names no key', /SECRETKEY/.test(JSON.stringify(disk)), false);
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);

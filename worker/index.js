@@ -221,11 +221,12 @@ export class SolWatch {
     this.movedAt = s.movedAt || 0; this.errs = s.errs || 0;
     this.retry = s.at && Date.now() - s.at < 180_000 && Array.isArray(s.retry) ? s.retry : [];
     if (s.stat) this.stat = { ...this.stat, ...s.stat };
+    this.eps.load(s.eps);
   }
   async save(force) {
     if (!force && Date.now() - this.savedAt < 120_000) return;
     this.savedAt = Date.now();
-    await this.state.storage.put('s', { st: this.st, at: this.savedAt, movedAt: this.movedAt, errs: this.errs, retry: this.retry, stat: this.stat });
+    await this.state.storage.put('s', { st: this.st, at: this.savedAt, movedAt: this.movedAt, errs: this.errs, retry: this.retry, stat: this.stat, eps: this.eps.dump() });
   }
   async fetch(req) {
     await this.load();

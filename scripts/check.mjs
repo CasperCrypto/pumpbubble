@@ -151,5 +151,19 @@ try {
   fail('/api/health', e.message);
 }
 
+/* ------------------------------------------------- the bot's buy alerts */
+/* On 2026-12-22 every Solana endpoint refused the watcher and 23 groups had no
+   buys, while every check here passed. Just after a deploy the watcher may
+   need a minute or two for its first read. */
+try {
+  const j = await (await get('/api/tg/status')).json();
+  const s = j && j.sol;
+  if (!s || !s.tokens) pass('buy alerts', 'nobody follows a Solana token');
+  else if (s.lastReadS != null && s.lastReadS < 300) pass('buy alerts', `${s.tokens} tokens read ${s.lastReadS}s ago via ${s.rpc}`);
+  else fail('buy alerts', `${s.tokens} tokens, last read ${s.lastReadS == null ? 'never' : s.lastReadS + 's ago'} — ${s.error || 'no error given'}`);
+} catch (e) {
+  fail('/api/tg/status', e.message);
+}
+
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);
