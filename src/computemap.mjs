@@ -31,6 +31,7 @@
    cleaned, models must look like model names, and the page escapes them all.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { GPUS } from './compute.mjs';
 import { POWER } from './powerprices.mjs';
 import { UK_POWER } from './ukpower.mjs';
@@ -187,7 +188,7 @@ export function hashprice({ rewardSats, blocks = 144, priceUsd, hashrateHs }) {
 }
 
 const getJson = async (fetcher, url, ms = 15_000) => {
-  const r = await fetcher(url, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 pumpbubble.fun/1.0' }, signal: AbortSignal.timeout(ms) });
+  const r = await tfetch(url, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 pumpbubble.fun/1.0' } }, ms, fetcher);
   if (!r.ok) throw new Error(new URL(url).host + ' ' + r.status);
   return r.json();
 };
@@ -210,7 +211,7 @@ export async function readMarket(fetcher = fetch, now = Date.now()) {
 }
 
 export async function readAkashSites(fetcher = fetch, now = Date.now()) {
-  const r = await fetcher(PROVIDERS_URL, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 pumpbubble.fun/1.0' }, signal: AbortSignal.timeout(25_000) });
+  const r = await tfetch(PROVIDERS_URL, { headers: { accept: 'application/json', 'user-agent': 'Mozilla/5.0 pumpbubble.fun/1.0' } }, 25_000, fetcher);
   if (!r.ok) throw new Error('akash providers ' + r.status);
   const sites = akashSites(await r.json());
   if (!sites.length) throw new Error('akash providers: none online');

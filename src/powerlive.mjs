@@ -29,6 +29,7 @@
    the card of every other one as a second, daily number.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { US_STATES as STATES } from './datacenters.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0 (power-prices)';
@@ -116,7 +117,7 @@ export function usable(fresh, baked) {
 }
 
 async function get(fetcher, url, as, ms = 15000) {
-  const r = await fetcher(url, { headers: { 'user-agent': UA, accept: as === 'json' ? 'application/json' : 'text/html' }, signal: AbortSignal.timeout(ms) });
+  const r = await tfetch(url, { headers: { 'user-agent': UA, accept: as === 'json' ? 'application/json' : 'text/html' } }, ms, fetcher);
   if (!r.ok) throw new Error(new URL(url).host + ' ' + r.status);
   return as === 'json' ? r.json() : r.text();
 }
@@ -174,7 +175,7 @@ export async function dayAheadStep(state, fetcher = fetch, now = Date.now(), { p
     if (!first) await sleep(gap);
     first = false;
     try {
-      const r = await fetcher(`${EC}?bzn=${encodeURIComponent(zone)}&start=${start}&end=${end}`, { headers: { accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(10000) });
+      const r = await tfetch(`${EC}?bzn=${encodeURIComponent(zone)}&start=${start}&end=${end}`, { headers: { accept: 'application/json', 'user-agent': UA } }, 10000, fetcher);
       if (r.status === 429) { next.error = 'energy-charts 429'; break; }
       if (!r.ok) { next.error = 'energy-charts ' + r.status + ' ' + zone; next.zones[zone] = { ...(next.zones[zone] || {}), at: now, error: r.status }; continue; }
       const a = zoneAverage(await r.json());

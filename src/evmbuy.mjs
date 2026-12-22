@@ -34,6 +34,8 @@
    pricing a third asset.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const TOPIC = {
   V2: '0xd78ad95fa46c994b6551d0da85fc275fe613ce37657fb8d5e3d130840159d822',
   SOLIDLY: '0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b',
@@ -212,10 +214,10 @@ export async function rpc(urls, body, ms = 8000) {
   let last = null;
   for (const url of urls) {
     try {
-      const r = await fetch(url, {
+      const r = await tfetch(url, {
         method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'pumpbubble.fun/1.0' },
-        body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
-      });
+        body: JSON.stringify(body),
+      }, ms);
       if (r.status === 429) { last = new Error('429 ' + url.replace(/\/v2\/.*/, '/v2/…')); last.limited = true; continue; }
       const j = await r.json();
       if (Array.isArray(body)) {
@@ -247,13 +249,13 @@ export async function tokenFacts(chain, token, env) {
    (Kraken is already on the list in CLAUDE.md of hosts that do). */
 export async function ethUsd() {
   try {
-    const r = await fetch('https://api.kraken.com/0/public/Ticker?pair=XETHZUSD', { signal: AbortSignal.timeout(5000) });
+    const r = await tfetch('https://api.kraken.com/0/public/Ticker?pair=XETHZUSD', {}, 5000);
     const j = await r.json();
     const v = +(j && j.result && j.result.XETHZUSD && j.result.XETHZUSD.c && j.result.XETHZUSD.c[0]);
     if (v > 0) return v;
   } catch {}
   try {
-    const r = await fetch('https://api.coinbase.com/v2/prices/ETH-USD/spot', { signal: AbortSignal.timeout(5000) });
+    const r = await tfetch('https://api.coinbase.com/v2/prices/ETH-USD/spot', {}, 5000);
     const j = await r.json();
     const v = +(j && j.data && j.data.amount);
     if (v > 0) return v;

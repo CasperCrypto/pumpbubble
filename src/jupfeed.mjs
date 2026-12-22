@@ -32,6 +32,8 @@
    imports core and there is no cycle.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const JUP_LITE = 'https://lite-api.jup.ag';
 export const JUP_KEYED = 'https://api.jup.ag';
 export const SOL_MINT = 'So11111111111111111111111111111111111111112';
@@ -61,7 +63,7 @@ async function jj(path, { ms = 8000, http = fetch } = {}) {
   jupStatus.calls++;
   jupStatus.keyed = !!KEY;
   try {
-    const r = await http(host() + path, { headers, signal: AbortSignal.timeout(ms) });
+    const r = await tfetch(host() + path, { headers }, ms, http);
     if (!r.ok) { const e = new Error('jupiter ' + r.status + ' ' + path.split('?')[0]); e.status = r.status; throw e; }
     const j = await r.json();
     jupStatus.lastOkAt = Date.now();

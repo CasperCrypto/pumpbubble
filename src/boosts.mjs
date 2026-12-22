@@ -10,6 +10,7 @@
    production and on a Map in local dev.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { applyBid, bidOrderFields } from './bids.mjs';
 
 /* Tiers mirror the markup in index.html — keep both in step. */
@@ -249,12 +250,11 @@ export function payRpcStatus() {
 }
 
 async function rpcOne(rpcUrl, method, params) {
-  const r = await fetch(rpcUrl, {
+  const r = await tfetch(rpcUrl, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    signal: AbortSignal.timeout(8000),
-  });
+  }, 8000);
   if (!r.ok) throw new Error('rpc ' + r.status);
   const j = await r.json();
   if (j.error) throw new Error('rpc: ' + (j.error.message || 'unknown'));

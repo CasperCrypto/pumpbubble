@@ -19,6 +19,7 @@
    They give the date and the minute, and nothing else: no forecast, no
    previous figure, no result. Those are null, and the page says why. */
 
+import { tfetch } from './tfetch.mjs';
 import { etToUtc } from './calendar-time.mjs';
 
 export const BLS_URL = 'https://www.bls.gov/schedule/';
@@ -97,7 +98,7 @@ export function parseCensus(html) {
 }
 
 const get = async (url, fetcher) => {
-  const r = await fetcher(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(8000) });
+  const r = await tfetch(url, { headers: { 'user-agent': UA } }, 8000, fetcher);
   if (!r.ok) throw new Error(new URL(url).hostname + ' ' + r.status);
   return r;
 };

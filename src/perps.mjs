@@ -20,6 +20,8 @@
      that is how traders compare it. Positive: longs pay shorts.
    - premium is mark against the oracle (spot) price. */
 
+import { tfetch } from './tfetch.mjs';
+
 export const HL_INFO = 'https://api.hyperliquid.xyz/info';
 const UA = 'pumpbubble.fun (+https://pumpbubble.fun)';
 /* under this much open interest a market is a dot nobody is trading */
@@ -30,12 +32,11 @@ const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 const pick = v => (v == null || v === '' || !Number.isFinite(+v)) ? null : +v;
 
 async function info(body, fetcher = fetch, ms = 9000) {
-  const r = await fetcher(HL_INFO, {
+  const r = await tfetch(HL_INFO, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': UA },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(ms),
-  });
+  }, ms, fetcher);
   if (!r.ok) throw new Error('hyperliquid ' + r.status);
   return r.json();
 }

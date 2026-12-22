@@ -34,6 +34,7 @@
 const BLOCKSCOUT = 'https://robinhoodchain.blockscout.com/api/v2';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0';
 
+import { tfetch } from './tfetch.mjs';
 import { sweepTick, recsFromSnap, tooSoon } from './chainsweep.mjs';
 
 export const KEY = 'rhchain';
@@ -82,7 +83,7 @@ const SEED_TERMS = [
 const COLD_TERMS = 5;
 
 async function jget(url, ms = 12000) {
-  const r = await fetch(url, { headers: HEAD, signal: AbortSignal.timeout(ms) });
+  const r = await tfetch(url, { headers: HEAD }, ms);
   if (!r.ok) throw new Error(r.status + ' ' + url.slice(0, 60));
   return r.json();
 }

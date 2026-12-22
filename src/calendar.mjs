@@ -29,6 +29,7 @@
    Nasdaq does not carry is null, and a time Nasdaq gives as "24H" (all day)
    has no clock time. */
 
+import { tfetch } from './tfetch.mjs';
 import { DAY, ymd, addDays, weekday, usDst, etToUtc, etToday } from './calendar-time.mjs';
 import { officialReleases } from './releases.mjs';
 import { gatePaused, gateShut, gateOpen, gateState } from './gate.mjs';
@@ -167,7 +168,7 @@ async function remembered(key, ttl, read) {
   }
 }
 async function getJson(url, fetcher) {
-  const r = await fetcher(url, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+  const r = await tfetch(url, { headers: { 'user-agent': UA, accept: 'application/json' } }, 8000, fetcher);
   if (!r.ok) throw new Error(new URL(url).hostname + ' ' + r.status);
   return r.json();
 }
@@ -207,7 +208,7 @@ export async function calendarData({ now = Date.now(), fetcher = fetch, back = 1
   const nasdaq = pick !== 'official';
   const [fedR, evR, ernR] = await Promise.all([
     remembered('fed', 12 * 3_600_000, async () => {
-      const r = await fetcher(FED_URL, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(8000) });
+      const r = await tfetch(FED_URL, { headers: { 'user-agent': UA } }, 8000, fetcher);
       if (!r.ok) throw new Error('federalreserve.gov ' + r.status);
       const m = parseFomc(await r.text());
       if (!m.length) throw new Error('federalreserve.gov: no meetings found');

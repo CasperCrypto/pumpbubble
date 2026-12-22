@@ -37,6 +37,8 @@
    Nothing is filled in: a model no market prices is left off the board.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0';
 const AKASH = 'https://console-api.akash.network/v1/gpu-prices';
 
@@ -158,11 +160,10 @@ export function changeSince(hist, id, ms, price, now = Date.now()) {
 const host = u => { try { return new URL(u).host; } catch { return 'upstream'; } };
 
 async function getJson(url, init = {}, ms = 9000) {
-  const r = await fetch(url, {
+  const r = await tfetch(url, {
     ...init,
     headers: { accept: 'application/json', 'user-agent': UA, ...(init.headers || {}) },
-    signal: AbortSignal.timeout(ms),
-  });
+  }, ms);
   if (!r.ok) throw new Error(host(url) + ' ' + r.status);
   return r.json();
 }

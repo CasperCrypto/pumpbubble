@@ -26,6 +26,7 @@
 /* The project's own sanitiser. These names reach the page and the share
    card, and a hand-rolled copy of it here shipped a broken character class
    that took the whole module out of the build. */
+import { tfetch } from './tfetch.mjs';
 import { clean } from './core.mjs';
 import { hotCasinoRows } from './casinos.mjs';
 
@@ -73,10 +74,9 @@ const title = slug => String(slug || '').split(/[_\s-]+/)
   .join(' ');
 
 async function jget(url, ms = 25000) {
-  const r = await fetch(url, {
+  const r = await tfetch(url, {
     headers: { accept: 'application/json' },
-    signal: AbortSignal.timeout(ms),
-  });
+  }, ms);
   if (!r.ok) throw new Error('llama ' + r.status);
   return r.json();
 }

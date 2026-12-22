@@ -41,6 +41,8 @@
    test (scripts/solwatch.test.mjs) runs without a network.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const RPCS = [
   'https://api.mainnet-beta.solana.com',
   'https://solana-rpc.publicnode.com',
@@ -169,10 +171,10 @@ export async function fillLimited(url, reqs, res, fetcher = fetch, wait = ms => 
    with `.limited`; a refused batch with `.noBatch`. A batch answers in
    request order, with null where an item failed. */
 export async function rpcCall(url, body, fetcher = fetch, ms = 8000) {
-  const r = await fetcher(url, {
+  const r = await tfetch(url, {
     method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'pumpbubble.fun/1.0' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(ms),
-  });
+    body: JSON.stringify(body),
+  }, ms, fetcher);
   const txt = await r.text();
   let j = null;
   try { j = JSON.parse(txt); } catch { /* an HTML error page */ }

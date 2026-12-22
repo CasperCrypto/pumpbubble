@@ -33,6 +33,8 @@
    liquidation price (an account margined well enough that no price takes it
    out) are counted as covered and shown apart, never placed on the chart. */
 
+import { tfetch } from './tfetch.mjs';
+
 export const LEADERBOARD = 'https://stats-data.hyperliquid.xyz/Mainnet/leaderboard';
 export const HL_INFO = 'https://api.hyperliquid.xyz/info';
 const UA = 'pumpbubble.fun (+https://pumpbubble.fun)';
@@ -94,18 +96,20 @@ export function pickAccounts(rows, n = ACCOUNTS, m = ACTIVE) {
 }
 
 export async function readLeaderboard(fetcher = fetch, ms = 25_000) {
-  const r = await fetcher(LEADERBOARD, { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(ms) });
+  const r = await tfetch(LEADERBOARD, { headers: { 'user-agent': UA, accept: 'application/json' } }, ms, fetcher);
   if (!r.ok) throw new Error('leaderboard ' + r.status);
   const sc = rowScanner();
   if (r.body && typeof r.body.getReader === 'function') {
-    const reader = r.body.getReader();
-    const dec = new TextDecoder();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      sc.push(dec.decode(value, { stream: true }));
-    }
-    sc.push(dec.decode());
+    try {
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sc.push(dec.decode(value, { stream: true }));
+      }
+      sc.push(dec.decode());
+    } finally { r.letGo(); }                 // a stream: nothing else clears the time limit (src/tfetch.mjs)
   } else {
     sc.push(await r.text());
   }
@@ -117,12 +121,11 @@ export async function readLeaderboard(fetcher = fetch, ms = 25_000) {
 /* ---- accounts --------------------------------------------------------- */
 
 async function info(body, fetcher = fetch, ms = 9000) {
-  const r = await fetcher(HL_INFO, {
+  const r = await tfetch(HL_INFO, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'user-agent': UA },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(ms),
-  });
+  }, ms, fetcher);
   if (!r.ok) { const e = new Error('hyperliquid ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }

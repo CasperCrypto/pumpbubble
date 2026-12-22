@@ -15,6 +15,12 @@
    storage under `__busy` and saved at most every five minutes. A request to
    `/__busy` answers the day so far without being metered itself.
    /api/health/do lists them all.
+
+   What it cannot see: an object that is awake with nothing to do. A pending
+   timer keeps one billed after its handler has returned, and that was most of
+   the allowance until 2026-12-22 — src/tfetch.mjs has the measurement. So
+   `busy` is a floor: when the total is far under 13,000 and the objects are
+   refused anyway, look for a timer nobody clears.
    ========================================================================== */
 
 export const DAY_GBS = 13_000;      // the free plan's daily allowance, all objects together

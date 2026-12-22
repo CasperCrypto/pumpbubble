@@ -25,6 +25,7 @@
    wrong number is indistinguishable from a real move.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import CGMAP from './cgmap.mjs';
 
 const LLAMA = 'https://coins.llama.fi/prices/';
@@ -48,10 +49,9 @@ async function batch(kind, ids) {
   const out = new Map();
   for (let i = 0; i < ids.length; i += CHUNK) {
     const part = ids.slice(i, i + CHUNK).map(x => 'coingecko:' + x).join(',');
-    const r = await fetch(LLAMA + kind + '/' + part, {
+    const r = await tfetch(LLAMA + kind + '/' + part, {
       headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(12000),
-    });
+    }, 12000);
     if (!r.ok) throw new Error('llama ' + r.status);
     const j = await r.json();
     for (const [k, v] of Object.entries((j && j.coins) || {})) {

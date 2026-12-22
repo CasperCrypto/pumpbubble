@@ -141,13 +141,15 @@ export async function readBook(res) {
   if (!res.body || !res.body.getReader) { b.feed(await res.text()); return b.units(); }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf = b.feed(buf + dec.decode(value, { stream: true }));
-    /* a runaway with no closing tag cannot grow without bound */
-    if (buf.length > 4e6) buf = buf.slice(-1e6);
-  }
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf = b.feed(buf + dec.decode(value, { stream: true }));
+      /* a runaway with no closing tag cannot grow without bound */
+      if (buf.length > 4e6) buf = buf.slice(-1e6);
+    }
+  } finally { if (res.letGo) res.letGo(); }   // a stream: nothing else clears the time limit (src/tfetch.mjs)
   b.feed(buf + dec.decode());
   return b.units();
 }

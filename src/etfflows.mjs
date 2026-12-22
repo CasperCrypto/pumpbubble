@@ -41,6 +41,8 @@
    the sum of the funds that reported, marked partial.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const BASE = 'https://openapi.sosovalue.com/openapi/v1';
 export const KEY = 'etf';
 /* Bitcoin and Ether first: a cold start and a short budget fill those */
@@ -84,10 +86,9 @@ const clip = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<
 /* One call. Resolves to `data`; throws with SoSoValue's code so the state can
    say why (400101 bad key, 42901 rate limit, 400001 no such listing). */
 export async function sosoGet(path, key, f = fetch) {
-  const r = await f(BASE + path, {
+  const r = await tfetch(BASE + path, {
     headers: { 'x-soso-api-key': key, accept: 'application/json' },
-    signal: AbortSignal.timeout(9000),
-  });
+  }, 9000, f);
   let j = null;
   try { j = await r.json(); } catch { /* not JSON: a challenge or an outage */ }
   if (!r.ok || !j || (j.code !== 0 && j.code !== '0')) {
@@ -231,7 +232,7 @@ export async function readOpen(st, { f = fetch, now = Date.now() } = {}) {
   if (now - Math.max(o ? o.at || 0 : 0, openTried) < (o && o.err ? RETRY : OPEN_EVERY)) return false;
   openTried = now;
   try {
-    const r = await f(OPEN_URL, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
+    const r = await tfetch(OPEN_URL, { headers: { accept: 'application/json' } }, 9000, f);
     if (!r.ok) throw new Error('open file ' + r.status);
     const shaped = shapeOpen(await r.json());
     if (!shaped) throw new Error('open file: no sessions');

@@ -38,6 +38,7 @@
    wrangler.toml turns the feed and the tab on. See docs/sources.md.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { clean } from './core.mjs';
 
 export const CC_GACHA = 'https://gacha.collectorcrypt.com';
@@ -207,8 +208,7 @@ export function cardsBoard({ machines = [], pulls = [], hits = [] }, now = Date.
    leaves the window as it was. */
 export async function readCards(get = fetch, base = CC_GACHA) {
   const one = async path => {
-    const r = await get(base + path, { headers: { accept: 'application/json', 'user-agent': 'pumpbubble.fun/1.0' },
-      signal: AbortSignal.timeout(9000) });
+    const r = await tfetch(base + path, { headers: { accept: 'application/json', 'user-agent': 'pumpbubble.fun/1.0' } }, 9000, get);
     if (!r.ok) throw new Error('Collector Crypt ' + r.status + ' ' + path.split('?')[0]);
     return r.json();
   };

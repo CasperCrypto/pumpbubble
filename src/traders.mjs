@@ -28,6 +28,7 @@
    named people is a different thing from a leaderboard they entered.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { clean } from './core.mjs';
 import { pumpFetch } from './pumpgate.mjs';
 
@@ -39,10 +40,9 @@ const UA = 'pumpbubble.fun/1.0 (+https://pumpbubble.fun)';
 const num = v => { const n = +v; return Number.isFinite(n) ? n : null; };
 
 export async function board(period, sort) {
-  const r = await pumpFetch(`${LB}?period=${period}&sort=${sort}&limit=100`, {
+  const r = await tfetch(`${LB}?period=${period}&sort=${sort}&limit=100`, {
     headers: { accept: 'application/json', 'user-agent': UA },
-    signal: AbortSignal.timeout(10000),
-  });
+  }, 10000, pumpFetch);
   if (!r.ok) throw new Error('pnl-leaderboard ' + r.status);
   const j = await r.json();
   if (!j || !Array.isArray(j.entries)) throw new Error('pnl-leaderboard: no entries');

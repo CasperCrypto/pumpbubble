@@ -1,3 +1,4 @@
+import { tfetch } from './tfetch.mjs';
 import { altGateways } from './core.mjs';
 /* ==========================================================================
    pumpbubble.fun — share pages and the plumbing behind the card
@@ -100,10 +101,9 @@ export function pumpOptimizerUrl(url, px = 256) {
 /* One fetch, with the type decided by the bytes. */
 async function grab(url, ms = 7000) {
   try {
-    const r = await fetch(url, {
+    const r = await tfetch(url, {
       headers: { accept: 'image/png,image/jpeg,image/gif;q=0.9,*/*;q=0.5' },
-      signal: AbortSignal.timeout(ms),
-    });
+    }, ms);
     if (!r.ok) return null;
     const buf = new Uint8Array(await r.arrayBuffer());
     if (!buf.length || buf.length > MAX_ART) return null;

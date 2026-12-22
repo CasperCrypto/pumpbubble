@@ -23,6 +23,7 @@
    so in `error` and the rest still show.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { rpc, paymentRpcs } from './boosts.mjs';
 
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
@@ -88,7 +89,7 @@ export async function relayFees(env) {
   const addr = String(env.RELAY_FEE_RECIPIENT || '');
   if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) return { configured: false };
   try {
-    const r = await fetch('https://api.relay.link/app-fees/' + addr + '/balances', { signal: AbortSignal.timeout(8000) });
+    const r = await tfetch('https://api.relay.link/app-fees/' + addr + '/balances', {}, 8000);
     if (!r.ok) throw new Error('relay ' + r.status);
     const j = await r.json();
     return {

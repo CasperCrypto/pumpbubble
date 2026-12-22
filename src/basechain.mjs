@@ -25,6 +25,7 @@
    caches it, and the map reads the cache, so it never waits for any of this.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { sweepTick, freshRecs, tooSoon } from './chainsweep.mjs';
 
 const LIST = 'https://tokens.coingecko.com/base/all.json';
@@ -41,7 +42,7 @@ const norm = a => String(a || '').toLowerCase();
 const isAddr = a => /^0x[0-9a-f]{40}$/.test(norm(a));
 
 async function jget(url, ms = 15000) {
-  const r = await fetch(url, { headers: HEAD, signal: AbortSignal.timeout(ms) });
+  const r = await tfetch(url, { headers: HEAD }, ms);
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }

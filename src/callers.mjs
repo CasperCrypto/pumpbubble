@@ -38,6 +38,7 @@
    worker/index.js; everything here is plain and testable without it.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { clean, isMint } from './core.mjs';
 import { pumpFetch } from './pumpgate.mjs';
 
@@ -608,11 +609,10 @@ export async function pollOnce(book, now = Date.now(), http = defaultHttp()) {
 
 export function defaultHttp() {
   const call = async (url, init = {}) => {
-    const r = await pumpFetch(url, {
+    const r = await tfetch(url, {
       ...init,
       headers: { accept: 'application/json', 'user-agent': UA, ...(init.headers || {}) },
-      signal: AbortSignal.timeout(10000),
-    });
+    }, 10000, pumpFetch);
     if (!r.ok) { const e = new Error(String(r.status)); e.status = r.status; throw e; }
     return r.json();
   };

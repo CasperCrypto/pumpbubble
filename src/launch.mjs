@@ -31,6 +31,8 @@
    when PINATA_JWT is set.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const PUMP_PROGRAM = '6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P';
 export const PUMPPORTAL = 'https://pumpportal.fun/api/trade-local';
 export const PINATA = 'https://uploads.pinata.cloud/v3/files';
@@ -336,7 +338,7 @@ export function rpcUrl(env = {}) {
   return /^https:\/\//.test(String(env.SOLANA_RPC || '')) ? env.SOLANA_RPC : 'https://api.mainnet-beta.solana.com';
 }
 export async function rpc(url, method, params, fetcher = fetch, ms = 15_000) {
-  const r = await fetcher(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(ms) });
+  const r = await tfetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }, ms, fetcher);
   const j = await r.json().catch(() => null);
   if (!j) throw new Error('rpc ' + r.status);
   if (j.error) { const e = new Error(String(j.error.message || 'rpc error').slice(0, 200)); e.rpc = j.error; throw e; }
@@ -361,8 +363,7 @@ export async function simulateCost(url, txB64, user, fetcher = fetch) {
 export const costCap = sol => Math.round((Math.max(0, +sol || 0) * 1.12 + 0.05) * 1e9);
 
 export async function buildCreateTx({ publicKey, mint, name, symbol, uri, amount, slippage = 10, priorityFee = 0.00005 }, fetcher = fetch) {
-  const r = await fetcher(PUMPPORTAL, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20_000),
-    body: JSON.stringify({ publicKey, action: 'create', tokenMetadata: { name, symbol, uri }, mint, denominatedInSol: 'true', amount: +amount, slippage: +slippage, priorityFee: +priorityFee, pool: 'pump' }) });
+  const r = await tfetch(PUMPPORTAL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ publicKey, action: 'create', tokenMetadata: { name, symbol, uri }, mint, denominatedInSol: 'true', amount: +amount, slippage: +slippage, priorityFee: +priorityFee, pool: 'pump' }) }, 20_000, fetcher);
   if (!r.ok) throw new Error('PumpPortal ' + r.status + ' ' + String(await r.text().catch(() => '')).slice(0, 120));
   return new Uint8Array(await r.arrayBuffer());
 }
@@ -383,7 +384,7 @@ export async function pinFile(jwt, bytes, name, type, fetcher = fetch) {
   const form = new FormData();
   form.append('network', 'public');
   form.append('file', new Blob([bytes], { type }), name);
-  const r = await fetcher(PINATA, { method: 'POST', headers: { authorization: 'Bearer ' + jwt }, body: form, signal: AbortSignal.timeout(20_000) });
+  const r = await tfetch(PINATA, { method: 'POST', headers: { authorization: 'Bearer ' + jwt }, body: form }, 20_000, fetcher);
   const j = await r.json().catch(() => null);
   const cid = j && j.data && j.data.cid;
   if (!r.ok || !cid) throw new Error('pinata ' + r.status);

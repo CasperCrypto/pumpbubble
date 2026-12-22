@@ -16,6 +16,8 @@
    volume, and a gain inside a band that a person would believe.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const KEY = 'xbot';
 
 /* Credibility filters, not data filters — the map still shows everything.
@@ -110,15 +112,14 @@ export async function postTweet(env, text) {
   if (!c) return { ok: false, why: 'not configured' };
   const url = 'https://api.twitter.com/2/tweets';
   try {
-    const r = await fetch(url, {
+    const r = await tfetch(url, {
       method: 'POST',
       headers: {
         authorization: await authHeader('POST', url, c),
         'content-type': 'application/json',
       },
       body: JSON.stringify({ text }),
-      signal: AbortSignal.timeout(10000),
-    });
+    }, 10000);
     if (!r.ok) {
       /* Status only. The body of an X error can echo the request, and this
          request is signed with the account's credentials. */

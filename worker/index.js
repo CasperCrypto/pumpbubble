@@ -9,6 +9,7 @@
    Static files are served by Workers Assets; anything under /api is ours.
    ========================================================================== */
 
+import { tfetch } from '../src/tfetch.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watchList as solWatchList, poll as solPoll, solPolling, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
@@ -427,7 +428,7 @@ export class InsidersDO {
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }
   async get(url, headers = {}, ms = 20_000) {
-    const r = await fetch(url, { headers: { 'user-agent': SEC_UA, ...headers }, signal: AbortSignal.timeout(ms) });
+    const r = await tfetch(url, { headers: { 'user-agent': SEC_UA, ...headers } }, ms);
     if (!r.ok) { const e = new Error(r.status + ' ' + new URL(url).host); e.status = r.status; throw e; }
     return r;
   }
@@ -939,12 +940,11 @@ function imageFetcher(execCtx) {
     let upstream = null;
     for (const href of [target, ...altGateways(target)]) {
       try {
-        const r = await fetch(href, {
+        const r = await tfetch(href, {
           headers: { 'user-agent': 'pumpbubble.fun/1.0' },
-          signal: AbortSignal.timeout(8000),
           /* by status, so a 429 or a 502 is never what the edge remembers */
           cf: { cacheTtlByStatus: { '200-299': ttl, '300-399': 0, '400-599': 0 } },
-        });
+        }, 8000);
         if (r.ok && /^image\//i.test(r.headers.get('content-type') || '')) { upstream = r; break; }
       } catch { /* try the next one */ }
     }

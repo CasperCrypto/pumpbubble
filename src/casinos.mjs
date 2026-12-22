@@ -26,6 +26,7 @@
    Tronscan's API when TronGrid refuses the shared egress.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { WALLETS, SITES, ERC20, TRC20, SPL, NATIVE, STABLE } from './casinowallets.mjs';
 import { clean } from './core.mjs';
 
@@ -54,11 +55,10 @@ async function rpc(urls, method, params) {
   let last = null;
   for (const url of urls) {
     try {
-      const r = await fetch(url, {
+      const r = await tfetch(url, {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-        signal: AbortSignal.timeout(TIMEOUT),
-      });
+      }, TIMEOUT);
       const j = await r.json();
       if (j && j.error) throw new Error(j.error.message || 'rpc error');
       if (j && 'result' in j) return j.result;
@@ -85,9 +85,9 @@ async function evmBalances(chain, addr) {
 async function tronBalances(addr) {
   /* TronGrid first. */
   try {
-    const r = await fetch('https://api.trongrid.io/v1/accounts/' + addr, {
-      headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT),
-    });
+    const r = await tfetch('https://api.trongrid.io/v1/accounts/' + addr, {
+      headers: { accept: 'application/json' },
+    }, TIMEOUT);
     if (r.ok) {
       const j = await r.json();
       const a = (j.data || [])[0];
@@ -125,10 +125,10 @@ export function tronParam(addr) {
 
 const TRON_NODE = 'https://tron-rpc.publicnode.com';
 async function tronPost(path, body) {
-  const r = await fetch(TRON_NODE + path, {
+  const r = await tfetch(TRON_NODE + path, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT),
-  });
+    body: JSON.stringify(body),
+  }, TIMEOUT);
   if (!r.ok) throw new Error('tron node ' + r.status);
   return r.json();
 }

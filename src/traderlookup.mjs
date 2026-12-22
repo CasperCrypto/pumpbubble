@@ -32,6 +32,7 @@
    null is never a zero, a loss or a verdict.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { clean, isMint } from './core.mjs';
 import { legalX } from './callers.mjs';
 import { pumpFetch } from './pumpgate.mjs';
@@ -61,10 +62,9 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) pumpbubble.fun/1.0';
 export function defaultHttp(fetcher = fetch) {
   return {
     async get(url, ms = 10_000) {
-      const r = await pumpFetch(url, {
+      const r = await tfetch(url, {
         headers: { accept: 'application/json', 'user-agent': UA },
-        signal: AbortSignal.timeout(ms),
-      }, fetcher);
+      }, ms, (u, i) => pumpFetch(u, i, fetcher));
       if (!r.ok) { const e = new Error(String(r.status)); e.status = r.status; throw e; }
       return r.json();
     },

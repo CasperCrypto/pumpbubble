@@ -34,6 +34,7 @@
    Every figure shown is one of theirs or one derived from theirs by division.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { clean, fastImage, signUrl, isMint, isEvmAddr,
          ONEWAY_SELL_SHARE, ONEWAY_MIN_TXNS, MAX_COPIES } from './core.mjs';
 import { fetchActivity } from './activity.mjs';
@@ -74,10 +75,9 @@ const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 const pick = v => (v == null || !Number.isFinite(+v)) ? null : +v;
 
 async function jget(url, ms = 12000) {
-  const r = await pumpFetch(url, {
+  const r = await tfetch(url, {
     headers: { accept: 'application/json', 'user-agent': UA },
-    signal: AbortSignal.timeout(ms),
-  });
+  }, ms, pumpFetch);
   if (!r.ok) throw new Error(url.split('/').slice(2, 3)[0] + ' ' + r.status);
   return r.json();
 }

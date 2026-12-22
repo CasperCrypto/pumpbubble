@@ -33,6 +33,7 @@
    itself priced from a basis is never one: a row Yahoo missed once would be
    gone for good. */
 
+import { tfetch } from './tfetch.mjs';
 import { loadSwitches, SWITCHES } from './feedswitch.mjs';
 import { HL_INFO } from './perps.mjs';
 
@@ -135,8 +136,8 @@ export async function yahooStocks(rows, { fetcher = fetch, now = Date.now() } = 
   /* five at a time, and stop at the first group Yahoo refuses whole */
   for (let i = 0; i < chunks.length && !refused; i += 5) {
     const res = await Promise.allSettled(chunks.slice(i, i + 5).map(async part => {
-      const r = await fetcher(SPARK + encodeURIComponent(part.map(b => yahooSym(b.sym)).join(',')),
-        { headers: { 'user-agent': UA, accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      const r = await tfetch(SPARK + encodeURIComponent(part.map(b => yahooSym(b.sym)).join(',')),
+        { headers: { 'user-agent': UA, accept: 'application/json' } }, 8000, fetcher);
       if (!r.ok) throw new Error('yahoo ' + r.status);
       const j = await r.json();
       const by = new Map();
@@ -196,10 +197,10 @@ export function coinRow(b, h, now = Date.now()) {
   };
 }
 export async function hyperliquidCoins(rows, { fetcher = fetch, now = Date.now() } = {}) {
-  const r = await fetcher(HL_INFO, {
+  const r = await tfetch(HL_INFO, {
     method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'pumpbubble.fun (+https://pumpbubble.fun)' },
-    body: '{"type":"metaAndAssetCtxs"}', signal: AbortSignal.timeout(9000),
-  });
+    body: '{"type":"metaAndAssetCtxs"}',
+  }, 9000, fetcher);
   if (!r.ok) throw new Error('hyperliquid ' + r.status);
   const px = hlPrices(await r.json());
   /* One price belongs to one coin. Two coins can share a ticker and both sit

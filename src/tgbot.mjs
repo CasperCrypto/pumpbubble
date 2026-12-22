@@ -29,6 +29,7 @@
    without running a server.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
 import { resolveAnyToken, pumpCoin, isCA, isMint, isEvmAddr, clean } from './core.mjs';
 import { jupByMint } from './jupfeed.mjs';
@@ -80,12 +81,11 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 /* ================================================================ Telegram */
 
 export async function tg(env, method, body) {
-  const r = await fetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/' + method, {
+  const r = await tfetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/' + method, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body || {}),
-    signal: AbortSignal.timeout(15000),
-  });
+  }, 15000);
   let j = null;
   try { j = await r.json(); } catch { /* fall through */ }
   if (!j || !j.ok) {
@@ -285,14 +285,14 @@ async function ensurePhoto(env, store) {
   const bot = await me(env, store);
   const have = await tg(env, 'getUserProfilePhotos', { user_id: bot.id, limit: 1 });
   if (have && have.total_count > 0) return 'theirs';
-  const r = await fetch(site(env) + '/bot-avatar.jpg', { signal: AbortSignal.timeout(10000) });
+  const r = await tfetch(site(env) + '/bot-avatar.jpg', {}, 10000);
   if (!r.ok) throw new Error('avatar ' + r.status);
   const form = new FormData();
   form.append('photo', JSON.stringify({ type: 'static', photo: 'attach://avatar' }));
   form.append('avatar', new Blob([await r.arrayBuffer()], { type: 'image/jpeg' }), 'avatar.jpg');
-  const res = await fetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/setMyProfilePhoto', {
-    method: 'POST', body: form, signal: AbortSignal.timeout(20000),
-  });
+  const res = await tfetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/setMyProfilePhoto', {
+    method: 'POST', body: form,
+  }, 20000);
   let j = null;
   try { j = await res.json(); } catch { /* below */ }
   if (!j || !j.ok) {
@@ -704,9 +704,9 @@ async function poolAndSocials(mint) {
 
 async function dexPoolAndSocials(mint) {
   try {
-    const r = await fetch(DEXS + '/latest/dex/tokens/' + encodeURIComponent(mint), {
-      headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000),
-    });
+    const r = await tfetch(DEXS + '/latest/dex/tokens/' + encodeURIComponent(mint), {
+      headers: { accept: 'application/json' },
+    }, 9000);
     const j = await r.json();
     const pairs = ((j && j.pairs) || []).filter(p => p.chainId === 'solana')
       .sort((a, b) => num(b.liquidity && b.liquidity.usd) - num(a.liquidity && a.liquidity.usd));
@@ -974,7 +974,7 @@ export async function bindGroup(ctx, chatId, mint) {
     const raw = await pumpCoin(mint).catch(() => null);
     const src = raw && typeof raw.image_uri === 'string' && /^https:\/\//.test(raw.image_uri) ? raw.image_uri : '';
     if (src) {
-      const res = await fetch(src, { signal: AbortSignal.timeout(8000) });
+      const res = await tfetch(src, {}, 8000);
       const bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
       if (bytes && bytes.length > 100 && bytes.length < 5e6) await tgUpload(env, 'setChatPhoto', { chat_id: chatId }, 'photo', bytes, 'token.png').catch(() => null);
     }
@@ -1147,7 +1147,7 @@ async function setupEvm(ctx, msg, addr, want) {
   if (!ctx.evm) return say(env, chatId, 'Buy alerts for Base, Ethereum and Robinhood Chain are not switched on in this deployment.');
   let pairs = null;
   try {
-    const r = await fetch(DEXS + '/latest/dex/tokens/' + addr, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
+    const r = await tfetch(DEXS + '/latest/dex/tokens/' + addr, { headers: { accept: 'application/json' } }, 9000);
     if (r.ok) pairs = ((await r.json()) || {}).pairs || [];
   } catch {}
   if (!pairs) return say(env, chatId, 'Could not reach DexScreener to find this token\u2019s pools — try again in a minute.');
@@ -2489,8 +2489,8 @@ export async function buyCardPng(env, spec) {
   if (!env.CARDS || !spec) return null;
   try {
     const stub = env.CARDS.get(env.CARDS.idFromName('cards'));
-    const r = await stub.fetch('https://cards/', { method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(spec), signal: AbortSignal.timeout(12000) });
+    const r = await tfetch('https://cards/', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(spec) }, 12000, (u, i) => stub.fetch(u, i));
     if (!r.ok || !/image\/png/.test(r.headers.get('content-type') || '')) return null;
     const buf = await r.arrayBuffer();
     return buf.byteLength > 1000 ? buf : null;
@@ -2502,7 +2502,7 @@ export async function tgUpload(env, method, fields, fileField, bytes, filename) 
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v != null) form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
   form.append(fileField, new Blob([bytes], { type: 'image/png' }), filename);
-  const res = await fetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/' + method, { method: 'POST', body: form, signal: AbortSignal.timeout(20000) });
+  const res = await tfetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/' + method, { method: 'POST', body: form }, 20000);
   let j = null;
   try { j = await res.json(); } catch { /* below */ }
   if (!j || !j.ok) {

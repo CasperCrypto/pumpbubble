@@ -4,6 +4,7 @@
    both provide, so there is exactly one implementation of every route.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
 import { sponsoredDm } from './audience.mjs';
 import { buildSnapshot, verifyUrl, isMint, isCA, isEvmAddr, fetchCoin, fetchSolPrice, clean,
@@ -3041,8 +3042,8 @@ export async function handle(req, ctx) {
              slot cannot be labelled as a token it is not. */
           let sym = '', name = '', img = '', mcap = 0;
           if (evm) {
-            const r = await fetch('https://api.dexscreener.com/tokens/v1/' + chain + '/' + id.toLowerCase(),
-              { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(9000) });
+            const r = await tfetch('https://api.dexscreener.com/tokens/v1/' + chain + '/' + id.toLowerCase(),
+              { headers: { accept: 'application/json' } }, 9000);
             const arr = r.ok ? await r.json() : [];
             const best = (Array.isArray(arr) ? arr : []).sort((a, b) =>
               ((b.liquidity && b.liquidity.usd) || 0) - ((a.liquidity && a.liquidity.usd) || 0))[0];

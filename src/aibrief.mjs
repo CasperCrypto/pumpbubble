@@ -20,6 +20,8 @@
    requests share the one in flight.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const BRIEF_TTL = 15 * 60_000;
 export const BRIEF_MODEL = 'claude-opus-5-5';
 const API = 'https://api.anthropic.com/v1/messages';
@@ -41,7 +43,7 @@ export function briefOn(env) { return !!(env && typeof env.ANTHROPIC_API_KEY ===
 /* One request to the Messages API → plain text, or throws. */
 export async function writeBrief(facts, env, { http = fetch, ms = 45_000 } = {}) {
   const model = (env && /^claude-[a-z0-9.-]{3,40}$/.test(env.AI_MODEL || '')) ? env.AI_MODEL : BRIEF_MODEL;
-  const r = await http(API, {
+  const r = await tfetch(API, {
     method: 'POST',
     headers: {
       'x-api-key': env.ANTHROPIC_API_KEY,
@@ -59,8 +61,7 @@ export async function writeBrief(facts, env, { http = fetch, ms = 45_000 } = {})
       system: SYSTEM,
       messages: [{ role: 'user', content: JSON.stringify(facts) }],
     }),
-    signal: AbortSignal.timeout(ms),
-  });
+  }, ms, http);
   if (!r.ok) {
     let msg = '';
     try { const j = await r.json(); msg = (j && j.error && j.error.message) || ''; } catch { /* no body */ }

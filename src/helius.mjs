@@ -18,6 +18,8 @@
    rotates this too, which is the direction that rotation should work in.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 export const KEY = 'tg:helius';
 
 /* api.helius.xyz — the webhooks API. `api.helius-rpc.com` does not resolve
@@ -46,12 +48,11 @@ export async function deliveryAuth(env) {
 async function call(env, method, path = '', body) {
   const key = heliusKey(env);
   if (!key) throw new Error('no helius key');
-  const r = await fetch(API + path + '?api-key=' + encodeURIComponent(key), {
+  const r = await tfetch(API + path + '?api-key=' + encodeURIComponent(key), {
     method,
     headers: { 'content-type': 'application/json', accept: 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(15000),
-  });
+  }, 15000);
   const txt = await r.text();
   let j = null;
   try { j = txt ? JSON.parse(txt) : null; } catch { /* non-JSON error body */ }

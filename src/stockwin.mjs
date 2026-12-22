@@ -18,6 +18,8 @@
    any other window with no data behind it, and fills in on a later pass.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
+
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
 
@@ -45,10 +47,9 @@ export const KEY = 'stockwin';
    average — a different quantity from a one-month return, and labelling it as
    one would be a number we made up. */
 async function windowsFor(symbol) {
-  const r = await fetch(YAHOO + encodeURIComponent(symbol) + '?range=1y&interval=1d', {
+  const r = await tfetch(YAHOO + encodeURIComponent(symbol) + '?range=1y&interval=1d', {
     headers: { 'user-agent': UA, accept: 'application/json' },
-    signal: AbortSignal.timeout(8000),
-  });
+  }, 8000);
   if (!r.ok) throw new Error('yahoo ' + r.status);
   const j = await r.json();
 

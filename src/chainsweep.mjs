@@ -20,6 +20,7 @@
    passes to the others. A refused request changes nothing about its tokens
    except that they are still the oldest next time. */
 
+import { tfetch } from './tfetch.mjs';
 import { txnsOf } from './core.mjs';
 
 const DEXS = 'https://api.dexscreener.com';
@@ -100,7 +101,7 @@ export async function sweepTick(chain, cache, all, { now = Date.now(), fetcher =
   for (let i = 0; i < parts.length; i += 3) {
     const group = parts.slice(i, i + 3);
     const res = await Promise.allSettled(group.map(async part => {
-      const r = await fetcher(DEXS + '/tokens/v1/' + chain + '/' + part.join(','), { headers: HEAD, signal: AbortSignal.timeout(9000) });
+      const r = await tfetch(DEXS + '/tokens/v1/' + chain + '/' + part.join(','), { headers: HEAD }, 9000, fetcher);
       if (!r.ok) throw new Error(String(r.status));
       const j = await r.json();
       if (!Array.isArray(j)) throw new Error('shape');

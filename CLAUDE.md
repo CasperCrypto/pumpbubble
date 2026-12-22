@@ -273,12 +273,23 @@ on at a tenth of requests, so the dashboard's Logs name the route that is spendi
 **The bot hears Telegram by webhook again** (2026-12-21, `TG_UPDATES = "webhook"`). Polling (below) ran one
 day: by 20:00 UTC on 2026-12-21 every object answered *"Exceeded allowed duration in Durable Objects free
 tier"* — the arena, the StoreDO, Calls, Insiders, ETF, the buy watchers — so Tap wars, Calls, KOLs, Insiders
-and ETF flows were empty and the bot could not read a group's settings. The likeliest cause: an alarm every
-2.5–6 s means the object is never idle long enough to leave memory, and an object in memory is billed for
-its wall time — 86,400 s × 0.128 GB ≈ 11,000 GB-s a day, most of the 13,000 free, from one object. The bot
-was in **one group** that day, so its webhook cost little. Rule: **no object may alarm faster than it can
-afford to stay resident** — read `/api/health/do` → `busy` before adding one. The code stays for Workers
+and ETF flows were empty and the bot could not read a group's settings. The bot was in
+**one group** that day, so its webhook cost little. The code stays for Workers
 Paid.
+
+**A time limit nobody cancels keeps an object awake, and that was most of the 13,000 GB-s**
+(2026-12-22, `src/tfetch.mjs`). An idle object is not billed *if it could hibernate*, and a pending
+timer means it cannot. Every outside request carried `AbortSignal.timeout(8000)`, which cannot be
+cancelled: it runs its eight seconds after an answer that took a tenth of one. The Solana watcher
+starts one every 8 s, so by that rule it was awake all day (86,400 s × 0.128 GB ≈ 11,000 of the 13,000
+every object shares), and a second poller, the Telegram one included, ran the day out. Measured in
+Cloudflare's local runtime, left alone 25 s after one request: no timer and a cleared timer had been
+put to sleep; a pending `setTimeout` and `AbortSignal.timeout` had not. So every limited fetch goes
+through `tfetch(url, init, ms, fetcher)`, which clears its timer when the body is read (a stream calls
+`r.letGo()`; an unread error answer is given up after 2 s), and `scripts/tfetch.test.mjs` fails if
+`AbortSignal.timeout` comes back. `/api/health/do` → `busy` counts handler time only, so it is a floor:
+objects refused on a low total mean a timer somebody left running. An object that sleeps loses its
+memory between alarms, so whatever the next one needs must be in storage.
 
 **The bot heard Telegram by polling for a day** (2026-12-20, `src/tgpoll.mjs`, the `TgPollDO`,
 `TG_UPDATES = "poll"`). A webhook is one Worker invocation per update, and a bot that is an admin in a

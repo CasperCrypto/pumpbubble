@@ -24,6 +24,7 @@
    that can use it.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { pumpFetch } from './pumpgate.mjs';
 import { jupByMint } from './jupfeed.mjs';
 
@@ -73,7 +74,7 @@ export async function fetchActivity(addresses, { fallback = true, jup = jupByMin
   for (let i = 0; i < addresses.length; i += 50) chunks.push(addresses.slice(i, i + 50));
   await Promise.all(chunks.map(async chunk => {
     try {
-      const r = await pumpFetch(ACTIVITY, {
+      const r = await tfetch(ACTIVITY, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': UA },
         body: JSON.stringify({
@@ -81,8 +82,7 @@ export async function fetchActivity(addresses, { fallback = true, jup = jupByMin
           intervals: ['5m', '1h', '6h', '24h'],
           metrics: ['numTxs', 'volumeUSD', 'numBuys', 'numSells', 'numBuyers', 'numSellers', 'numUsers', 'priceChangePercent'],
         }),
-        signal: AbortSignal.timeout(15000),
-      });
+      }, 15000, pumpFetch);
       if (!r.ok) { activityStatus.lastError = 'pump.fun activity ' + r.status; return; }
       const j = await r.json();
       if (j && typeof j === 'object') for (const [k, v] of Object.entries(j)) if (v && typeof v === 'object') out.set(k, v);

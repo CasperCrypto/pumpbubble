@@ -31,6 +31,7 @@
    and `4` with nothing traded. A token needs real volume and a market cap.
    ========================================================================== */
 
+import { tfetch } from './tfetch.mjs';
 import { clean, fastImage, isMint, isEvmAddr } from './core.mjs';
 import { pumpFetch } from './pumpgate.mjs';
 import { board } from './traders.mjs';
@@ -60,12 +61,11 @@ export async function fetchCoins(mints) {
   for (let i = 0; i < mints.length; i += 100) {
     const chunk = mints.slice(i, i + 100);
     try {
-      const r = await pumpFetch(COINS, {
+      const r = await tfetch(COINS, {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': UA },
         body: JSON.stringify({ mints: chunk }),
-        signal: AbortSignal.timeout(12000),
-      });
+      }, 12000, pumpFetch);
       if (!r.ok) continue;
       const arr = await r.json();
       for (const c of Array.isArray(arr) ? arr : []) if (c && c.mint) out.set(String(c.mint), c);
