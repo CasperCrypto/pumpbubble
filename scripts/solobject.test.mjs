@@ -30,6 +30,8 @@ const BUYER = 'So1BuyerDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
 let clock = Date.now();
 const realNow = Date.now; Date.now = () => clock;
 let bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0; const used = [];
+/* a free plan that lists no trades and serves blocks (Chainstack, 2026-12-22) */
+let blocksOnly = false, slot = 1000; const blocks = new Map(), asked = [];
 const b64 = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
 const tx = s => ({ slot: 1, blockTime: Math.floor(clock / 1000), transaction: { signatures: [s], message: { header: { numRequiredSignatures: 1 }, accountKeys: [BUYER, POOL, 'TokAcct111111111111111111111111111111111111'] } },
   meta: { err: null, fee: 5000, preBalances: [3_000_005_000, 0, 0], postBalances: [1_000_000_000, 0, 0], loadedAddresses: { writable: [], readonly: [] },
@@ -48,11 +50,15 @@ globalThis.fetch = async (url, init = {}) => {
   rpc++; used.push(new URL(u).host);
   if (busy) return new Response('', { status: 429, headers: { 'retry-after': '30' } });
   if (refuse) return new Response(JSON.stringify({ error: { code: 429, message: 'Monthly capacity limit exceeded.' } }), { status: 429 });
-  const body = JSON.parse(init.body), one = q => {
+  const body = JSON.parse(init.body); asked.push((Array.isArray(body) ? body[0] : body).method);
+  if (blocksOnly && /getSignaturesForAddress|getTokenAccountsByOwner/.test(asked[asked.length - 1]))
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32002, message: 'Archive, Debug and Trace requests are not available on your current plan. Visit https://console.chainstack.com/x to upgrade..' } }), { status: 403 });
+  const one = q => {
     const [p0, p1] = q.params;
+    if (q.method === 'getBlock') return { blockTime: Math.floor(clock / 1000), transactions: blocks.get(p0) || [{ note: 'So11111111111111111111111111111111111111112' }] };
     if (q.method === 'getTokenAccountsByOwner') return { value: [{ pubkey: VAULT }] };
     if (q.method === 'getTokenLargestAccounts') return { value: [{ address: VAULT, amount: '1000' }] };
-    if (q.method === 'getMultipleAccounts') return { value: p0.map(() => ({ data: [b64(bal), 'base64'] })) };
+    if (q.method === 'getMultipleAccounts') return { context: { slot }, value: p0.map(() => ({ data: [b64(bal), 'base64'] })) };
     if (q.method === 'getSignaturesForAddress') { const k = p1.until ? sigs.findIndex(r => r.signature === p1.until) : -1; return (k >= 0 ? sigs.slice(0, k) : sigs).slice(0, p1.limit); }
     if (q.method === 'getTransaction') return tx(p0);
   };
@@ -127,6 +133,23 @@ console.log('\n  the operator\'s own link');
   ok('and the buy is posted, once', sent.length === had + 1, had + ' then ' + sent.length);
   const s2 = JSON.stringify(await ask({ op: 'status' }));
   ok('the status names the provider and never the key', /core\.chainstack\.com/.test(s2) && !/OWNKEY/.test(s2) && !/OWNKEY/.test(JSON.stringify([no, yes])));
+  /* the same link on a plan that will not list trades: read out of blocks */
+  await ask({ op: 'setRpc', url: '' }); blocksOnly = true;
+  const free = await ask({ op: 'setRpc', url: LINK });
+  ok('a plan that lists no trades is taken, on its blocks', free.ok && free.blocks === true, JSON.stringify(free).slice(0, 200));
+  slot += 20; await poll(); slot += 20; await poll(); const had2 = sent.length; asked.length = 0;
+  bal -= 7; const t = tx('sigBlock');
+  blocks.set(slot + 12, [{ transaction: { signatures: ['sigBlock'], accountKeys: [{ pubkey: BUYER, signer: true }, { pubkey: VAULT, signer: false }, { pubkey: 'TokAcct111111111111111111111111111111111111', signer: false }] },
+    meta: { ...t.meta, preTokenBalances: [...t.meta.preTokenBalances, { accountIndex: 1, mint: MINT, owner: POOL, uiTokenAmount: { uiAmount: 0, decimals: 0, amount: String(bal + 7) } }], postTokenBalances: [...t.meta.postTokenBalances, { accountIndex: 1, mint: MINT, owner: POOL, uiTokenAmount: { uiAmount: 0, decimals: 0, amount: String(bal) } }] } }]);
+  slot += 20; const next = await poll();
+  ok('a buy in one of them reaches the group', sent.length === had2 + 1 && sent[sent.length - 1].body.includes('-100'), had2 + ' then ' + sent.length + ' ' + asked.join());
+  ok('without asking for the list again, though it slept', !asked.includes('getSignaturesForAddress') && asked.includes('getBlock'), asked.join());
+  ok('the next look is soon', next <= 4, next + 's');
+  slot += 20; await poll(); slot += 20; await poll();
+  ok('and it is posted once', sent.length === had2 + 1, sent.length);
+  const s3 = await ask({ op: 'status' });
+  ok('the status says how it reads', s3.last.mode === 'blocks' && s3.okAt === clock && !/OWNKEY/.test(JSON.stringify(s3)), JSON.stringify(s3.last));
+  blocksOnly = false;
   await ask({ op: 'setRpc', url: '' });
   ok('and it can be removed', !(await ask({ op: 'status' })).own);
 }

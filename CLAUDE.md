@@ -1427,7 +1427,7 @@ bought through two calls is in it twice, and the page says "buys".
 - **The Solana wallet is the key.** A payout row can list an EVM wallet first; `shapePayout` takes
   the Solana one from `wallets`. A row with no Solana wallet stays on the board without a record.
 - **No record yet is a dash, not a zero.** A fresh deploy shows the board within a tick and fills
-  the records over about ten minutes.
+  the records over about an hour (2026-12-22).
 - **An empty payout answer never replaces a board**, and a board missing for a window falls back to
   all-time.
 - **A window without calls or buyers is null**, not 0% and $0; a figure per buy needs 100 buys
@@ -2988,7 +2988,19 @@ that limit, so the answer is a key of our own: console → **Solana buy alerts**
 (`tryRpc`), stores it in that object's storage only, asks it first, never shows it again, and never uses it
 for payments (a dishonest endpoint could report money that never came). Chainstack's free Developer plan
 fits: 3M requests a month, 5 a second, no card (read 2026-12-22); `DAY_CU` keeps the watcher under half of
-that. `lastReadS` now moves only when a balance or a trade list came back — a poll that read nothing used to
+that.
+**That plan lists no trades** (found the same night: the console's own test refused the operator's link).
+`getSignaturesForAddress` answers 403 "Archive, Debug and Trace requests are not available on your current
+plan", while balances, whole blocks and single transactions are served at one unit each. So
+`src/solblocks.mjs` reads the trades out of blocks: a balance read says its slot, so whatever moved the
+balance is in a block between two reads (4.3 a second, 1.3–6.8 MB of JSON, not parsed unless it names one of
+our accounts). Coins whose pools hold *fewer* tokens than before go first, because on active coins nine moves
+in ten are sales or arbitrage. A look every 4–5 s, four blocks a second (the plan allows five requests), 28 a
+poll; each coin has a share of the day (`SHARE`) and is sampled past it, the day's budget is `DAY_REQ`.
+Checked against Solana's own endpoint from a cloud machine: ordinary coins 3 buys of 3, 7–10 s after the
+trade; 23 of the busiest coins at once (103 trades in 45 s) 23 buys of 36. `Endpoints.refuse()` remembers a
+method a plan leaves out. The console's answer now stays until the next try: it used to vanish after four
+seconds, which is how a refused link looked saved. `lastReadS` now moves only when a balance or a trade list came back — a poll that read nothing used to
 count as a good one. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
 trade through a small pool that is not among the four is missed. The object sleeps between quiet polls,
 so its balances, cursors, back-off and status are stored (`scripts/solobject.test.mjs` runs the real

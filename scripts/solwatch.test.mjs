@@ -578,7 +578,14 @@ console.log('\n  a data link of our own');
   const dev = await tryRpc(U, { fetcher: net({ getMultipleAccounts: () => new Response(JSON.stringify({ id: 1, result: { value: [null] } })) }), wait });
   is('a devnet link is told apart', [dev.ok, dev.steps.length, dev.steps[0].err], [false, 1, 'this is not Solana mainnet']);
   const paid = await tryRpc(U, { fetcher: net({ getSignaturesForAddress: () => new Response(JSON.stringify({ id: 1, error: { message: 'method not available on your plan' } }), { status: 403 }) }), wait });
-  is('a method the plan leaves out names itself', [paid.ok, /listing trades/.test(paid.steps[1].name), /not available on your plan/.test(paid.steps[1].err)], [false, true, true]);
+  is('no list of trades and no blocks either: refused, saying which', [paid.ok, paid.blocks, paid.steps[1].name, /block/.test(paid.steps[1].err)], [false, true, 'reading a block', true]);
+  /* Chainstack's free plan as it answered on 2026-12-22 */
+  const free = { getMultipleAccounts: () => new Response(JSON.stringify({ id: 1, result: { context: { slot: 500 }, value: [{ data: ['', 'base64'] }] } })),
+    getSignaturesForAddress: () => new Response(JSON.stringify({ id: 1, error: { code: -32002, message: 'Archive, Debug and Trace requests are not available on your current plan. Visit https://console.chainstack.com/user/settings/billing to upgrade..' } }), { status: 403 }) };
+  const asked = [];
+  const cs = await tryRpc(U, { fetcher: net({ ...free, getBlock: () => { asked.push(1); return new Response(JSON.stringify({ id: 1, result: asked.length < 2 ? null : { blockTime: 1, transactions: [{ note: 'So11111111111111111111111111111111111111112' }] } })); } }), wait });
+  is('a plan that lists no trades but hands over blocks will do', [cs.ok, cs.blocks, cs.steps.map(x => x.name)], [true, true, ['reading balances', 'reading a block']]);
+  is('and an empty slot is not held against it', asked.length, 2);
   let n = 0; const busy = await tryRpc(U, { fetcher: net({ getTransaction: () => ++n < 2 ? new Response('', { status: 429 }) : new Response(JSON.stringify({ id: 1, result: { transaction: {} } })) }), wait });
   is('a busy moment is asked again', [busy.ok, n], [true, 2]);
   let m = 0; const fresh = await tryRpc(U, { fetcher: net({ getTransaction: () => new Response(JSON.stringify({ id: 1, result: ++m < 3 ? null : { transaction: {} } })) }), wait });

@@ -13,7 +13,7 @@ import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
-import { Endpoints, rpcList as solRpcs, watch as solPoll, overPace as solOverPace, SLIM_EVERY as SOL_SLIM, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
+import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
@@ -194,7 +194,8 @@ export class EvmWatch {
    every poll that found something moved — a restart then resumes where it
    was, and pickNew's age limit keeps a long sleep from posting history. One
    look is one call for every token's pool balance (watch(), solwatch.mjs):
-   every 8 s while something moves, every 20 s when quiet. */
+   every 8 s while something moves, every 20 s when quiet — or every 4 and 5 s
+   where the trades come out of whole blocks (src/solblocks.mjs). */
 export class SolWatch {
   constructor(state, env) {
     this.state = state; this.env = env;
@@ -241,10 +242,11 @@ export class SolWatch {
     if (!t.ok) { const bad = t.steps.find(x => !x.ok) || {}; return { ok: false, error: `${t.host} failed at ${bad.name || 'the test'}: ${bad.err || 'no answer'}`, steps: t.steps }; }
     await this.state.storage.put('rpc', { url: u.url, at: Date.now() });
     this.useOwn(u.url);
+    if (t.blocks) this.eps.refuse(u.url, 'getSignaturesForAddress');
     this.errs = 0; this.back = 0; this.stat.err = ''; this.stat.errAt = 0;
     await this.save(true);
     await this.state.storage.setAlarm(Date.now() + 1000);
-    return { ok: true, own: t.host, steps: t.steps };
+    return { ok: true, own: t.host, blocks: t.blocks, steps: t.steps };
   }
   async save(force) {
     if (!force && Date.now() - this.savedAt < 120_000) return;
@@ -330,7 +332,7 @@ export class SolWatch {
       this.back = Math.min(this.errs >= 3 ? (this.eps.busy() ? 45_000 : 180_000) : 30_000, SOL_EVERY * 2 ** Math.min(this.errs, 6));
       await this.save(true).catch(() => {});
     }
-    const every = solOverPace(this.st.cu, now) ? SOL_SLIM : now - this.movedAt > SOL_QUIET ? SOL_IDLE : SOL_EVERY;
+    const every = solPace(this.st.cu, { blocks: !!this.eps.byBlocks(), quiet: now - this.movedAt > SOL_QUIET, behind: !this.errs && !!this.stat.last && this.stat.last.blocksLeft > 0 });
     await this.state.storage.setAlarm(Date.now() + (this.back || every));
   }
 }

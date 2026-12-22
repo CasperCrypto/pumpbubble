@@ -188,6 +188,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     <div class="row" style="margin-top:10px">
       <input id="rpcUrl" type="password" autocomplete="off" spellcheck="false" placeholder="paste the https link here" style="flex:2">
       <button id="rpcSave">Test and save</button> <button class="bad hide" id="rpcClear">Remove link</button></div>
+    <div id="rpcMsg" role="status" style="margin-top:8px;font-weight:600"></div>
     <div class="dim" id="rpcHelp" style="margin-top:8px">The free public sources refuse the bot, so it needs a link of its own. Free, no card:
       <a href="https://console.chainstack.com/sign-up" target="_blank" rel="noopener">sign up at Chainstack</a> (free Developer plan), create a project, add a <b>Solana Mainnet</b> node,
       open it, and under <b>Access and credentials</b> copy the <b>HTTPS</b> link. Paste it here. It is tested before it is saved, used for buy alerts only, and never shown again.</div></div>
@@ -710,7 +711,7 @@ async function load(){
     (A.okAt&&Date.now()-A.okAt<3e5
       ?'<div><b class="up">Working</b> · last read '+old(Date.now()-A.okAt)+' ago via '+esc(A.rpc)+' · '+(A.found!=null?A.found+' of ':'')+A.tokens+' tokens followed · '+A.sent+' alerts sent</div>'
       :'<div><b style="color:#ff9aa4">Not working</b> · '+(A.okAt?'last read '+old(Date.now()-A.okAt)+' ago':'nothing read yet')+' · '+A.tokens+' tokens waiting</div>')+
-    (A.own?'<div class="dim">your link: '+esc(A.own)+'</div>':'')+
+    (A.own?'<div class="dim">your link is saved: '+esc(A.own)+(A.blocks?' · reading trades out of whole blocks':'')+'</div>':'')+
     Object.keys(A.endpoints).map(h=>'<div class="dim">'+esc(h)+' refused '+(A.endpoints[h].agoS==null?'':old(A.endpoints[h].agoS*1000)+' ago')+': '+esc(A.endpoints[h].err.split(h).join('').trim())+'</div>').join('');
   const W=d.switches||{now:{},options:{}};
   $('switches').innerHTML=Object.keys(W.options).map(k=>{const o=W.options[k],cur=W.now[k]||'auto';
@@ -815,13 +816,16 @@ $('opOff').onclick=()=>{try{localStorage.removeItem('pb_op')}catch(_){}opState()
 
 const adReset=()=>{$('aTitle').value=$('aSub').value=$('aUrl').value=$('aImg').value='';EDIT_AD='';
   $('aAdd').textContent='Save slot';$('aCancel').classList.add('hide')};
+/* stays until the next try: a line that vanished after four seconds is how a
+   refused link looked saved (2026-12-22) */
+const rpcSay=(t,bad)=>{const m=$('rpcMsg');m.textContent=t;m.style.color=bad?'#ff9aa4':'#6fe3a4'};
 $('rpcSave').onclick=async()=>{const b=$('rpcSave'),v=$('rpcUrl').value.trim();
-  if(!v)return say('paste the link first',true);
-  b.disabled=true;b.textContent='Testing…';
-  try{const r=await api('solrpc.set',{url:v});$('rpcUrl').value='';say('saved — '+r.own+' answers, alerts start within a minute');setTimeout(load,15000);await load()}
-  catch(e){say(e.message,true)}finally{b.disabled=false;b.textContent='Test and save'}};
+  if(!v)return rpcSay('Paste the link first.',true);
+  b.disabled=true;b.textContent='Testing…';rpcSay('Testing the link, a few seconds…');
+  try{const r=await api('solrpc.set',{url:v});$('rpcUrl').value='';rpcSay('Saved. '+r.own+' answers, alerts start within a minute.');setTimeout(load,20000);await load().catch(()=>{})}
+  catch(e){rpcSay('Not saved: '+e.message,true)}finally{b.disabled=false;b.textContent='Test and save'}};
 $('rpcClear').onclick=async()=>{if(!confirm('Remove your link? Buy alerts go back to the free public sources.'))return;
-  try{await api('solrpc.set',{url:''});say('link removed');load()}catch(e){say(e.message,true)}};
+  try{await api('solrpc.set',{url:''});rpcSay('Link removed.');load()}catch(e){rpcSay('Not removed: '+e.message,true)}};
 $('aAdd').onclick=async()=>{
   try{ await api('ad.add',{title:$('aTitle').value,sub:$('aSub').value,url:$('aUrl').value,img:$('aImg').value,
       hours:+$('aHours').value,prevTitle:EDIT_AD});

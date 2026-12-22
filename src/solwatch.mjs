@@ -48,12 +48,18 @@
    signatures only where one moved. A quiet poll costs 20 units however many
    groups there are.
 
+   **And where a plan will not list an address's trades, they are read out of
+   the blocks** (src/solblocks.mjs): Chainstack's free link refuses
+   getSignaturesForAddress and serves blocks. An endpoint that says a method is
+   not in its plan is remembered as such and not asked for it again.
+
    Pure apart from fetch, which every function takes as an argument so the
    test (scripts/solwatch.test.mjs) runs without a network.
    ========================================================================== */
 
 import { tfetch } from './tfetch.mjs';
 import { poolAccounts, holds, raydiumVault } from './solata.mjs';
+import { NOT_IN_PLAN, BLOCK_MAX, BLOCK_LOW, BLOCK_TRIES, DAY_REQ, readBlock, scan, plan, charge } from './solblocks.mjs';
 
 export const RPCS = [
   'https://api.mainnet-beta.solana.com',
@@ -119,17 +125,18 @@ export function ownRpc(raw) {
   return { url: u.href };
 }
 
-/* Does this endpoint do the three things a poll asks for? Asked of USDC's own
-   mint, which only exists on mainnet and trades every second. */
+/* Does this endpoint do what a poll asks for: read balances, then find the
+   trades, by listing them or out of whole blocks? Asked of USDC's own mint,
+   which only exists on mainnet and trades every second. */
 const LATER = 'it returned nothing';
-const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', WSOL = 'So11111111111111111111111111111111111111112';
 export async function tryRpc(url, { fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   const steps = [];
-  const step = async (name, method, params, good) => {
+  const step = async (name, run, good) => {
     const t0 = Date.now();
     for (let go = 0; ; go++) {
       try {
-        const res = await rpcCall(url, { jsonrpc: '2.0', id: 1, method, params }, fetcher);
+        const res = await run(go);
         const why = good(res);
         /* a trade listed a second ago may not be readable yet: that is the
            chain being new, not the link being bad */
@@ -143,11 +150,20 @@ export async function tryRpc(url, { fetcher = fetch, wait = ms => new Promise(r 
       }
     }
   };
-  if (await step('reading balances', 'getMultipleAccounts', [[USDC], { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 0, length: 8 } }], r => (r && r.value && r.value[0] ? '' : 'this is not Solana mainnet'))) {
-    const sigs = await step('listing trades', 'getSignaturesForAddress', [USDC, { limit: 5, commitment: 'confirmed' }], r => (Array.isArray(r) && r.length ? '' : 'it listed nothing'));
-    if (sigs) await step('reading a trade', 'getTransaction', [sigs[sigs.length - 1].signature, TX_OPTS], r => (r && r.transaction ? '' : LATER));
+  const call = (method, params) => () => rpcCall(url, { jsonrpc: '2.0', id: 1, method, params }, fetcher);
+  let blocks = false;
+  const first = await step('reading balances', call('getMultipleAccounts', [[USDC], { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 0, length: 8 } }]), r => (r && r.value && r.value[0] ? '' : 'this is not Solana mainnet'));
+  if (first) {
+    const sigs = await step('listing trades', call('getSignaturesForAddress', [USDC, { limit: 5, commitment: 'confirmed' }]), r => (Array.isArray(r) && r.length ? '' : 'it listed nothing'));
+    if (sigs) await step('reading a trade', call('getTransaction', [sigs[sigs.length - 1].signature, TX_OPTS]), r => (r && r.transaction ? '' : LATER));
+    else if (NOT_IN_PLAN.test(steps[steps.length - 1].err)) {
+      /* not in this plan: can it hand over whole blocks instead? */
+      steps.pop(); blocks = true;
+      const slot = (first.context && first.context.slot) || 0;
+      await step('reading a block', go => readBlock(url, slot - 2 - go, [WSOL], fetcher), b => (b && b.transactions && b.transactions.length ? '' : LATER));
+    }
   }
-  return { ok: steps.length === 3 && steps.every(s => s.ok), host: host(url), steps };
+  return { ok: steps.length === (blocks ? 2 : 3) && steps.every(s => s.ok), host: host(url), blocks, steps };
 }
 
 /* For status lines and errors: the host, never a path that might carry a key. */
@@ -300,7 +316,7 @@ async function gentle(eps, url, body, fetcher) {
    path is where a key would be. Without that, every wake-up asked the three
    that refuse before the one that answers. */
 export class Endpoints {
-  constructor(urls) { this.urls = urls.slice(); this.bench = new Map(); this.single = new Set(); this.errs = new Map(); this.fails = new Map(); this.cap = new Map();
+  constructor(urls) { this.urls = urls.slice(); this.bench = new Map(); this.single = new Set(); this.errs = new Map(); this.fails = new Map(); this.cap = new Map(); this.no = new Map();
     this.extra = RETRY_BUDGET; this.wait = ms => new Promise(r => setTimeout(r, ms)); }
   live(now = Date.now()) {
     const up = this.urls.filter(u => !(this.bench.get(u) > now));
@@ -324,13 +340,19 @@ export class Endpoints {
     if (e) this.errs.set(url, { err: String(e.message || e).slice(0, 120), at: now, lim: lim && !SPENT.test(String(e.message || e)) });
   }
   ok(url) { this.fails.delete(url); this.bench.delete(url); }
+  /* A method an endpoint's plan does not include: not asked of it again, and
+     no reason to bench it. A link saved again in the console starts afresh. */
+  refuse(url, method) { if (!this.no.has(url)) this.no.set(url, new Set()); this.no.get(url).add(method); }
+  serves(url, method) { return !(this.no.get(url) || new Set()).has(method); }
+  /* The endpoint whose blocks are read because it lists no trades, if any. */
+  byBlocks(now = Date.now()) { return this.urls.find(u => !this.serves(u, 'getSignaturesForAddress') && this.serves(u, 'getBlock') && !(this.bench.get(u) > now)) || ''; }
   /* An endpoint by its host; a second one on the same host is told apart. */
   id(u) { const n = this.urls.slice(0, this.urls.indexOf(u)).filter(x => host(x) === host(u)).length; return host(u) + (n ? '#' + (n + 1) : ''); }
   dump() {
     const out = {};
-    for (const u of this.urls) if (this.fails.has(u) || this.cap.has(u) || this.single.has(u)) {
+    for (const u of this.urls) if (this.fails.has(u) || this.cap.has(u) || this.single.has(u) || this.no.has(u)) {
       const e = this.errs.get(u) || {};
-      out[this.id(u)] = { b: this.bench.get(u) || 0, n: this.fails.get(u) || 0, c: this.cap.get(u) || 0, s: this.single.has(u), e: e.err || '', t: e.at || 0, l: e.lim ? 1 : 0 };
+      out[this.id(u)] = { b: this.bench.get(u) || 0, n: this.fails.get(u) || 0, c: this.cap.get(u) || 0, s: this.single.has(u), e: e.err || '', t: e.at || 0, l: e.lim ? 1 : 0, x: [...(this.no.get(u) || [])] };
     }
     return out;
   }
@@ -341,6 +363,7 @@ export class Endpoints {
       if (x.n) { this.fails.set(u, x.n); this.bench.set(u, x.b || 0); }
       if (x.c) this.cap.set(u, x.c);
       if (x.s) this.single.add(u);
+      for (const m of x.x || []) this.refuse(u, m);
       if (x.e) this.errs.set(u, { err: x.e, at: x.t || 0, lim: !!x.l });
     }
     return this;
@@ -360,9 +383,10 @@ export class Endpoints {
 /* The first endpoint that answers the batch, benching the ones that do not. */
 async function firstAnswer(eps, body, fetcher, now) {
   let last = null;
-  for (const url of eps.live(now)) {
+  const method = (Array.isArray(body) ? body[0] : body).method;
+  for (const url of eps.live(now).filter(u => eps.serves(u, method))) {
     try { const res = await gentle(eps, url, body, fetcher); eps.ok(url); return { url, res }; }
-    catch (e) { last = e; eps.sit(url, now, e); }
+    catch (e) { last = e; if (NOT_IN_PLAN.test(e.message)) eps.refuse(url, method); else eps.sit(url, now, e); }
   }
   throw last || new Error('no rpc');
 }
@@ -473,7 +497,15 @@ export const LANE_MAX = 2;
 export const CU = { getMultipleAccounts: 20, getTokenLargestAccounts: 20, getTokenAccountsByOwner: 10, getSignaturesForAddress: 40, getTransaction: 40 };
 export const DAY_CU = 900_000;
 export const SLIM_TX = 3, SLIM_EVERY = 30_000;
-export const overPace = (cu, now = Date.now()) => !!cu && cu.day === dayKey(now) && cu.n > DAY_CU * Math.min(1, (now % 86_400_000) / 86_400_000 + 0.2);
+export const overPace = (cu, now = Date.now(), day = DAY_CU) => !!cu && cu.day === dayKey(now) && cu.n > day * Math.min(1, (now % 86_400_000) / 86_400_000 + 0.2);
+/* Reading by blocks, every request costs the same one, and a look must come
+   sooner: the longer between two looks, the more blocks to read for a trade. */
+export const BLOCK_EVERY = 4000, BLOCK_IDLE = 5000, BLOCK_BEHIND = 1000, DAY_BLOCK_CU = DAY_REQ * 20;
+const blocksSpent = (cu, now) => !!cu && cu.day === dayKey(now) && cu.n > DAY_BLOCK_CU;
+export function pace(cu, { blocks = false, quiet = false, behind = false, now = Date.now() } = {}) {
+  if (!blocks) return overPace(cu, now) ? SLIM_EVERY : quiet ? IDLE_EVERY : EVERY;
+  return blocksSpent(cu, now) ? SLIM_EVERY : behind && !overPace(cu, now, DAY_BLOCK_CU) ? BLOCK_BEHIND : quiet ? BLOCK_IDLE : BLOCK_EVERY;
+}
 export const dayKey = now => new Date(now).toISOString().slice(0, 10);
 export function spend(cu, n, now = Date.now()) {
   const day = dayKey(now);
@@ -486,9 +518,9 @@ export function spend(cu, n, now = Date.now()) {
 const noIndex = url => { try { const u = new URL(url); return /(^|\.)publicnode\.com$/.test(u.host) && u.pathname.length < 2; } catch { return true; } };
 async function ask(eps, method, params, fetcher, now) {
   let last = null;
-  for (const url of eps.live(now).filter(u => !noIndex(u))) {
+  for (const url of eps.live(now).filter(u => !noIndex(u) && eps.serves(u, method))) {
     try { return { url, res: await rpcCall(url, { jsonrpc: '2.0', id: 1, method, params }, fetcher) }; }
-    catch (e) { last = e; if (SPENT.test(e.message)) eps.sit(url, now, e); }
+    catch (e) { last = e; if (NOT_IN_PLAN.test(e.message)) eps.refuse(url, method); else if (SPENT.test(e.message)) eps.sit(url, now, e); }
   }
   throw last || new Error('no rpc serves ' + method);
 }
@@ -502,7 +534,7 @@ async function ask(eps, method, params, fetcher, now) {
    read, which is never "empty" — and only a read with no answer at all is a
    failure. */
 async function readAccounts(eps, accts, opts, fetcher, now) {
-  const value = accts.map(() => undefined);
+  const value = accts.map(() => undefined), slots = accts.map(() => 0);
   let last = null, calls = 0, from = '';
   for (const url of eps.live(now)) {
     let left = accts.map((_, i) => i).filter(i => value[i] === undefined);
@@ -514,7 +546,7 @@ async function readAccounts(eps, accts, opts, fetcher, now) {
         const r = await gentle(eps, url, { jsonrpc: '2.0', id: 1, method: 'getMultipleAccounts', params: [part.map(i => accts[i]), { encoding: 'base64', commitment: 'confirmed', ...opts }] }, fetcher);
         const v = (r && r.value) || [];
         if (v.length !== part.length) throw new Error(host(url) + ' balances: ' + v.length + ' of ' + part.length);
-        part.forEach((i, k) => { value[i] = v[k] === undefined ? null : v[k]; });
+        part.forEach((i, k) => { value[i] = v[k] === undefined ? null : v[k]; slots[i] = (r.context && r.context.slot) || 0; });
         left = left.slice(n);
         from = from || url;
       } catch (e) {
@@ -527,7 +559,7 @@ async function readAccounts(eps, accts, opts, fetcher, now) {
     }
     if (!left.length) eps.ok(url);
   }
-  if (from || !accts.length) return { url: from, value, calls, missed: value.filter(v => v === undefined).length, last };
+  if (from || !accts.length) return { url: from, value, slots, calls, missed: value.filter(v => v === undefined).length, last };
   const e = last || new Error('no rpc');
   e.calls = calls;
   throw e;
@@ -573,17 +605,24 @@ export async function findVaults({ mint, pool }, eps, { fetcher = fetch, now = D
   return { vaults: [...new Set(out)].slice(0, VAULTS_PER), cu, answered, err };
 }
 
+/* A balance as read: eight bytes, little end first. Closed or empty is none. */
+export function units(b64) {
+  try { const b = atob(b64 || ''); let n = 0n; for (let i = b.length - 1; i >= 0; i--) n = n * 256n + BigInt(b.charCodeAt(i)); return n; } catch { return 0n; }
+}
+
 /* One poll. `st` is everything carried between polls, plain and small enough
    to store: { cur: address → last signature, bal: account → balance bytes,
    first: account → when its balance was first seen (seconds), vaults: mint →
    { a, at, pool }, due: account → reads still owed, lane: mint → when it was
-   last read the old way, cu }.
+   last read the old way, sl: account → the slot its balance was read at, todo:
+   blocks nobody could give yet, blk: what the day's blocks went on, cu }.
    Answers like poll(), plus the next `st` and `failed`, the error when the
    balances were read but what moved was not; a throw carries `st` too. */
 export async function watch(list, st0, eps, { now = Date.now(), seen = null, retry = [], fetcher = fetch } = {}) {
-  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, cu: null, ...(st0 || {}) };
+  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, sl: {}, todo: [], blk: null, cu: null, ...(st0 || {}) };
   const tokens = [...new Map((list || []).filter(t => t && t.mint).map(t => [String(t.mint), { mint: String(t.mint), pool: String(t.pool || '') }])).values()];
-  const slim = overPace(st.cu, now);
+  const viaBlocks = eps.byBlocks(now);
+  const slim = overPace(st.cu, now, viaBlocks ? DAY_BLOCK_CU : DAY_CU);
   let cu = 0;
   eps.extra = RETRY_BUDGET;
 
@@ -608,9 +647,9 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     cu += f.cu;
     if (f.err) findErr = String(f.err.message || f.err).slice(0, 120);
     const old = vaults[t.mint];
-    if (f.vaults.length) vaults[t.mint] = { a: f.vaults, at: now, pool: t.pool };
+    if (f.vaults.length) vaults[t.mint] = { a: f.vaults, at: now, pool: t.pool, held: 1 };
     /* nothing found: what was known stays in use, and is asked again soon */
-    else vaults[t.mint] = { a: old ? old.a : [], at: old && old.a.length ? now - VAULT_TTL + VAULT_RETRY : now, pool: t.pool };
+    else vaults[t.mint] = { ...(old && old.held ? { held: 1 } : {}), a: old ? old.a : [], at: old && old.a.length ? now - VAULT_TTL + VAULT_RETRY : now, pool: t.pool };
   }
 
   /* every balance in one call, or one per hundred; those the last poll could
@@ -625,33 +664,34 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   const waiting = new Set(st.unread || []);
   const accts = [...new Set(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : [])))]
     .sort((a, b) => (waiting.has(b) ? 1 : 0) - (waiting.has(a) ? 1 : 0));
-  const fresh = {}, unread = [];
+  const fresh = {}, at = {}, unread = [];
   let rpc = '';
   /* what a failed poll still learned: where the balances are, and what it cost */
   const partial = () => ({ ...st, vaults, cu: spend(st.cu, cu, now) });
   try {
     if (accts.length) {
-      const { url, value, calls, last } = await readAccounts(eps, accts, { dataSlice: { offset: 64, length: 8 } }, fetcher, now);
+      const { url, value, slots, calls, last } = await readAccounts(eps, accts, { dataSlice: { offset: 64, length: 8 } }, fetcher, now);
       cu += CU.getMultipleAccounts * calls;
       rpc = host(url);
       accts.forEach((a, k) => {
         if (value[k] === undefined) unread.push(a);
-        else fresh[a] = value[k] && value[k].data ? String(value[k].data[0] || '') : '';
+        else { fresh[a] = value[k] && value[k].data ? String(value[k].data[0] || '') : ''; at[a] = slots[k]; }
       });
       if (unread.length) findErr = unread.length + ' of ' + accts.length + ' balances unread: ' + String((last && last.message) || '').slice(0, 80);
     }
   } catch (e) { cu += CU.getMultipleAccounts * (e.calls || 0); e.st = partial(); throw e; }
-  const bal = {}, due = {}, first = {};
+  const bal = {}, due = {}, first = {}, sl = {};
   for (const a of accts) {
-    if (st.bal[a] !== undefined) { bal[a] = st.bal[a]; first[a] = st.first[a] || 0; }
+    if (st.bal[a] !== undefined) { bal[a] = st.bal[a]; first[a] = st.first[a] || 0; sl[a] = st.sl[a] || 0; }
     if (st.due[a]) due[a] = st.due[a];
   }
   const moved = [];
   for (const a of accts) {
     if (fresh[a] === undefined) continue;                              // not read this time: nothing is known, nothing changes
-    if (bal[a] === undefined) { bal[a] = fresh[a]; first[a] = Math.floor(now / 1000) - 3; continue; }   // a first look only remembers
+    if (bal[a] === undefined) { bal[a] = fresh[a]; first[a] = Math.floor(now / 1000) - 3; sl[a] = at[a]; continue; }   // a first look only remembers
+    if (at[a] && at[a] < sl[a]) continue;                              // from a node running behind the last one: older than what is known
     if (bal[a] !== fresh[a]) moved.push(a);
-    else if (due[a]) moved.push(a);
+    else { sl[a] = at[a]; if (due[a] && !viaBlocks) moved.push(a); }
   }
   /* an account emptied or closed is a pool that moved: a curve that
      graduated, liquidity pulled. Find the token's accounts again next poll. */
@@ -660,7 +700,7 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     if (v && v.a.some(a => st.bal[a] && fresh[a] !== st.bal[a] && (fresh[a] === '' || fresh[a] === 'AAAAAAAAAAA='))) vaults[t.mint] = { ...v, at: 0 };
   }
 
-  const reads = moved.slice(0, slim ? Math.ceil(READ_MAX / 2) : READ_MAX);
+  const reads = viaBlocks ? [] : moved.slice(0, slim ? Math.ceil(READ_MAX / 2) : READ_MAX);
   /* tokens looked up and found to have no account we know, a couple at a
      time, the old way — one still waiting to be looked up is not one of them */
   const lane = {};
@@ -680,7 +720,48 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     cu += CU.getSignaturesForAddress * r.diag.rows.length + CU.getTransaction * (+String(r.diag.txs || '0').split(':')[0] || 0);
     Object.assign(cur, r.next);
   };
-  if (reads.length || retry.length) {
+  /* An endpoint that lists no trades: the blocks between an account's two
+     balance reads hold whatever moved it (src/solblocks.mjs). */
+  let todo = viaBlocks ? [] : st.todo, blk = st.blk;
+  if (viaBlocks) {
+    out.diag.mode = 'blocks';
+    const mintOf = new Map(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : []).map(a => [a, t.mint])));
+    const p = plan(moved.map(a => ({ acct: a, mint: mintOf.get(a), from: sl[a] || at[a] - BLOCK_MAX, to: at[a] })), blk, { now, slim, spent: blocksSpent(st.cu, now) });
+    const tries = new Map();
+    for (const x of st.todo) { const mine = x.a.filter(a => mintOf.has(a)); if (mine.length) { tries.set(x.s, x.n); p.jobs.set(x.s, new Set([...(p.jobs.get(x.s) || []), ...mine])); } }
+    blk = p.state;
+    if (p.jobs.size) {
+      const left = new Map(moved.filter(a => !p.sampled.has(a)).map(a => [a, units(fresh[a]) - units(bal[a])]));
+      /* a coin whose pools hold fewer tokens than before was bought */
+      const net = new Map();
+      for (const a of moved) net.set(mintOf.get(a), (net.get(mintOf.get(a)) || 0n) + units(fresh[a]) - units(bal[a]));
+      /* accounts found by asking may be big holders' own: there a buy can come
+         to nothing in the sum, so any that fell counts */
+      const prio = new Set([...p.jobs.values()].flatMap(x => [...x]).filter(a => !left.has(a) || (vaults[mintOf.get(a)].held ? left.get(a) < 0n : net.get(mintOf.get(a)) < 0n)));
+      try {
+        const r = await scan(viaBlocks, p.jobs, left, mintOf, { fetcher, wait: eps.wait, used: Math.round(cu / CU.getMultipleAccounts), prio, low: slim ? 0 : BLOCK_LOW });
+        cu += CU.getMultipleAccounts * r.asked;
+        const who = [...new Set([...p.jobs.values()].flatMap(x => [...x]).map(a => mintOf.get(a)))];
+        blk = charge(blk, r.asked, who);
+        for (const [s, a] of r.missed) { const n = (tries.get(s) || 0) + 1; if (n < BLOCK_TRIES) todo.push({ s, a, n }); }
+        const hits = r.hits.filter(h => !(seen && seen.has(h.tx.transaction.signatures[0])));
+        /* the alerts are requests of this same alarm: the biggest buys, in order */
+        const room = Math.min(max, Math.max(3, Math.floor((44 - r.asked) / 2)));
+        const kept = new Set(hits.slice().sort((a, b) => b.sol - a.sol).slice(0, room));
+        out.txs = hits.filter(h => kept.has(h)).map(h => h.tx);
+        out.skipped += hits.length - out.txs.length;
+        Object.assign(out.diag, { blocks: r.read, blocksLeft: r.unread + p.unread, sampled: p.sampled.size });
+        if (r.last) out.diag.warn = String(r.last.message || r.last).slice(0, 120);
+      } catch (e) {
+        cu += CU.getMultipleAccounts * (e.asked || 0);
+        if (NOT_IN_PLAN.test(e.message)) eps.refuse(viaBlocks, 'getBlock'); else eps.errs.set(viaBlocks, { err: String(e.message || e).slice(0, 120), at: now, lim: !!e.limited });
+        out.failed = e; todo = st.todo;
+      }
+    } else out.diag.blocksLeft = p.unread;
+    /* read, sampled or passed over: this move is dealt with. The other way of
+       reading starts from here if it is ever used again. */
+    if (!out.failed) for (const a of moved) { bal[a] = fresh[a]; sl[a] = at[a]; first[a] = Math.floor(now / 1000); delete cur[a]; delete due[a]; }
+  } else if (reads.length || retry.length) {
     /* an account read for the first time because it moved has no cursor: what
        it did since its balance was first seen is new, not history */
     let r = null;
@@ -695,8 +776,8 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
          times at most. Something listed: one more read next poll, for a
          second trade in the same moment. */
       if (n === 'x') return;
-      if (wasMoved && n === 0) { due[a] = (due[a] || 0) + 1; if (due[a] >= 3) { bal[a] = fresh[a]; delete due[a]; } return; }
-      bal[a] = fresh[a];
+      if (wasMoved && n === 0) { due[a] = (due[a] || 0) + 1; if (due[a] >= 3) { bal[a] = fresh[a]; sl[a] = at[a]; delete due[a]; } return; }
+      bal[a] = fresh[a]; sl[a] = at[a];
       if (wasMoved) due[a] = 1; else delete due[a];
     });
   }
@@ -709,5 +790,5 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     }
     for (const t of slow) lane[t.mint] = now;
   }
-  return { ...out, st: { cur, bal, first, vaults, due, lane, unread, cu: spend(st.cu, cu, now) } };
+  return { ...out, st: { cur, bal, first, vaults, due, lane, sl, todo, blk, unread, cu: spend(st.cu, cu, now) } };
 }
