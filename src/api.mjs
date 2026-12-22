@@ -12,15 +12,51 @@ import { buildSnapshot, verifyUrl, isMint, isCA, isEvmAddr, fetchCoin, fetchSolP
 import { embedConfig, safeAccent } from './embed.mjs';
 import { pumpJoin, buyConfig, swapConfig } from './refs.mjs';
 import { pctLabel, mcapLabel, TF_LABEL, TF_SHORT, CARD_W } from './card.mjs';
-import { cardSvgFor, boardCardSvgFor, bubbleCardSvgFor, sharePage, page, logoDataUri } from './share.mjs';
+import { sharePage, page, logoDataUri } from './share.mjs';
 import { seedFor } from './bubblecard.mjs';
-import { buildTableSvg, UP as T_UP, DN as T_DN, DIM as T_DIM } from './tablecard.mjs';
+import { boardSpec, tokenSpec, bubbleSpec } from './cardspecs.mjs';
+import { cardSvg } from './cardrender.mjs';
+import { offensive } from './decent.mjs';
 /* png.mjs reaches its WASM and font through wrangler's [[rules]], which Node
    cannot load, so it is imported on the first card rather than at startup.
    As a static import it stopped `npm run dev` from starting at all (since
    2026-10-01). esbuild bundles a literal dynamic import into the Worker. */
 let pngMod = null;
 const svgToPng = async (svg, w) => (pngMod || (pngMod = await import('./png.mjs'))).svgToPng(svg, w);
+
+/* A card's picture. Drawn in the CardDO, which has the outbound calls and the CPU
+   this request does not (src/cardrender.mjs); drawn here only where there is no
+   such object or it is refusing. Kept at the edge, a card with pictures missing
+   for a minute only, so one bad gateway does not blank it for everyone. */
+const CARD_LOOK = 'v5';        // bump when the design changes: old pictures are not served again
+async function cardResponse(ctx, url, key, spec, ttl = 600) {
+  const store = globalThis.caches && globalThis.caches.default;
+  const ck = new Request(url.origin + '/api/card/' + CARD_LOOK + '/' + key.map(k => encodeURIComponent(String(k))).join('/'));
+  if (store) { const hit = await store.match(ck); if (hit) return hit; }
+  let png = null, missing = 0;
+  if (ctx.env && ctx.env.CARDS) {
+    try {
+      const stub = ctx.env.CARDS.get(ctx.env.CARDS.idFromName('share'));
+      const r = await tfetch('https://cards/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(spec) },
+        25000, (u, i) => stub.fetch(u, i));
+      if (r.ok && /image\/png/.test(r.headers.get('content-type') || '')) {
+        missing = +r.headers.get('x-missing') || 0;
+        png = await r.arrayBuffer();
+      }
+    } catch { /* drawn here instead */ }
+  }
+  if (!png) {
+    const via = ctx.fetchImage ? (u => ctx.fetchImage(u, IMG_TTL)) : null;
+    const out = await cardSvg(spec, t => logoDataUri(t, via));
+    missing = out.missing;
+    png = await svgToPng(out.svg, CARD_W);
+  }
+  const res = new Response(png, { headers: {
+    'content-type': 'image/png', 'cache-control': 'public, max-age=' + (missing ? 60 : ttl), 'access-control-allow-origin': '*',
+  } });
+  if (store) await store.put(ck, res.clone());
+  return res;
+}
 import { creds as xCreds, KEY as XBOT_KEY, topMovers, build as buildPost } from './xbot.mjs';
 import {
   enabled as tgEnabled, webhookSecret as tgWebhookSecret, handleUpdate as tgUpdate,
@@ -177,18 +213,19 @@ const BOARD_SRC = { pumpfun: 'pumpfun', majors: 'majors', stocks: 'stocks', robi
   traders: 'traders-daily', 'traders-daily': 'traders-daily', 'traders-weekly': 'traders-weekly', 'traders-monthly': 'traders-monthly', 'traders-all': 'traders-all',
   callers: 'callers-weekly', 'callers-daily': 'callers-daily', 'callers-weekly': 'callers-weekly', 'callers-monthly': 'callers-monthly',
   kols: 'kols-all', 'kols-all': 'kols-all', 'kols-1m': 'kols-1m', 'kols-1w': 'kols-1w', 'kols-1d': 'kols-1d' };
-const BOARD_SUB = { pumpfun: 'PUMP.FUN · 24H', majors: 'CRYPTO · 24H', stocks: 'STOCKS · 24H', compute: 'COMPUTE · 24H' };
+const MOVERS_TITLE = { pumpfun: 'Top movers on pump.fun', majors: 'Top movers in crypto', stocks: 'Biggest movers in stocks',
+  robinhood: 'Top movers on Robinhood Chain', base: 'Top movers on Base', compute: 'Top movers in AI compute' };
 const TEN_TITLE = {
-  smart: 'WHAT TOP TRADERS HOLD',
-  'smart-daily': 'TODAY\u2019S TOP TRADERS HOLD', 'smart-weekly': 'THIS WEEK\u2019S TOP TRADERS HOLD',
-  'smart-monthly': 'THIS MONTH\u2019S TOP TRADERS HOLD',
-  'traders-daily': 'TOP 10 BANKED', 'traders-weekly': 'TOP 10 BANKED', 'traders-monthly': 'TOP 10 BANKED', 'traders-all': 'TOP 10 BANKED',
-  trending: 'TOP 10 TRENDING',
-  pumpfun: 'TOP 10 ON PUMP.FUN',
-  majors: 'TOP 10 IN CRYPTO',
-  stocks: 'TOP 10 STOCKS',
-  robinhood: 'TOP 10 ON ROBINHOOD',
-  base: 'TOP 10 ON BASE',
+  smart: 'What top traders hold',
+  'smart-daily': 'What today\u2019s top traders hold', 'smart-weekly': 'What this week\u2019s top traders hold',
+  'smart-monthly': 'What this month\u2019s top traders hold',
+  trending: 'Trending right now',
+  pumpfun: 'Biggest on pump.fun',
+  majors: 'Biggest in crypto',
+  stocks: 'Biggest companies',
+  robinhood: 'Biggest on Robinhood Chain',
+  base: 'Biggest on Base',
+  compute: 'Biggest AI compute tokens',
 };
 const TEN_SHARE = {
   smart: 'What pump.fun\u2019s best traders are holding right now',
@@ -219,12 +256,14 @@ const TEN_SHARE = {
    a bubble with no percentage has nothing to say and the card would print a
    dash where the number is the point. */
 function pickTen(tokens, tf) {
-  if ((tokens || []).some(t => t && t.kind === 'caller')) return tokens.filter(t => t && t.caller && t.sym).slice(0, 10);
-  if ((tokens || []).some(t => t && t.kind === 'kol')) return tokens.filter(t => t && t.kol && t.sym).slice(0, 10);
-  return (tokens || [])
+  /* nobody's slur goes on a picture with our name on it (src/decent.mjs) */
+  tokens = (tokens || []).filter(t => t && t.sym && !offensive(t.sym) && !offensive(t.xh));
+  if (tokens.some(t => t.kind === 'caller')) return tokens.filter(t => t.caller).slice(0, 10);
+  if (tokens.some(t => t.kind === 'kol')) return tokens.filter(t => t.kol).slice(0, 10);
+  return tokens
     /* `!= null` first — Number(null) is 0, which is finite, and would have put
        an unmeasured window on the card's share page as "+0%" */
-    .filter(t => t && t.sym && t.solid !== false && t.pc && t.pc[tf] != null && Number.isFinite(Number(t.pc[tf])))
+    .filter(t => t.solid !== false && t.pc && t.pc[tf] != null && Number.isFinite(Number(t.pc[tf])))
     .slice(0, 10);
 }
 
@@ -2146,193 +2185,44 @@ export async function handle(req, ctx) {
 
       const tf = url.searchParams.get('tf') || 'h24';
       if (!TF_LABEL[tf]) return json({ ok: false, error: 'unknown timeframe' }, 400);
-      /* card art comes through the map's image proxy: edge-cached, with the
-         gateway fallbacks already proven there (see logoDataUri) */
-      const via = ctx.fetchImage ? (u => ctx.fetchImage(u, IMG_TTL)) : null;
+      const kind = url.searchParams.get('kind') || '';
+      const srcId = BOARD_SRC[url.searchParams.get('source') || { table: 'smart', bubbles: 'trending', board: 'pumpfun' }[kind]];
+      const isBoard = srcId && /^(smart|traders|callers|kols)/.test(srcId);
 
-      /* The leaderboard card: Smart money's two views are tables, so their
-         share card is one — ten rows of picture, name and numbers. Cached
-         per source, window, hour and names, like the bubble card. */
-      if (url.searchParams.get('kind') === 'table') {
-        const srcId = BOARD_SRC[url.searchParams.get('source') || 'smart'];
-        if (!srcId || !(srcId.startsWith('smart') || srcId.startsWith('traders') || srcId.startsWith('callers') || srcId.startsWith('kols'))) {
-          return json({ ok: false, error: 'the table card is for Smart money and Callers' }, 400);
-        }
+      /* The leaderboards — people by money or by record, coins by who holds
+         them, coins by how far they moved — are one card: a podium and a list. */
+      if (kind === 'table' || kind === 'board') {
+        if (!srcId || (kind === 'table' && !isBoard)) return json({ ok: false, error: 'no such leaderboard' }, 400);
+        const movers = !isBoard;
         const snap = await snapshot(ctx, sourceOf(srcId));
         const hid = await hiddenSet(ctx);
-        const traders = srcId.startsWith('traders');
-        /* holdings rank by how many hold it; traders arrive ranked by realized */
         let pool = (snap.tokens || []).filter(t => !isHidden(hid, t));
-        if (!traders) pool = [...pool].sort((a, b) => (b.heat || 0) - (a.heat || 0));
-        const top = pickTen(pool, tf);
+        /* holdings rank by how many hold it; people arrive ranked */
+        if (srcId.startsWith('smart')) pool = [...pool].sort((a, b) => (b.heat || 0) - (a.heat || 0));
+        /* the movers go through the poster's own filters, so what a project sees
+           here is what the account would say about it */
+        const top = movers ? topMovers(pool, tf, 10, srcId) : pickTen(pool, tf);
         if (top.length < 3) return json({ ok: false, error: 'not enough rows' }, 404);
-        const seed = seedFor(top, Date.now());
-
-        const store0 = globalThis.caches && globalThis.caches.default;
-        const bk = new Request(url.origin + '/api/card/table/v2/' + srcId + ':' + tf + ':' + seed);
-        if (store0) {
-          const hit = await store0.match(bk);
-          if (hit) return hit;
-        }
-
-        /* under a dollar is flat, not "\u2212$0" */
-        const money = v => Math.abs(v) < 1 ? '$0' : (v >= 0 ? '+' : '\u2212') + (mcapLabel(Math.abs(v)) || '$0');
-        const tone = v => v == null || Math.abs(v) < 1 ? T_DIM : v >= 0 ? T_UP : T_DN;
-        const pct = v => v == null || !Number.isFinite(+v) ? '\u2014'
-          : (v >= 0 ? '+' : '\u2212') + (Math.abs(v) >= 100 ? Math.round(Math.abs(v)).toLocaleString('en-US') : Math.abs(v).toFixed(1)) + '%';
-        const logos = await Promise.all(top.map(t => logoDataUri(t, via).catch(() => null)));
-        const period = { h24: '24H', d7: '7D', d30: '30D', h1: '1H' }[tf] || '24H';
-        let spec;
-        if (srcId.startsWith('kols')) {
-          /* pump.fun's order — money received — then what that money bought a
-             follower: how big the coins were at the call, the median peak, and
-             the median now, which is what holding through got */
-          const win = { 'kols-all': 'ALL TIME', 'kols-1m': '30D', 'kols-1w': '7D', 'kols-1d': '24H' }[srcId] || 'ALL TIME';
-          const x = v => v == null || !Number.isFinite(+v) ? '—' : (+v >= 10 ? Math.round(+v) : (+v).toFixed(+v < 1 ? 2 : 1)) + '×';
-          const mcCol = v => v == null ? T_DIM : v >= 1e6 ? T_UP : v >= 1e5 ? '#ffc93c' : T_DN;
-          const pkCol = v => v == null ? T_DIM : v >= 2.5 ? T_UP : v >= 1.5 ? '#ffc93c' : T_DN;
-          const nowCol = v => v == null ? T_DIM : v >= 1 ? T_UP : T_DN;
-          const fol = v => v == null ? '—' : v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'K' : String(v);
-          spec = {
-            title: 'PUMP.FUN KOLS BY CALLOUT REWARDS', sub: win + ' · LAST 100 CALLS', nameLabel: 'KOL',
-            cols: [{ label: 'PAID', x: 610 }, { label: 'AVG MCAP', x: 745 }, { label: 'FOLLOWERS', x: 880 },
-                   { label: 'MEDIAN PEAK', x: 1022 }, { label: 'HOLD NOW', x: 1152 }],
-            rows: top.map((t, i) => ({
-              title: t.xh ? '@' + t.xh : t.sym, subtitle: t.xh ? t.sym : '', logo: logos[i],
-              values: [{ text: mcapLabel(t.kol.paid || 0) || '$0', color: T_UP },
-                       { text: t.kol.avgMcap ? mcapLabel(t.kol.avgMcap) : '—', color: mcCol(t.kol.avgMcap) },
-                       { text: fol(t.kol.followers), color: '#c9d3de' },
-                       { text: x(t.kol.medPeak), color: pkCol(t.kol.medPeak) },
-                       { text: x(t.kol.medNow), color: nowCol(t.kol.medNow) }],
-            })),
-          };
-        } else if (srcId.startsWith('callers')) {
-          /* the hit rate is the ranking, so it leads; median peak says how big,
-             calls says how much of a record it is */
-          const win = { 'callers-daily': '24H', 'callers-weekly': '7D', 'callers-monthly': '30D' }[srcId] || '7D';
-          spec = {
-            title: 'TOP CALLERS ON PUMP.FUN', sub: win + ' \u00b7 HOW OFTEN THEIR CALLS HIT 2\u00d7', nameLabel: 'CALLER',
-            cols: [{ label: 'HIT 2\u00d7', x: 760 }, { label: 'MEDIAN PEAK', x: 960 }, { label: 'CALLS', x: 1152 }],
-            rows: top.map((t, i) => ({
-              title: t.xh ? '@' + t.xh : t.sym, subtitle: t.xh ? t.sym : '', logo: logos[i],
-              values: [{ text: Math.round((t.caller.hit2 || 0) * 100) + '%', color: T_UP },
-                       { text: t.caller.med ? (+t.caller.med).toFixed(1) + '\u00d7' : '\u2014', color: '#ffffff' },
-                       { text: String(t.caller.n || 0), color: '#c9d3de' }],
-            })),
-          };
-        } else if (traders) {
-          spec = {
-            title: 'TOP TRADERS BY REALIZED PNL', sub: period + ' \u00b7 NOT PAPER GAINS', nameLabel: 'TRADER',
-            cols: [{ label: 'BANKED', x: 760 }, { label: 'OPEN', x: 960 }, { label: 'TOTAL', x: 1152 }],
-            rows: top.map((t, i) => ({
-              title: t.xh ? '@' + t.xh : t.sym, subtitle: t.xh ? t.sym : '', logo: logos[i],
-              values: [{ text: money(t.realized || 0), color: T_UP },
-                       { text: t.unrealized == null ? '\u2014' : money(t.unrealized), color: tone(t.unrealized) },
-                       { text: t.total == null ? '\u2014' : money(t.total), color: tone(t.total) }],
-            })),
-          };
-        } else {
-          spec = {
-            title: TEN_TITLE[srcId] || 'WHAT TOP TRADERS HOLD', sub: period + ' · BY HOLDERS', nameLabel: 'TOKEN',
-            cols: [{ label: 'HELD BY', x: 760 }, { label: period, x: 960 }, { label: 'MCAP', x: 1152 }],
-            rows: top.map((t, i) => ({
-              title: '$' + t.sym, subtitle: t.name && t.name !== t.sym ? t.name : '', logo: logos[i],
-              values: [{ text: t.smartN + (t.smartN === 1 ? ' TRADER' : ' TRADERS'), color: '#ffffff' },
-                       { text: pct(t.pc[tf]), color: t.pc[tf] >= 0 ? T_UP : T_DN },
-                       { text: mcapLabel(t.mcap) || '\u2014', color: '#c9d3de' }],
-            })),
-          };
-        }
-        let svg;
-        try { svg = buildTableSvg(spec); } catch { return json({ ok: false, error: 'not enough rows' }, 404); }
-        const buf = await svgToPng(svg, CARD_W);
-        const out = new Response(buf, {
-          headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=600', 'access-control-allow-origin': '*' },
-        });
-        if (store0) await store0.put(bk, out.clone());
-        return out;
+        const spec = boardSpec(srcId, top, tf, { at: snap.ts || Date.now(), title: movers ? MOVERS_TITLE[srcId] : TEN_TITLE[srcId] });
+        return cardResponse(ctx, url, [kind, srcId, tf, seedFor(top, Date.now())], spec);
       }
 
-      /* The generative card: the top ten of a tab, drawn as the map draws
-         them. Trending by default, because that tab is the one whose order is
-         a claim worth a picture — pump.fun's own list leading, ours after.
-         The seed is the hour and the tickers, so the cache key can be the
-         same thing and a post never shows two pictures of one fact. */
-      if (url.searchParams.get('kind') === 'bubbles') {
-        const srcId = BOARD_SRC[url.searchParams.get('source') || 'trending'];
+      /* The top ten of a tab, drawn as the map draws them. The seed is the hour
+         and the tickers, so the cache key can be the same thing and a post never
+         shows two pictures of one fact. */
+      if (kind === 'bubbles') {
         if (!srcId) return json({ ok: false, error: 'unknown source' }, 400);
-
         const snap = await snapshot(ctx, sourceOf(srcId));
         const hid = await hiddenSet(ctx);
-        const top = pickTen((snap.tokens || []).filter(t => !isHidden(hid, t)), tf);
+        /* the compute tab holds chip makers too; its card is the tokens, which lead the feed */
+        const pool = (snap.tokens || []).filter(t => !isHidden(hid, t) && (srcId !== 'compute' || /^cg:/.test(t.id || '')));
+        const top = pickTen(pool, tf);
         if (top.length < 3) return json({ ok: false, error: 'not enough measured movers' }, 404);
         const seed = seedFor(top, Date.now());
-
-        const store0 = globalThis.caches && globalThis.caches.default;
-        const bk = new Request(url.origin + '/api/card/bubbles/v4/' + srcId + ':' + tf + ':' + seed);
-        if (store0) {
-          const hit = await store0.match(bk);
-          if (hit) return hit;
-        }
-
-        /* A trader's bubble carries money, not a percentage: what was
-           banked, coloured by whether the trader is up overall. */
-        const traders = srcId.startsWith('traders');
-        /* smart money reads "6 TRADERS" where a token reads its percentage:
-           that count is the thing the tab measures */
-        const rows = traders
-          ? top.map(t => ({ ...t, cardTitle: t.xh ? '@' + t.xh : t.sym, cardLabel: '+' + (mcapLabel(t.realized) || '$0'),
-                            cardUp: !(t.total < 0) }))
-          : srcId.startsWith('smart')
-            ? top.map(t => ({ ...t, cardLabel: t.smartN + (t.smartN === 1 ? ' TRADER' : ' TRADERS'), cardUp: !(t.pc[tf] < 0) }))
-            : top;
-        const svg = await bubbleCardSvgFor(rows, tf, {
-          title: TEN_TITLE[srcId] || 'TOP 10 TRENDING',
-          sub: (TF_SHORT[tf] || '24H').toUpperCase() + (traders ? ' · REALIZED' : ''),
-          seed, via,
-        });
-        if (!svg) return json({ ok: false, error: 'no measured changes' }, 404);
-        const buf = await svgToPng(svg, CARD_W);
-        const out = new Response(buf, {
-          headers: {
-            'content-type': 'image/png',
-            'cache-control': 'public, max-age=600',
-            'access-control-allow-origin': '*',
-          },
-        });
-        if (store0) await store0.put(bk, out.clone());
-        return out;
-      }
-
-      /* The ranked card. Same filters the poster uses, so what a project sees
-         on the leaderboard is what the account would say about it. */
-      if (url.searchParams.get('kind') === 'board') {
-        const srcId = BOARD_SRC[url.searchParams.get('source') || 'pumpfun'];
-        if (!srcId) return json({ ok: false, error: 'unknown source' }, 400);
-
-        const store0 = globalThis.caches && globalThis.caches.default;
-        const bk = new Request(url.origin + '/api/card/board/v1/' + srcId + ':' + tf);
-        if (store0) {
-          const hit = await store0.match(bk);
-          if (hit) return hit;
-        }
-
-        const snap = await snapshot(ctx, sourceOf(srcId));
-        const top = topMovers(snap.tokens || [], tf, 5, srcId);
-        if (top.length < 3) return json({ ok: false, error: 'not enough movers' }, 404);
-
-        const svg = await boardCardSvgFor(top, tf, 'TOP MOVERS', BOARD_SUB[srcId], via);
-        if (!svg) return json({ ok: false, error: 'no measured changes' }, 404);
-        const buf = await svgToPng(svg, CARD_W);
-        const out = new Response(buf, {
-          headers: {
-            'content-type': 'image/png',
-            'cache-control': 'public, max-age=600',
-            'access-control-allow-origin': '*',
-          },
-        });
-        if (store0) await store0.put(bk, out.clone());
-        return out;
+        /* a board asked for as bubbles is still a board */
+        const spec = isBoard ? boardSpec(srcId, top, tf, { at: snap.ts || Date.now(), title: TEN_TITLE[srcId] })
+          : bubbleSpec(srcId, top, tf, { at: snap.ts || Date.now(), title: TEN_TITLE[srcId], seed });
+        return cardResponse(ctx, url, ['bubbles', srcId, tf, seed], spec);
       }
 
       const found = await findToken(ctx, url.origin, {
@@ -2340,33 +2230,12 @@ export async function handle(req, ctx) {
         sym: (url.searchParams.get('sym') || '').toUpperCase(),
         srcId: url.searchParams.get('source') || '',
       });
-      if (!found) return json({ ok: false, error: 'no token by that name' }, 404);
-
-      /* Rendering costs real CPU and one post can bring a burst of identical
-         requests, so the result is held at the edge. Five minutes is long
-         enough to absorb that burst and short enough that the number on the
-         card is still the number on the map. */
-      const store = globalThis.caches && globalThis.caches.default;
-      const ck = new Request(url.origin + '/api/card/v1/'
-        + encodeURIComponent((found.t.mint || found.t.sym) + ':' + tf));
-      if (store) {
-        const hit = await store.match(ck);
-        if (hit) return hit;
-      }
-
-      const svg = await cardSvgFor(found.t, tf, via);
-      if (!svg) return json({ ok: false, error: 'no measured change for that window' }, 404);
-
-      const png = await svgToPng(svg, CARD_W);
-      const res = new Response(png, {
-        headers: {
-          'content-type': 'image/png',
-          'cache-control': 'public, max-age=300',
-          'access-control-allow-origin': '*',
-        },
-      });
-      if (store) await store.put(ck, res.clone());
-      return res;
+      if (!found || isHidden(await hiddenSet(ctx), found.t)) return json({ ok: false, error: 'no token by that name' }, 404);
+      const spec = tokenSpec(found.t, tf);
+      if (!spec) return json({ ok: false, error: 'no measured change for that window' }, 404);
+      /* five minutes: long enough to absorb a post's burst of identical requests,
+         short enough that the number on the card is still the one on the map */
+      return cardResponse(ctx, url, ['token', found.t.addr || found.t.mint || found.t.sym, tf], spec, 300);
     }
 
     /* ------------------------------------------------------------- /s/ */
@@ -2417,7 +2286,8 @@ export async function handle(req, ctx) {
       if (!TF_LABEL[tf] || !srcId) return Response.redirect(url.origin + '/', 302);
 
       const snap = await snapshot(ctx, sourceOf(srcId));
-      const top = pickTen(snap.tokens || [], tf);
+      const hid = await hiddenSet(ctx);
+      const top = pickTen((snap.tokens || []).filter(t => !isHidden(hid, t)), tf);
       if (top.length < 3) return Response.redirect(url.origin + '/', 302);
 
       const qs = (srcId === 'trending' ? '' : '?source=' + srcId);
@@ -2456,7 +2326,8 @@ export async function handle(req, ctx) {
       if (!TF_LABEL[tf] || !srcId) return Response.redirect(url.origin + '/', 302);
 
       const snap = await snapshot(ctx, sourceOf(srcId));
-      const top5 = topMovers(snap.tokens || [], tf, 5, srcId);
+      const hid = await hiddenSet(ctx);
+      const top5 = topMovers((snap.tokens || []).filter(t => !isHidden(hid, t)), tf, 5, srcId);
       /* Nothing to rank is not a page. Better the map than a card asserting a
          leaderboard we could not fill. */
       if (top5.length < 3) return Response.redirect(url.origin + '/', 302);
@@ -2496,7 +2367,7 @@ export async function handle(req, ctx) {
         sym: asMint ? '' : id.toUpperCase(),
         srcId: url.searchParams.get('source') || '',
       });
-      const t = found && found.t;
+      const t = found && !isHidden(await hiddenSet(ctx), found.t) ? found.t : null;
       const pct = t && t.pc ? t.pc[tf] : null;
       /* No measured value means no card, and no card means no page — better a
          visitor lands on the map than on an image asserting a number we do not

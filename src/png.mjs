@@ -14,6 +14,7 @@
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import wasm from '@resvg/resvg-wasm/index_bg.wasm';
 import FONT from './assets/archivo-black.ttf';
+import TEXT_FONT from './assets/archivo-600.ttf';
 
 /* initWasm throws if called twice, and several requests can land on a cold
    isolate together, so the promise itself is the lock. */
@@ -29,7 +30,7 @@ export async function svgToPng(svg, width) {
   await boot();
   const r = new Resvg(svg, {
     font: {
-      fontBuffers: [new Uint8Array(FONT)],
+      fontBuffers: [new Uint8Array(FONT), new Uint8Array(TEXT_FONT)],
       defaultFontFamily: 'Archivo Black',
       loadSystemFonts: false,
     },

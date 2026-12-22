@@ -117,10 +117,10 @@ console.log('\nthe share card says money, not a percentage');
 {
   const rows = ['a', 'b', 'c', 'd'].map((n, i) => ({ sym: n, title: '@' + n, label: '+$' + (50 - i) + 'K', up: i !== 1, pct: null }));
   const svg = buildBubbleSvg({ rows, seed: 9 });
-  is('a row with a label but no percentage is drawn', (svg.match(/url\(#gb\d+\)/g) || []).length, 4);
+  is('a row with a label but no percentage is drawn', (svg.match(/fill="url\(#foot\)"/g) || []).length, 4);
   is('the label is the money', svg.includes('+$50K'), true);
   is('the title replaces the $ticker', svg.includes('@a') && !svg.includes('$a<'), true);
-  is('underwater is drawn red even with a + label', svg.includes('#e8364d'), true);
+  is('underwater is drawn red even with a + label', /fill="#ff4d6a"[^>]*>\+\$49K</.test(svg), true);
 }
 
 console.log('\navatars the rasteriser can read');

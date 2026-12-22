@@ -26,7 +26,7 @@ import { histToJSON, histFromJSON, pruneHistory, altGateways, fetchSolPrice } fr
 import { flush as flushStats } from '../src/stats.mjs';
 import { tick as xbotTick } from '../src/xbot.mjs';
 import { Arena } from '../src/taps.mjs';
-import { buildBuyCardSvg, BUY_W } from '../src/buycard.mjs';
+import { cardSvg } from '../src/cardrender.mjs';
 import { svgToPng } from '../src/png.mjs';
 import { logoDataUri } from '../src/share.mjs';
 import { objectStore, StoreDO } from '../src/dostore.mjs';
@@ -348,23 +348,44 @@ export class SolWatch {
 const INS_TICK_MS = 180_000;
 const INS_DAY = 864e5;
 const isoAgo = d => new Date(Date.now() - d * INS_DAY).toISOString().slice(0, 10);
-/* The buy card's renderer (src/buycard.mjs). A card is hundreds of
-   milliseconds of CPU — a Durable Object has thirty seconds of it per request
-   on the free plan, a Worker request ten milliseconds — so the bot asks this
-   object for the PNG and uploads it itself. One object for every group; a
-   token's art is kept for an hour, because a busy token buys every few
-   seconds and its picture does not change. */
+/* Draws every card (src/cardrender.mjs): the buy bot's, and the share cards the
+   site hands out. A card is hundreds of milliseconds of CPU — a Durable Object
+   has thirty seconds of it per request on the free plan, a Worker request ten
+   milliseconds — and its ten pictures are outbound calls the request that built
+   the feed no longer has. Two objects, `cards` for the bot and `share` for the
+   site, so a link going round never holds up a buy alert. A picture is kept for
+   an hour: a busy token buys every few seconds and its art does not change. */
 const ART_TTL = 3600_000;
+const ART_KEEP = 24e6;        // characters of pictures kept in memory: an object has 128 MB in all
 export class CardDO {
-  constructor(state, env) { this.state = state; this.env = env; this.art = new Map(); }
-  async logo(img) {
-    if (!img) return null;
-    const hit = this.art.get(img);
-    if (hit && Date.now() - hit.at < ART_TTL) return hit.v;
+  constructor(state, env) { this.state = state; this.env = env; this.art = new Map(); this.busy = new Map(); }
+  logo(t) {
+    const k = t.rawImg || t.img;
+    const hit = this.art.get(k);
+    /* a picture is good for an hour; one that did not come is asked for again in a minute */
+    if (hit && Date.now() - hit.at < (hit.v ? ART_TTL : 60_000)) return hit.v;
+    /* asked for once however many cards want it, and finished even when a card
+       stopped waiting (ART_MS): the next card has it */
+    let p = this.busy.get(k);
+    if (!p) {
+      p = this.load(k, t).finally(() => this.busy.delete(k));
+      this.busy.set(k, p);
+    }
+    return p;
+  }
+  async load(k, t) {
     let v = null;
-    try { v = await logoDataUri({ img }); } catch { v = null; }
-    this.art.set(img, { at: Date.now(), v });
-    if (this.art.size > 300) this.art.delete(this.art.keys().next().value);
+    /* the map's own image proxy first: it has usually served this very picture */
+    try { v = await logoDataUri(t, u => imageFetcher(this.state)(u, 604800)); } catch { v = null; }
+    this.art.set(k, { at: Date.now(), v });
+    let kept = 0;
+    for (const a of this.art.values()) kept += a.v ? a.v.length : 0;
+    for (const [old, a] of this.art) {
+      if (kept <= ART_KEEP && this.art.size <= 200) break;
+      if (old === k) continue;
+      this.art.delete(old);
+      kept -= a.v ? a.v.length : 0;
+    }
     return v;
   }
   async fetch(req) {
@@ -372,8 +393,8 @@ export class CardDO {
     try { spec = await req.json(); } catch { spec = null; }
     if (!spec || typeof spec !== 'object') return new Response('bad request', { status: 400 });
     try {
-      const png = await svgToPng(buildBuyCardSvg(spec, await this.logo(String(spec.img || ''))), BUY_W);
-      return new Response(png, { headers: { 'content-type': 'image/png' } });
+      const { svg, missing } = await cardSvg(spec, t => this.logo(t));
+      return new Response(await svgToPng(svg, 1200), { headers: { 'content-type': 'image/png', 'x-missing': String(missing) } });
     } catch (e) {
       return new Response(String((e && e.message) || e).slice(0, 200), { status: 500 });
     }
@@ -1231,7 +1252,7 @@ for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO,
 
 async function doBusy(env) {
   const list = [['sol', env.SOL, 'solana'], ['callers', env.CALLERS, 'callers'], ['insiders', env.INSIDERS, 'insiders'],
-    ['store', env.STORE, 'store'], ['cards', env.CARDS, 'cards'], ['audience', env.AUDIENCE, 'audience'], ['arena', env.ARENA, 'arena'],
+    ['store', env.STORE, 'store'], ['cards', env.CARDS, 'cards'], ['share', env.CARDS, 'share'], ['audience', env.AUDIENCE, 'audience'], ['arena', env.ARENA, 'arena'],
     ['compute', env.COMPUTE, 'compute'], ['launch', env.LAUNCH, 'launch'], ['liq', env.LIQ, 'liq'], ['evmBase', env.EVM, 'base'], ['evmEthereum', env.EVM, 'ethereum'], ['evmRobinhood', env.EVM, 'robinhood']];
   const out = {};
   await Promise.all(list.map(async ([k, ns, name]) => {

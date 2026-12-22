@@ -12,19 +12,13 @@
    before. Rendered in the CardDO, never in a Worker request — a card costs
    hundreds of milliseconds of CPU and a free-plan Worker has ten.
 
-   Same constraints as every card here: resvg, one font (Archivo Black, so no
-   emoji — the badges are drawn), sizes estimated from the font's ~0.62em
-   advance because nothing can be measured in the Worker.
+   Drawn with the same kit as every other card (src/cardkit.mjs).
    ========================================================================== */
 
-import { renderable } from './card.mjs';
+import { C, W, text, bubble, room, brand, pill, wrap, measure, printable, r1 } from './cardkit.mjs';
+import { decentName } from './decent.mjs';
 
 export const BUY_W = 1200, BUY_H = 675;
-const GREEN = '#2bd46e', GOLD = '#ffc93c', INK = '#ffffff', DIM = '#8b98a8', SOFT = '#c9d3de';
-
-const esc = s => String(s == null ? '' : s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const fit = (text, maxW, cap, min = 12, adv = 0.62) => Math.max(min, Math.min(cap, maxW / (Math.max(1, String(text).length) * adv)));
 const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 
 export function usdText(v) {
@@ -56,8 +50,8 @@ export function buyCardSpec({ buy, token, usd, payWith = 'SOL', smart = null, ca
   const pre = num(buy && buy.pre);
   const pos = buy && buy.newHolder ? 'NEW HOLDER' : pre > 0 && num(buy.tokens) > 0 ? '+' + Math.min(999, (num(buy.tokens) / pre) * 100).toFixed(1) + '%' : '';
   let tag = whale ? 'WHALE BUY' : 'NEW BUY', line = '';
-  if (smart) { tag = 'TOP TRADER BUY'; line = '#' + num(smart.rank) + ' ON PUMP.FUN ' + ({ daily: 'TODAY', weekly: 'THIS WEEK', monthly: 'THIS MONTH' }[smart.period] || 'THIS WEEK') + ' BY PROFIT BANKED'; }
-  else if (caller) { tag = 'TOP KOL BUY'; line = '#' + num(caller.rank) + ' CALLER ON PUMP.FUN THIS WEEK' + (caller.hit2 != null ? ' · ' + Math.round(num(caller.hit2) * 100) + '% OF CALLS HIT 2×' : ''); }
+  if (smart) { tag = 'TOP TRADER BUY'; line = '#' + num(smart.rank) + ' on pump.fun ' + ({ daily: 'today', weekly: 'this week', monthly: 'this month' }[smart.period] || 'this week') + ' by realized profit'; }
+  else if (caller) { tag = 'TOP KOL BUY'; line = '#' + num(caller.rank) + ' caller on pump.fun this week' + (caller.hit2 != null ? ' · ' + Math.round(num(caller.hit2) * 100) + '% of calls hit 2×' : ''); }
   return {
     sym: String((token && token.sym) || '').slice(0, 16), img: (token && (token.img || token.rawImg)) || '',
     usd: num(usd), paid: num(buy && buy.sol), payWith, tokens: num(buy && buy.tokens),
@@ -65,87 +59,49 @@ export function buyCardSpec({ buy, token, usd, payWith = 'SOL', smart = null, ca
   };
 }
 
-/* A seeded scatter of small bubbles around the big one, so the same token
-   always gets the same sky and different tokens different ones. */
-function seeded(str) {
-  let h = 2166136261;
-  for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
-  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; };
-}
-
 export function buildBuyCardSvg(spec, logo = null) {
   const s = spec || {};
-  const sym = renderable(s.sym) && s.sym ? s.sym : 'TOKEN';
-  const accent = s.tag === 'WHALE BUY' ? GOLD : GREEN;
-  const X0 = 64, CX = 905, CY = 318, R = 205;
-  const rnd = seeded(sym);
-  let defs = '', body = '';
-
-  /* the sky: small bubbles, dimmer the further from the big one */
-  for (let i = 0; i < 9; i++) {
-    const a = rnd() * Math.PI * 2, d = R + 40 + rnd() * 170, r = 10 + rnd() * 34;
-    const x = Math.round(CX + Math.cos(a) * d), y = Math.round(CY + Math.sin(a) * d * 0.8);
-    if (x - r < 690 || y - r < 0 || y + r > BUY_H - 70) continue;   // never under the text or the footer
-    body += `<circle cx="${x}" cy="${y}" r="${r.toFixed(1)}" fill="url(#sb)" opacity="${(0.25 + rnd() * 0.45).toFixed(2)}"/>`;
-  }
-  /* the token as a lit bubble */
-  defs += `<clipPath id="lg"><circle cx="${CX}" cy="${CY}" r="${R - 10}"/></clipPath>`;
-  body += `<circle cx="${CX}" cy="${CY}" r="${R + 46}" fill="url(#halo)"/>`;
-  if (logo) {
-    body += `<image href="${esc(logo)}" x="${CX - R + 10}" y="${CY - R + 10}" width="${(R - 10) * 2}" height="${(R - 10) * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#lg)"/>`;
-  } else {
-    body += `<circle cx="${CX}" cy="${CY}" r="${R - 10}" fill="#13241b"/>`;
-    const letter = sym.slice(0, 1).toUpperCase();
-    body += `<text x="${CX}" y="${CY + 62}" text-anchor="middle" font-family="Archivo Black" font-size="180" fill="${accent}" opacity="0.85">${esc(letter)}</text>`;
-  }
-  body += `<circle cx="${CX}" cy="${CY}" r="${R - 10}" fill="url(#gloss)"/>`;
-  body += `<circle cx="${CX}" cy="${CY}" r="${R - 6}" fill="none" stroke="${accent}" stroke-width="8" stroke-opacity="0.9"/>`;
-
-  /* the badge */
+  const sym = '$' + printable(decentName(s.sym), 'TOKEN');
   const tag = s.tag || 'NEW BUY';
-  const tagW = Math.round(tag.length * 15.5 + 40);
-  body += `<rect x="${X0}" y="56" width="${tagW}" height="46" rx="23" fill="${accent}"/>`;
-  body += `<text x="${X0 + tagW / 2}" y="87" text-anchor="middle" font-family="Archivo Black" font-size="22" fill="#04140b" letter-spacing="1">${esc(tag)}</text>`;
+  /* gold is a whale's; every other buy is the green of money coming in */
+  const hot = tag === 'WHALE BUY' ? C.gold : C.up;
+  const left = 60, bx = 884, by = 330, R = 214;
+  const back = room({ tint: hot, seed: sym, x: bx, y: by, h: BUY_H, keepOut: [[0, 0, 670, BUY_H], [bx - R - 26, by - R - 26, bx + R + 26, by + R + 26], [0, 600, W, BUY_H]] });
+  const defs = back.defs + `<linearGradient id="num" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${tag === 'WHALE BUY' ? '#fff0c2' : '#9dffcf'}"/><stop offset="0.7" stop-color="${hot}"/></linearGradient>`
+    + `<radialGradient id="halo"><stop offset="0.62" stop-color="${hot}" stop-opacity="0.5"/><stop offset="0.8" stop-color="${hot}" stop-opacity="0.14"/><stop offset="1" stop-color="${hot}" stop-opacity="0"/></radialGradient>`;
+  let body = back.body
+    + `<circle cx="${bx}" cy="${by}" r="${R * 1.62}" fill="url(#halo)"/>`
+    + `<circle cx="${bx}" cy="${by}" r="${R + 26}" fill="none" stroke="${hot}" stroke-opacity="0.28" stroke-width="1.5"/>`
+    + bubble('lg', bx, by, R, { logo, name: s.sym, ring: hot, width: 8, glow: 0 });
 
-  /* ticker, the money, what was swapped */
-  const tk = '$' + sym;
-  body += `<text x="${X0}" y="184" font-family="Archivo Black" font-size="${fit(tk, 560, 78).toFixed(1)}" fill="${INK}">${esc(tk)}</text>`;
-  const money = usdText(s.usd);
-  body += `<text x="${X0}" y="318" font-family="Archivo Black" font-size="${fit(money, 600, 128, 40, 0.66).toFixed(1)}" fill="${accent}">${esc(money)}</text>`;
-  const swap = (s.paid ? paidText(s.paid) + ' ' + (s.payWith || 'SOL') : '') + (s.tokens ? '  FOR  ' + shortAmt(s.tokens) + ' $' + sym : '');
-  if (swap.trim()) body += `<text x="${X0}" y="372" font-family="Archivo Black" font-size="${fit(swap, 600, 30).toFixed(1)}" fill="${SOFT}">${esc(swap)}</text>`;
+  body += pill(left, 74, tag, { size: 21, fill: hot, solid: true });
+  body += text(left, 180, sym, { size: 76, face: 'black', max: 570, min: 30 });
+  body += text(left - 3, 318, usdText(s.usd), { size: 130, face: 'black', fill: 'url(#num)', max: 590, min: 56 });
 
-  /* the chips: market cap, the buyer's position, where it sits on the map */
-  const chips = [['MARKET CAP', capText(s.mcap)]];
-  if (s.pos) chips.push([s.pos === 'NEW HOLDER' ? 'HOLDER' : 'POSITION', s.pos === 'NEW HOLDER' ? 'NEW' : s.pos]);
-  if (s.rank > 0) chips.push(['ON THE MAP', '#' + s.rank]);
-  let cx = X0;
+  /* what was swapped for what */
+  const swap = [s.paid ? paidText(s.paid) + ' ' + (s.payWith || 'SOL') : '', s.tokens ? shortAmt(s.tokens) + ' ' + sym : ''].filter(Boolean).join(' for ');
+  if (swap) body += text(left + 1, 366, swap, { size: 28, fill: C.soft, max: 590 });
+
+  const chips = [['Market cap', capText(s.mcap)]];
+  if (s.pos) chips.push(s.pos === 'NEW HOLDER' ? ['Holder', 'New'] : ['Position', s.pos]);
+  if (s.rank > 0) chips.push(['On the map', '#' + s.rank]);
+  let x = left;
   for (const [label, value] of chips) {
-    const w = Math.max(label.length * 11, value.length * 17) + 44;
-    body += `<rect x="${cx}" y="410" width="${w.toFixed(0)}" height="78" rx="18" fill="#ffffff" fill-opacity="0.06" stroke="#ffffff" stroke-opacity="0.10"/>`;
-    body += `<text x="${cx + 22}" y="440" font-family="Archivo Black" font-size="13" fill="${DIM}" letter-spacing="2">${esc(label)}</text>`;
-    body += `<text x="${cx + 22}" y="473" font-family="Archivo Black" font-size="26" fill="${INK}">${esc(value)}</text>`;
-    cx += w + 14;
+    const w = Math.max(150, measure(value, 28, 'black') + 40, measure(label, 16) + 40);
+    body += `<rect x="${r1(x)}" y="400" width="${r1(w)}" height="86" rx="18" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-opacity="0.09"/>`
+      + text(x + 20, 432, label, { size: 16, fill: C.dim }) + text(x + 20, 466, value, { size: 28, face: 'black' });
+    x += w + 12;
   }
 
   /* who bought, when it is somebody */
   if (s.line) {
-    body += `<rect x="${X0}" y="512" width="600" height="44" rx="12" fill="${accent}" fill-opacity="0.12"/>`;
-    body += `<rect x="${X0}" y="512" width="6" height="44" rx="3" fill="${accent}"/>`;
-    body += `<text x="${X0 + 22}" y="541" font-family="Archivo Black" font-size="${fit(s.line, 560, 19, 11, 0.66).toFixed(1)}" fill="${accent}">${esc(s.line)}</text>`;
+    const w = Math.min(610, measure(s.line, 21) + 46);
+    body += `<rect x="${left}" y="512" width="${r1(w)}" height="50" rx="14" fill="${hot}" fill-opacity="0.13"/><rect x="${left}" y="522" width="5" height="30" rx="2.5" fill="${hot}"/>`
+      + text(left + 24, 544, s.line, { size: 21, fill: hot, max: w - 40, min: 14 });
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${BUY_W}" height="${BUY_H}" viewBox="0 0 ${BUY_W} ${BUY_H}">
-<defs>
-  <radialGradient id="bg" cx="18%" cy="12%" r="100%"><stop offset="0" stop-color="#0f2a1b"/><stop offset="0.55" stop-color="#07110c"/><stop offset="1" stop-color="#04060a"/></radialGradient>
-  <radialGradient id="halo"><stop offset="0.6" stop-color="${accent}" stop-opacity="0.30"/><stop offset="1" stop-color="${accent}" stop-opacity="0"/></radialGradient>
-  <radialGradient id="gloss" cx="35%" cy="25%" r="80%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/><stop offset="0.35" stop-color="#ffffff" stop-opacity="0.04"/><stop offset="1" stop-color="#000000" stop-opacity="0.25"/></radialGradient>
-  <radialGradient id="sb" cx="35%" cy="30%"><stop offset="0" stop-color="#9dffc9"/><stop offset="0.5" stop-color="${GREEN}"/><stop offset="1" stop-color="#0a5f33"/></radialGradient>
-  ${defs}
-</defs>
-<rect width="${BUY_W}" height="${BUY_H}" fill="url(#bg)"/>
-${body}
-<text x="${X0}" y="${BUY_H - 40}" font-family="Archivo Black" font-size="22" fill="${DIM}" letter-spacing="4">PUMPBUBBLE.FUN</text>
-<text x="${X0 + 318}" y="${BUY_H - 40}" font-family="Archivo Black" font-size="18" fill="${GREEN}" letter-spacing="1">FREE BUY BOT · @PUMPBUBBLEBOT</text>
-</svg>`;
+  body += `<rect x="0" y="606" width="${W}" height="${BUY_H - 606}" fill="#000" opacity="0.28"/>`
+    + brand(left + measure('pumpbubble.fun', 22, 'black') + 48, 641, 22)
+    + text(W - 60, 648, 'Free buy bot for your group:  @pumpbubblebot', { size: 20, fill: C.dim, anchor: 'end' });
+  return wrap(defs, body, BUY_H);
 }

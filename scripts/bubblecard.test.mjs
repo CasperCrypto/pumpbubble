@@ -9,8 +9,9 @@
    and that nothing lands outside the frame or on top of the title.
    ========================================================================== */
 
-import { buildBubbleSvg, pack, radii, rng, seedOf, seedFor, fitSize } from '../src/bubblecard.mjs';
+import { buildBubbleSvg, pack, radii, rng, seedOf, seedFor } from '../src/bubblecard.mjs';
 import { CARD_W, CARD_H } from '../src/card.mjs';
+import { C } from '../src/cardkit.mjs';
 import { sniffType, preferReadable, altGateways, toReadableUrl } from '../src/share.mjs';
 
 let pass = 0, fail = 0;
@@ -18,6 +19,9 @@ const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d 
 const no = (n, d = '') => { fail++; console.log(`  FAIL  ${n}${d ? '  — ' + d : ''}`); };
 const is = (n, got, want) => (got === want ? ok(n) : no(n, `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
 
+/* the header's last line ends at 104; a bubble starts below it */
+const HEAD_END = 125;
+const bubbles = svg => (svg.match(/fill="url\(#foot\)"/g) || []).length;
 const T0 = 1_800_000_000_000;
 const row = (sym, pct, o = {}) => ({ sym, pct, mcap: 1e6, logo: '', ...o });
 const ten = ['JEANPHIL', 'PAID', 'STONK', 'QUEEF', 'HARAMBE', 'BP', 'TIPPED', 'SOL', 'GROK', 'DEED']
@@ -41,7 +45,7 @@ console.log('\npacking');
   is('every bubble is placed', P.length, 10);
   const inside = P.every(p => p.x - p.r >= 0 && p.x + p.r <= CARD_W && p.y + p.r <= CARD_H);
   is('nothing hangs outside the frame', inside, true);
-  is('nothing climbs into the title band', P.every(p => p.y - p.r >= 130), true);
+  is('nothing climbs into the title band', P.every(p => p.y - p.r >= HEAD_END), true);
   /* the map allows a little overlap on purpose; runaway overlap is a bug */
   let worst = 0;
   for (let a = 0; a < P.length; a++) for (let b = a + 1; b < P.length; b++) {
@@ -55,15 +59,6 @@ console.log('\npacking');
   is('a different seed packs differently', JSON.stringify(P) === JSON.stringify(pack(rs, rng(999))), false);
 }
 
-console.log('\nfitting text');
-{
-  is('a short ticker takes the cap', fitSize('$SOL', 160, 30), 30);
-  const long = fitSize('$SCHRODINGER', 160, 30);
-  is('a long one is shrunk to fit', long < 30, true);
-  is('…and actually fits the width', long * 12 * 0.62 <= 160 + 0.01, true);
-  is('never smaller than legible', fitSize('$AVERYVERYLONGTICKER', 60, 30), 9);
-}
-
 console.log('\nthe field fills the frame');
 {
   /* the radii the card actually builds, not a hand-written set: a cluster is
@@ -74,33 +69,34 @@ console.log('\nthe field fills the frame');
   const h = Math.max(...P.map(p => p.y + p.r)) - Math.min(...P.map(p => p.y - p.r));
   is('spans most of the width', w > (1200 - 68) * 0.8, true, 'spans ' + Math.round(w));
   is('spans most of the height', h > (630 - 150 - 28) * 0.8, true, 'spans ' + Math.round(h));
-  is('still inside the frame', P.every(p => p.x - p.r >= 0 && p.x + p.r <= 1200 && p.y - p.r >= 130 && p.y + p.r <= 630), true);
+  is('still inside the frame', P.every(p => p.x - p.r >= 0 && p.x + p.r <= 1200 && p.y - p.r >= HEAD_END && p.y + p.r <= 630), true);
 }
 
 console.log('\nthe card');
 {
   const svg = buildBubbleSvg({ rows: ten, seed: 42 });
   is('is an svg of the card size', /^<svg[^>]*width="1200"[^>]*height="630"/.test(svg), true);
-  is('draws ten bubbles', (svg.match(/url\(#gb\d+\)/g) || []).length, 10);
+  is('draws ten bubbles', bubbles(svg), 10);
   is('every ticker is on it', ten.every(r => svg.includes('$' + r.sym)), true);
-  is('a gain is green', svg.includes('#22c46a'), true);
-  is('a loss is red', svg.includes('#e8364d'), true);
+  is('a gain is green', svg.includes(`fill="${C.up}"`), true);
+  is('a loss is red', svg.includes(`fill="${C.dn}"`), true);
   is('the same seed is the same picture', svg, buildBubbleSvg({ rows: ten, seed: 42 }));
   is('another seed is another picture', svg === buildBubbleSvg({ rows: ten, seed: 43 }), false);
-  is('only the font the worker has', [...svg.matchAll(/font-family="([^"]+)"/g)].every(m => m[1] === 'Archivo Black'), true);
-  is('no filters or css the rasteriser would drop', /<filter|<style|class=/.test(svg), false);
+  is('only the two fonts the worker has', [...svg.matchAll(/font-family="([^"]+)"/g)].every(m => m[1] === 'Archivo Black' || m[1] === 'Archivo SemiBold'), true);
+  is('no css the rasteriser would drop', /<style|class=/.test(svg), false);
 
   /* the project's rule: a window nobody measured is not a number */
   const holes = [...ten.slice(0, 4), row('NOPC', null), row('NAN', NaN), ...ten.slice(4)];
   const svg2 = buildBubbleSvg({ rows: holes, seed: 7 });
   is('a token with no measured change is not drawn', svg2.includes('$NOPC') || svg2.includes('$NAN'), false);
-  is('…and the rest still are', (svg2.match(/url\(#gb\d+\)/g) || []).length, 10);
+  is('…and the rest still are', bubbles(svg2), 10);
 
-  /* the empty-ring bug: no art, no ring */
+  /* no art: a tinted glass bubble, never an empty frame or a borrowed picture */
   const noArt = buildBubbleSvg({ rows: ten.map(r => ({ ...r, logo: '' })), seed: 5 });
-  is('a token with no art draws no ring', /<circle[^>]*stroke="#03200f"/.test(noArt), false);
+  is('a token with no art is still a bubble with its name', bubbles(noArt) === 10 && !/<image href=""/.test(noArt) && noArt.includes('$JEANPHIL'), true);
   const withArt = buildBubbleSvg({ rows: ten.map(r => ({ ...r, logo: 'data:image/png;base64,AA' })), seed: 5 });
-  is('…and one with art does', /<circle[^>]*stroke="#03200f"/.test(withArt), true);
+  is('…and one with art carries it', (withArt.match(/<image href="data:image\/png;base64,AA"/g) || []).length, 10);
+  is('gold is for paid bubbles on the map: never here', withArt.slice(withArt.indexOf('</defs>')).includes(C.gold), false);
 
   is('a hostile ticker cannot escape the markup', buildBubbleSvg({ rows: [row('<script>', 5), ...ten], seed: 1 }).includes('<script>'), false);
 

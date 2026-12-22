@@ -20,16 +20,14 @@
    token's own, and a token whose window was never measured is not drawn at
    all, the same rule the rest of the project follows.
 
-   It rasterises through resvg like every other card, so: no CSS, no filters,
-   one font (Archivo Black, compiled into the Worker), and gradients and
-   clip-paths only.
+   The bubble *is* the token's picture (2026-12-23): it used to be a green ball
+   with a thumbnail in it, and the thumbnail was the only part that said which
+   coin it was. The colour of the move is the rim, the light it throws and the
+   figure; the ticker sits on a shade at the foot, readable on any art.
    ========================================================================== */
 
-import { CARD_W, CARD_H, pctLabel, mcapLabel, renderable } from './card.mjs';
-
-const esc = s => String(s == null ? '' : s)
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;');
+import { C, W as CARD_W, H as CARD_H, text, bubble, room, head, wrap, printable, r1, mix } from './cardkit.mjs';
+import { pct as pctText } from './cardspecs.mjs';
 
 /* mulberry32 — small, fast, and identical in every runtime, which matters
    because the card is cached by a key that assumes it. */
@@ -58,8 +56,8 @@ export function seedFor(rows, at = Date.now()) {
 }
 
 const PAD = 34;
-const TOP = 150;          /* the title band is the bubbles' ceiling */
-const BOT = CARD_H - 28;
+const TOP = 126;          /* the title band is the bubbles' ceiling */
+const BOT = CARD_H - 22;
 
 /* Radii by rank, on the same idea as the map: compress the range so #10 is
    still a bubble rather than a dot. Scaled afterwards to fill the box. */
@@ -143,119 +141,43 @@ export function pack(rs, rand) {
   return P;
 }
 
-/* Archivo Black is a wide display face — about 0.62em an character across a
-   ticker's mix of caps and digits. There is no way to measure a string inside
-   the Worker, so the size is solved from that constant rather than guessed
-   from the radius alone: `$SCHRÖDINGER` at the radius that suits `$SOL` runs
-   a hundred pixels past the rim and across its neighbours. */
-export function fitSize(text, maxW, cap) {
-  const n = Math.max(1, String(text).length);
-  return Math.max(9, Math.min(cap, maxW / (n * 0.62)));
-}
-
-const UP = { hi: '#7dffc0', mid: '#22c46a', lo: '#0b4d2c', ink: '#03200f' };
-const DN = { hi: '#ff97a6', mid: '#e8364d', lo: '#5a0f1c', ink: '#24050c' };
-
-export function buildBubbleSvg({ rows, title = 'TOP 10 TRENDING', sub = '24 HOUR',
-                                 tag = 'PUMPBUBBLE.FUN', seed }) {
-  /* A row can bring its own label (a trader's bubble says "+$58K", not a
-     percentage), its own title, and its own direction. Without them it is a
-     token, and the old rule holds: no measured change, no bubble. */
-  const list = (rows || []).filter(r => r && r.sym && (r.label || pctLabel(r.pct) != null)).slice(0, 10);
+/* rows: [{ sym, title, pct, label, up, logo }] — a row can bring its own label
+   (a trader's bubble says "+$58K"), title and direction; without them it is a
+   token, and the old rule holds: no measured change, no bubble. */
+export function buildBubbleSvg({ rows, title = 'Trending now', sub = '', when = '', seed }) {
+  const list = (rows || []).filter(r => r && r.sym && (r.label || (r.pct != null && r.pct !== '' && Number.isFinite(+r.pct)))).slice(0, 10);
   if (list.length < 3) throw new Error('not enough rows');
 
   const rand = rng(seed == null ? seedFor(list) : seed);
   const P = pack(radii(list.length, rand), rand);
+  const isUp = r => (r.up != null ? !!r.up : +r.pct >= 0);
+  const greens = list.filter(isUp).length;
+  const back = room({ tint: greens * 2 >= list.length ? C.up : C.dn, seed: list.map(r => r.sym).join() + seed, x: CARD_W / 2, y: 380, keepOut: [[0, 0, CARD_W, 116]] });
+  let defs = back.defs + `<linearGradient id="foot" x1="0" y1="0" x2="0" y2="1"><stop offset="0.42" stop-color="#04070a" stop-opacity="0"/><stop offset="0.68" stop-color="#04070a" stop-opacity="0.76"/><stop offset="1" stop-color="#04070a" stop-opacity="0.93"/></linearGradient>`;
+  let halo = '', body = '', ranks = '';
 
-  /* The light comes off the bubbles, not from behind them. Free-floating glow
-     blobs read as a wallpaper the bubbles happen to sit on; a halo around each
-     one reads as the bubble glowing, which is what the map does. Three
-     translucent rings approximate a blur at a fraction of a filter's cost, and
-     they are emitted before any body so a neighbour's halo never washes over a
-     bubble that is already drawn. */
-  let halo = '', defs = '', body = '';
   list.forEach((r, i) => {
-    const p = P[i];
-    const up = r.up != null ? !!r.up : Number(r.pct) >= 0;
-    const C = up ? UP : DN;
-    const R = p.r, x = p.x, y = p.y;
-    const id = 'b' + i;
+    const { x, y, r: R } = P[i], hot = isUp(r) ? C.up : C.dn, w = Math.max(3, R * 0.035);
+    /* every glow goes under every bubble, so a neighbour's light never washes over a picture */
+    halo += `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(R * 1.5)}" fill="url(#gl-${hot.slice(1)})" opacity="0.26"/>`;
+    const name = r.title ? printable(r.title, '@???') : '$' + printable(r.sym, '???');
+    body += r.logo ? bubble('b' + i, x, y, R, { logo: r.logo, ring: hot, width: w, glow: 0 })
+      /* no picture: the same glass, tinted, and no letter standing in for art */
+      : `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(R)}" fill="${hot}"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(R - w)}" fill="${mix(hot, '#071014', 0.3)}"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(R - w)}" fill="url(#gloss)"/>`;
+    body += `<circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(R - w)}" fill="url(#foot)"/>`;
 
-    defs += `<radialGradient id="g${id}" cx="34%" cy="26%" r="78%">
-      <stop offset="0" stop-color="${C.hi}"/><stop offset="0.45" stop-color="${C.mid}"/>
-      <stop offset="1" stop-color="${C.lo}"/></radialGradient>`;
+    /* two lines at the foot, each inside the chord at its own height */
+    const label = r.label || pctText(r.pct);
+    const s1 = Math.min(R * 0.31, 40), y1 = R * 0.45, s2 = Math.min(R * 0.265, 33), y2 = y1 + s2 * 1.1;
+    const chord = dy => 2 * Math.sqrt(Math.max(0, (R - w) ** 2 - dy ** 2)) * 0.9;
+    body += text(x, y + y1, name, { size: s1, anchor: 'middle', max: chord(y1), min: s1 * 0.5 })
+      + text(x, y + y2, label, { size: s2, face: 'black', anchor: 'middle', fill: hot, max: chord(y2), min: s2 * 0.5 });
 
-    /* logo sits above the middle, the way it does on the map */
-    const lr = R * 0.40, ly = y - R * 0.30;
-    defs += `<clipPath id="c${id}"><circle cx="${x.toFixed(1)}" cy="${ly.toFixed(1)}" r="${lr.toFixed(1)}"/></clipPath>`;
-
-    const ticker = r.title
-      ? (renderable(r.title) ? String(r.title).slice(0, 20) : '@???')
-      : '$' + (renderable(r.sym) ? String(r.sym).slice(0, 12) : '???');
-    const label = r.label || pctLabel(r.pct);
-    /* the chord at the height each line sits on, less a margin, is the width
-       it has to fit in */
-    const symSize = fitSize(ticker, R * 1.52, Math.min(R * 0.36, 44));
-    const pctSize = fitSize(label, R * 1.50, Math.min(R * 0.30, 34));
-
-    halo += `
-  <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(R * 1.42).toFixed(1)}" fill="${C.mid}" opacity="0.045"/>
-  <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(R * 1.24).toFixed(1)}" fill="${C.mid}" opacity="0.07"/>
-  <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(R * 1.09).toFixed(1)}" fill="${C.mid}" opacity="0.11"/>`;
-
-    body += `
-  <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${R.toFixed(1)}" fill="url(#g${id})"/>
-  <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(R - 1).toFixed(1)}" fill="none" stroke="${C.hi}" stroke-width="1.5" opacity="0.45"/>
-  <ellipse cx="${(x - R * 0.34).toFixed(1)}" cy="${(y - R * 0.46).toFixed(1)}" rx="${(R * 0.30).toFixed(1)}" ry="${(R * 0.20).toFixed(1)}" fill="#ffffff" opacity="0.30"/>`;
-
-    if (R > 40) {
-      /* The art, and the ring that frames it, are one thing: drawing the ring
-         for a token whose art did not come back leaves an empty circle, which
-         reads as a broken image rather than as a bubble. No art, no ring, and
-         the two lines of text move up into the space instead. */
-      const hasArt = !!r.logo;
-      if (hasArt) {
-        body += `
-  <image href="${esc(r.logo)}" x="${(x - lr).toFixed(1)}" y="${(ly - lr).toFixed(1)}"
-         width="${(lr * 2).toFixed(1)}" height="${(lr * 2).toFixed(1)}"
-         preserveAspectRatio="xMidYMid slice" clip-path="url(#c${id})"/>
-  <circle cx="${x.toFixed(1)}" cy="${ly.toFixed(1)}" r="${lr.toFixed(1)}" fill="none" stroke="${C.ink}" stroke-width="2" opacity="0.5"/>`;
-      }
-      const symY = hasArt ? y + R * 0.30 : y + R * 0.02;
-      const pctY = hasArt ? y + R * 0.62 : y + R * 0.02 + pctSize * 1.35;
-      body += `
-  <text x="${x.toFixed(1)}" y="${symY.toFixed(1)}" text-anchor="middle"
-        font-family="Archivo Black" font-size="${symSize.toFixed(1)}" fill="#ffffff">${esc(ticker)}</text>
-  <text x="${x.toFixed(1)}" y="${pctY.toFixed(1)}" text-anchor="middle"
-        font-family="Archivo Black" font-size="${pctSize.toFixed(1)}" fill="${C.ink}">${esc(label)}</text>`;
-    } else {
-      /* too small for three lines: the ticker alone, centred */
-      body += `
-  <text x="${x.toFixed(1)}" y="${(y + symSize * 0.34).toFixed(1)}" text-anchor="middle"
-        font-family="Archivo Black" font-size="${symSize.toFixed(1)}" fill="#ffffff">${esc(ticker)}</text>`;
-    }
-
-    /* the rank, in the corner of the bubble, so the order is readable */
-    if (R > 52) {
-      body += `<text x="${(x - R * 0.60).toFixed(1)}" y="${(y - R * 0.55).toFixed(1)}" text-anchor="middle"
-        font-family="Archivo Black" font-size="${Math.min(R * 0.22, 26).toFixed(1)}" fill="${C.ink}" opacity="0.85">${i + 1}</text>`;
-    }
+    /* the rank, on the rim, over every bubble: a neighbour used to cover it */
+    const br = Math.max(11, R * 0.15), a = -2.3, qx = x + Math.cos(a) * (R - w), qy = y + Math.sin(a) * (R - w);
+    ranks += `<circle cx="${r1(qx)}" cy="${r1(qy)}" r="${r1(br + 2.5)}" fill="#05080a"/><circle cx="${r1(qx)}" cy="${r1(qy)}" r="${r1(br)}" fill="${hot}"/>`
+      + text(qx, qy + br * 0.37, String(i + 1), { size: br * 1.08, face: 'black', anchor: 'middle', fill: '#04120a' });
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_W}" height="${CARD_H}" viewBox="0 0 ${CARD_W} ${CARD_H}">
-<defs>
-  <radialGradient id="bg" cx="50%" cy="58%" r="78%">
-    <stop offset="0" stop-color="#0c2617"/><stop offset="0.55" stop-color="#07130d"/>
-    <stop offset="1" stop-color="#04060a"/>
-  </radialGradient>
-  ${defs}
-</defs>
-<rect width="${CARD_W}" height="${CARD_H}" fill="url(#bg)"/>
-${halo}
-<text x="${PAD + 20}" y="64" font-family="Archivo Black" font-size="26" fill="#8b98a8" letter-spacing="4">${esc(tag)}</text>
-<text x="${PAD + 20}" y="124" font-family="Archivo Black" font-size="50" fill="#ffffff">${esc(title)}</text>
-<text x="${CARD_W - PAD - 20}" y="124" text-anchor="end" font-family="Archivo Black" font-size="28"
-      fill="#2bd46e" letter-spacing="3">${esc(sub)}</text>
-${body}
-</svg>`;
+  return wrap(defs, back.body + halo + body + ranks + head({ title, sub, when }));
 }

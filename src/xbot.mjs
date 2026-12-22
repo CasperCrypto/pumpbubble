@@ -17,6 +17,7 @@
    ========================================================================== */
 
 import { tfetch } from './tfetch.mjs';
+import { offensive } from './decent.mjs';
 
 export const KEY = 'xbot';
 
@@ -152,7 +153,7 @@ export function credible(t, tf = 'h24', kind = 'pumpfun') {
 }
 
 export function topMovers(tokens, tf = 'h24', n = 5, kind = 'pumpfun') {
-  return (tokens || []).filter(t => credible(t, tf, kind))
+  return (tokens || []).filter(t => credible(t, tf, kind) && !offensive(t.sym) && !offensive(t.name))
     .sort((a, b) => Number(b.pc[tf]) - Number(a.pc[tf]))
     .slice(0, n);
 }

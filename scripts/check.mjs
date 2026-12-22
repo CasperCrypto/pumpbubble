@@ -90,6 +90,23 @@ try {
   fail('image proxy signature check', e.message);
 }
 
+/* ------------------------------------------------------- share cards */
+/* The picture under every shared link. A cold one used to answer 502, and
+   nothing said so: a preview that fails is simply missing on X. */
+await Promise.all([['a leaderboard card', 'kind=table&source=smart&tf=h24'], ['a bubble card', 'kind=bubbles&source=pumpfun&tf=h24']].map(async ([name, q]) => {
+  try {
+    const t = Date.now();
+    const res = await get('/api/card?' + q, 30000);
+    const type = res.headers.get('content-type') || '';
+    const b = new Uint8Array(await res.arrayBuffer());
+    res.status === 200 && type === 'image/png' && b[1] === 0x50 && b.length > 50_000
+      ? pass(name, `${Math.round(b.length / 1024)} KB in ${((Date.now() - t) / 1000).toFixed(1)}s`)
+      : fail(name, `HTTP ${res.status} ${type}, ${b.length} bytes — shared links have no picture`);
+  } catch (e) {
+    fail(name, e.message);
+  }
+}));
+
 /* ------------------------------------------------------------- boosts */
 try {
   const res = await get('/api/boosts');

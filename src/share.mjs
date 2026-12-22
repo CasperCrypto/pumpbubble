@@ -13,8 +13,9 @@ import { altGateways } from './core.mjs';
    map — never a bare image, which is a dead end for a visitor.
    ========================================================================== */
 
-import { buildCardSvg, buildBoardSvg, pctLabel, mcapLabel, TF_LABEL } from './card.mjs';
-import { buildBubbleSvg, seedFor } from './bubblecard.mjs';
+import { pctLabel, mcapLabel, TF_LABEL } from './card.mjs';
+import { webpToPng } from './webp.mjs';
+import { decentName } from './decent.mjs';
 
 /* base64 for a byte array. String.fromCharCode(...buf) on a megabyte of image
    overflows the argument stack, so it goes in chunks. */
@@ -40,9 +41,10 @@ export function upstreamImg(t) {
   return /^https?:\/\//i.test(img) ? img : '';
 }
 
-/* What the rasteriser can actually decode. resvg-wasm 2.6.2 does not do WebP
-   or AVIF, and it fails the way an image library fails inside an SVG: no
-   error, no logo, just the space where one should be. */
+/* What the rasteriser can actually decode. resvg-wasm does not do WebP (nor
+   does its newest alpha, tried 2026-12-22) or AVIF, and it fails the way an
+   image library fails inside an SVG: no error, no logo, just the space where
+   one should be. WebP is read by our own decoder (src/webp.mjs). */
 const OK_TYPE = /^image\/(png|jpeg|jpg|gif)$/;
 
 /* **The content type is not the truth; the first bytes are.** Every art host
@@ -72,12 +74,11 @@ export function preferReadable(url) {
 /* One list, in core.mjs, because the image proxy needs the same one. */
 export { altGateways } from './core.mjs';
 
-/* WebP is a third of the art on a live top ten and the rasteriser cannot read
-   a byte of it. Decoding it in the Worker would mean a dependency, and this
-   project has one already and wants no more, so the conversion is rented:
-   wsrv.nl re-encodes a public image to PNG. What is sent is a URL that is
-   already public, the request is for a share card only — never the map — and
-   a failure is the same outcome as today, which is no logo. */
+/* The last resort, for a format nothing here reads (AVIF) or a WebP our decoder
+   refuses: wsrv.nl re-encodes a public image to PNG. It carried every WebP
+   until 2026-12-23, and it counts requests per address, which Cloudflare's
+   Workers share — six pictures of ten were missing from a live card. What is
+   sent is a URL that is already public, for a share card only, never the map. */
 const WSRV = 'https://wsrv.nl/';
 export function toReadableUrl(url, px = 256) {
   return WSRV + '?url=' + encodeURIComponent(String(url))
@@ -132,7 +133,7 @@ const MAX_ART = 3_000_000;
    because a card of ten bubbles with four blanks in it is not the product.
    Three things go wrong and each has one answer:
 
-     1. the host serves WebP           → re-encode it (see toReadableUrl)
+     1. the host serves WebP           → decode it here (src/webp.mjs)
      2. the IPFS gateway is rate limited → ask a different one
      3. the type header is wrong        → believe the bytes (see sniffType)
 
@@ -155,9 +156,12 @@ export async function logoDataUri(t, via = null) {
   }
   if (!got) return null;
 
+  if (got.type === 'image/webp') {
+    try { got = { type: 'image/png', buf: await webpToPng(got.buf, 420) }; } catch { /* below */ }
+  }
   if (!OK_TYPE.test(got.type)) {
-    /* WebP, AVIF, or something we cannot name: pump.fun's own optimizer for
-       art it hosts, then rent the conversion. */
+    /* AVIF, a broken WebP, or something we cannot name: pump.fun's own optimizer
+       for art it hosts, then rent the conversion. */
     let conv = null;
     const own = pumpOptimizerUrl(raw);
     if (own) conv = await grab(own, 8000);
@@ -166,48 +170,6 @@ export async function logoDataUri(t, via = null) {
     got = conv;
   }
   return 'data:' + got.type + ';base64,' + b64(got.buf);
-}
-
-/* Build the SVG for a token in one window, or null when that window has no
-   measured value. Absent is not zero: a card reading +0.00% because we never
-   had a 30-day figure is a fabricated screenshot with our domain on it. */
-export async function cardSvgFor(t, tf, via = null) {
-  const pct = t && t.pc ? t.pc[tf] : null;
-  if (pct == null || !Number.isFinite(Number(pct))) return null;
-  return buildCardSvg({
-    sym: t.sym, name: t.name, pct, tf, mcap: t.mcap,
-    logo: await logoDataUri(t, via),
-  });
-}
-
-/* The ranked card for a set of tokens. Art is fetched in parallel because it
-   is five round trips to five different hosts and they are the whole latency. */
-export async function boardCardSvgFor(tokens, tf, title, sub, via = null) {
-  const list = (tokens || []).slice(0, 5);
-  if (!list.length) return null;
-  const rows = await Promise.all(list.map(async t => ({
-    sym: t.sym, pct: t && t.pc ? t.pc[tf] : null, mcap: t.mcap,
-    logo: await logoDataUri(t, via),
-  })));
-  if (!rows.some(r => r.pct != null && Number.isFinite(Number(r.pct)))) return null;
-  return buildBoardSvg({ rows, title, sub });
-}
-
-/* The generative card: the top ten as a bubble field. Ten logos from ten
-   different hosts, so they are fetched together — they are the whole latency,
-   exactly as on the five-row card. A logo that does not answer is not an
-   error; that bubble simply wears its ticker. */
-export async function bubbleCardSvgFor(tokens, tf, { title, sub, seed, via = null } = {}) {
-  const list = (tokens || []).slice(0, 10);
-  if (list.length < 3) return null;
-  const rows = await Promise.all(list.map(async t => ({
-    sym: t.sym, pct: t && t.pc ? t.pc[tf] : null, mcap: t.mcap,
-    label: t.cardLabel, title: t.cardTitle, up: t.cardUp,
-    logo: await logoDataUri(t, via),
-  })));
-  if (rows.filter(r => r.label || (r.pct != null && Number.isFinite(Number(r.pct)))).length < 3) return null;
-  try { return buildBubbleSvg({ rows, title, sub, seed }); }
-  catch { return null; }
 }
 
 const esc = s => String(s == null ? '' : s)
@@ -266,7 +228,7 @@ export function sharePage({ origin, t, tf, pct, cardUrl, mapUrl, tweetUrl }) {
   const cap = mcapLabel(t.mcap);
   return page({
     title: '$' + t.sym + ' ' + label + ' · ' + (TF_LABEL[tf] || '') + ' — pumpbubble.fun',
-    desc: [t.name, cap ? 'Market cap ' + cap : null,
+    desc: [decentName(t.name), cap ? 'Market cap ' + cap : null,
            'Live bubble map of pump.fun and the whole market.'].filter(Boolean).join(' · '),
     canonical: origin + '/s/' + encodeURIComponent(t.mint || t.sym),
     cardUrl, mapUrl, tweetUrl,

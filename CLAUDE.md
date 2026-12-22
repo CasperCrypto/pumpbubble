@@ -1105,12 +1105,9 @@ and Node's built-in `fetch` 403 with Cloudflare `rule_id 0.07` — identical hea
 fingerprint, not anything a header can fix. From the deployed Worker all three periods answered 200.
 The project rule held again: an upstream is tested from the Worker or it has not been tested.
 
-**Avatars go through pump.fun's own image optimizer.** pump.fun serves profile pictures as WebP,
-which resvg cannot decode, and wsrv.nl answers **400** to that host — so the first share card had
-two avatars out of ten. `pump.fun/_next/image?url=…&w=256&q=75`, asked with an Accept that does not
-list WebP, returns the same picture as JPEG: first-party, and now the first conversion step for any
-pump.fun-hosted art in `logoDataUri` (token cards benefit too). **`q=75` exactly** — current Next.js
-answers 400 to any quality it was not configured for, which is what `q=80` did. Ten of ten after.
+**Avatars pump.fun hosts can also be asked of its own image optimizer**
+(`pump.fun/_next/image?url=…&w=256&q=75`, `q=75` exactly, any other quality answers 400): the same
+picture as JPEG. It is the fallback since `src/webp.mjs` reads their WebP itself.
 
 **Ready posts.** The Share top 10 popup writes the post too: an editable box with the text, an X
 character count (links weigh 23, emoji 2), Copy post, and Post on X pre-filled with exactly what is
@@ -1184,14 +1181,10 @@ traders in tables too"). `renderTraderTable()` inside the same `#smTable`: rank,
 what they hold, and pump.fun's own rank for the same wallet. On a phone it is rank, trader, banked,
 total. The 24H / 1W / 1M pills still pick the board.
 
-**The share card for both views is a leaderboard, not bubbles** (`src/tablecard.mjs`,
-`/api/card?kind=table&source=smart*|traders-*`). A picture of ten people and their amounts is what
-the people on it repost; ten circles could carry one number each. Rows are the same `pickTen()` as
-every top-ten card; smart money ranks by `heat` so the card and the table agree. Traders read
-BANKED / OPEN / TOTAL with a dash, not a zero, where pump.fun gave nothing; holdings read HELD BY /
-the pill's window / MCAP. The window label sits on the tag line, not beside the title: Archivo Black
-capitals average ~0.7em, not the 0.62 the mixed-case estimate uses, and the first render ran the
-title into it. `/s/top10` and the popup switch to `kind=table` for these sources on their own.
+**The share card for both views is a podium and a list** (`/api/card?kind=table&source=smart*|traders-*`,
+see "Share cards"). A picture of ten people and their amounts is what the people on it repost; ten
+circles could carry one number each. Rows are the same `pickTen()` as every top-ten card; smart money
+ranks by `heat` so the card and the table agree.
 
 **On a phone both tables are lists** (≤700px): rank, picture, name with its second line at full
 width, and one right-hand column with the two numbers that matter stacked — market cap over the 24h
@@ -2024,66 +2017,66 @@ ask, and first messages for the operator to send — is `docs/partners.md`. Comp
 per second that nobody reads), io.net (prices; grant if Launch Studio runs on their GPUs), Ornn (a
 display licence), trade.xyz / Hyperliquid (builder fees).
 
-## The generative card
+## Share cards: one look, five drawings (redrawn 2026-12-22)
 
-`src/bubblecard.mjs`, `/api/card?kind=bubbles`, the page at `/s/top10`, and the **Share top 10**
-button on the tabs whose top ten is a claim (trending, pump.fun, majors, stocks, robinhood, base —
-not the flow views, whose venues have no ticker and no logo).
+Asked for as "better design for cards, like a top 3 podium and the rest a list". Every generated
+picture now comes from one kit, `src/cardkit.mjs`: the lit room, the token's or person's picture as a
+glass bubble, the P bubble and pumpbubble.fun in the corner, sentence-case titles, and text that is
+**measured** (`measure()`, the fonts' own advance widths in `src/cardfont.mjs`), shrunk, then cut with an
+ellipsis — so no line runs into the next. `scripts/podiumcard.test.mjs` measures every line of every
+board, with forty-W names too.
 
-The five-row card answers "who moved". This one answers "what does the site look like": the top ten
-drawn the way the map draws them — packed bubbles, sized by rank, coloured by direction, logo above
-the ticker above the percentage. A post then carries a picture of the product.
+| card | drawing | asked for as |
+|---|---|---|
+| traders, callers, KOLs, smart money, top movers | `podiumcard.mjs`: three on a podium, 4–10 as a list | `kind=table`, `kind=board` |
+| a tab's top ten | `bubblecard.mjs`: packed bubbles, ticker and move at the foot, rank on the rim | `kind=bubbles` |
+| one token | `tokencard.mjs` | `mint=` / `sym=` |
+| a buy, in a Telegram group | `buycard.mjs` | the bot |
 
-The background is the bubbles' own light: three translucent rings behind each one, emitted before
-any body so a neighbour's halo never washes over a bubble already drawn. Free-floating glow blobs
-were tried first and read as wallpaper the bubbles happened to sit on.
+- **What a card says is decided in `cardspecs.mjs`**, plain data with no drawing in it; the tests for
+  "a dash, not a zero" and for dates are there.
+- **People wear gold, silver and bronze. Coins never do** (they wear green or red): on the map gold
+  means somebody paid. A whale's buy card is the one other gold thing, in its own group.
+- **The date is when the board was read**, and a KOL card says when the call records were read if that is
+  over three days ago.
+- **Two fonts**: Archivo Black for the figure and the title, Archivo SemiBold (41 KB) for the rest. Both
+  must be passed to resvg as bytes; one missing draws as nothing. `scripts/card-assets.py` builds the
+  second font, the widths and the mark.
+- **Drawn in the `CardDO`** (`src/cardrender.mjs`), object `share`; the buy bot's is `cards`, so a link
+  going round never holds up an alert. A cold Smart money or Trending link used to answer **502, "Too many
+  subrequests"** (the feed and ten pictures in one 50-call request) or 503 on CPU, and X showed no picture.
+  The request now sends only the spec; without the object it draws in place. A picture gets 4.5 s
+  (`ART_MS`), and a card with one missing is kept a minute instead of ten. `CARD_LOOK` in api.mjs is
+  the cache version: bump it when a design changes. `scripts/check.mjs` asks for two cards.
+- **WebP is read by our own decoder** (`src/webp.mjs`, `webptables.mjs`): most coin art is WebP, resvg reads
+  none (its newest alpha neither), and wsrv.nl, which converted it, counts requests per address, which
+  Cloudflare shares — six pictures of ten were missing on a live card. Lossy, lossless, alpha, the first
+  frame of an animation; checked bit for bit against libwebp (`scripts/webp.test.mjs`). wsrv.nl is left for
+  AVIF.
+- **No slurs on a picture of ours** (`src/decent.mjs`). Printing full names put a racial slur on a Top
+  movers card in the first hour. A slur in the name: the name is left off. In the ticker: no card. The X
+  poster skips both. The map still shows the coin.
+- The operator's hide list applies to every card and share page.
 
-**Generative, not random.** `seedFor()` is the tickers plus the *hour*. The same ten in the same
-hour is always the same picture — which is what lets the edge cache it, and what stops one link
-showing two pictures of one fact — and the next hour, or one change in the ten, recomposes the
-whole field: positions, radii jitter and the glow blobs behind them. The cache key is the seed, so
-cache and composition cannot disagree.
+**The bubble card is generative, not random.** `seedFor()` is the tickers plus the *hour*: the same ten in
+the same hour is always the same picture, which is what lets the edge cache it, and the cache key is the
+seed. Packing is a seeded relaxation, then **a spread pass** that scales positions only, never radii and
+never below 1, each axis on its own: it can separate bubbles but never push one through another. The
+Compute tab's card is its tokens, not the chip makers.
 
-Packing is a seeded relaxation (push apart, pull to the middle, clamp), then **a spread pass**,
-because relaxation leaves the cluster compact in the middle of a 1.9:1 letterbox with a third of
-the card empty. The spread scales *positions only, never radii, and never below 1*, on each axis
-independently: every pair of centres moves further apart, so it can separate bubbles but can never
-push one through another. One factor for both axes fills the tight axis and leaves the wide one
-short, which is the axis the eye reads.
+**Finding the art** (`logoDataUri` in share.mjs). **The bytes are the truth, not the header**
+(`sniffType`): an IPFS gateway answers 429 as `text/plain`, and real PNGs arrive with no type. **Ask nicely
+first** (`preferReadable`): DexScreener's `format=auto` becomes `format=png`. **A CID is on every gateway**
+(`altGateways`, in core.mjs so the image proxy shares it).
 
-Two things had to be solved that the row card never faced:
+**A cached failure is worse than no cache, and this one lasted a week.** The image proxy fetched with
+`cf: { cacheEverything: true }`, which caches by status as well as body, so one 429 from an IPFS gateway
+was served for the whole `IMG_TTL`: $JEANPHIL and $Replicate wore letters **on the map** for days while
+their art sat one gateway away. Now only an actual image counts as a hit, and the outbound fetch uses
+`cacheTtlByStatus`.
 
-- **Text has to fit inside a circle.** There is no way to measure a string in the Worker, so
-  `fitSize()` solves the size from Archivo Black's ~0.62em average advance against the chord at the
-  height each line sits on. Without it `$SCHRÖDINGER` ran a hundred pixels past its rim and across
-  its neighbours at the size that suits `$SOL`.
-- **Art is harder than it looks, and three separate things were breaking it.** resvg-wasm 2.6.2
-  decodes PNG, JPEG and GIF — not WebP or AVIF — and it fails the way an image library fails inside
-  an SVG: no error, no logo, just the committed space. On a live top ten **five of ten served
-  `image/webp`**. This was never a new-card bug: the single-token and five-row cards had it too.
-
-  The pipeline in `logoDataUri` now answers each cause once. **The bytes are the truth, not the
-  header** (`sniffType`): an IPFS gateway returns `text/plain` on a 429 with a sentence in the body
-  and plenty of real PNGs with no type at all, so sniffing both rescues the mislabelled and refuses
-  the error pages. **Ask nicely first** (`preferReadable`): DexScreener's CMS takes `format=auto`,
-  which means "whatever the caller accepts" and answers WebP to anything modern — `format=png` is
-  the same image, free, no third party. **A CID is on every gateway** (`altGateways`, in core.mjs
-  so the image proxy shares it). **And WebP is rented out**: wsrv.nl re-encodes a public image to
-  PNG, for share cards only, never the map, and a failure is the same outcome as before, no logo.
-  A bubble with no art draws no ring at all, moving its two lines up into the space instead.
-
-- **A cached failure is worse than no cache, and this one lasted a week.** The image proxy fetched
-  with `cf: { cacheEverything: true }`, which caches by status as well as body, so a single 429 from
-  a rate-limited IPFS gateway was stored under that image's URL — and `cache.match` returns before
-  any fallback can run, so every later request served the 429 for the whole `IMG_TTL`. $JEANPHIL and
-  $Replicate wore letter avatars **on the map** for days while their art sat one gateway away
-  answering in 300ms. Now only an actual image counts as a hit, and the outbound fetch uses
-  `cacheTtlByStatus` so an error is never what the edge remembers. Measured after: 12 of 12 tokens'
-  art served, none missing.
-
-A row whose window was never measured is not drawn, the same rule as everywhere else; under three
-measured rows and the route 404s and the page redirects to the map rather than publishing a top ten
-we could not fill.
+A row whose window was never measured is not drawn; under three rows the route 404s and the page
+redirects to the map.
 
 ## The rail moves
 
@@ -2654,7 +2647,7 @@ copy of it: two gold $MAC bubbles, one of them carrying no data.
 ## Share cards and the X poster
 
 `/s/<mint>` or `/s/<TICKER>` is a share link. Crawlers get Open Graph tags pointing at
-`/api/card`, which returns a PNG built from `src/card.mjs` and rasterised by `src/png.mjs`.
+`/api/card`, a PNG (drawings: "Share cards" above; rasterised by `src/png.mjs`).
 People get a small page with the card and a way through to the map, because an image alone is a
 dead end for a visitor.
 
@@ -2662,7 +2655,7 @@ dead end for a visitor.
 rasteriser into the Worker: `@resvg/resvg-wasm`, ~2.4MB, the only real dependency this project has.
 It is instantiated lazily, on the first card rather than at startup, and the homepage was measured
 before and after at 0.22s to confirm nothing else pays for it. **A Worker has no system fonts** —
-Archivo Black is compiled in as bytes via a `[[rules]] type = "Data"` entry. Without it every
+the two Archivo faces are compiled in as bytes via a `[[rules]] type = "Data"` entry. Without them every
 string rasterises to nothing at all, silently, and the card still returns 200.
 
 **A window with no measured value gets no card.** `/api/card` 404s and `/s/` redirects to the map.
@@ -3305,7 +3298,7 @@ of small ones), the money, what was swapped, market cap, **new holder or how muc
   as a multipart `sendPhoto` (`tgUpload`); the art is kept an hour per URL in the object.
 - **A card is never a missed buy**: no renderer, a failed render, or Telegram refusing the upload all
   fall back to the text alert (`scripts/buycard.test.mjs` drives each path against a fake Telegram).
-- One font, no emoji on the image (Archivo Black has none) — badges are drawn shapes; a ticker the
+- No emoji on the image (the fonts have none) — badges are drawn shapes; a ticker the
   font cannot draw becomes `$TOKEN`, every string is escaped.
 
 **Standard format first; bubble posts later.** The buy alert's facts are deliberately the ones the
