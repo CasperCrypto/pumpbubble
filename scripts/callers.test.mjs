@@ -209,6 +209,21 @@ console.log('\nsaving — the object is recycled between ticks, so what is saved
   ok('callers with a record are written first', saved.callers.every(p => p.stats || p.board) ? '' : (no('priority'), ''));
 }
 
+console.log('\ntoday’s boards survive a full book');
+{
+  /* 2026-12-22: more than a thousand callers carried a placement from some old
+     board, all seen since, and the save dropped people on the newest one */
+  const b = new CallerBook(), w = i => addr(i);
+  const row = i => ({ walletAddress: w(i), username: 'u' + i, rank: i + 1, realizedPnlUsd: 90000 - i });
+  for (let k = 0; k < 12; k++) b.seedBoard(Array.from({ length: 100 }, (_, i) => row(1000 + k * 100 + i)), 'daily', NOW - (20 - k) * 864e5);
+  for (const p of b.callers.values()) p.seenAt = NOW;
+  b.seedBoard(Array.from({ length: 100 }, (_, i) => row(i)), 'daily', NOW);
+  const back = CallerBook.from(JSON.parse(JSON.stringify(b.toJSON(NOW))));
+  is('all hundred rows of the latest read come back', back.tradersBoard('daily').rows.length, 100);
+  is('so the #100 is known', back.boardCuts().daily, 90000 - 99);
+  is('a placement from an old read is forgotten', [...back.callers.values()].filter(p => p.board).length, 100);
+}
+
 console.log('\nbanked while holders were under water');
 {
   const c = shapeCall(row({ held: 0, heldUsd: 0, realized: 400, mcapCall: 100_000, mcapNow: 40_000 }), NOW);

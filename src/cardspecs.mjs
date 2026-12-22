@@ -87,23 +87,23 @@ export function boardSpec(srcId, top, tf, { at = Date.now(), title = '' } = {}) 
   }
 
   if (srcId.startsWith('kols')) {
-    /* the payouts are read every half hour, the call records far less often:
-       when those are old, the card says so beside them */
-    const read = mid(top.map(t => t.kol && t.kol.histAt));
+    /* the payouts are read every half hour, the call records less often: when
+       those are old, the card says so beside them */
+    const read = mid(top.map(t => t.kol && t.kol.recAt));
     const old = read && at - read > 3 * 864e5 ? day(read) : '';
     return {
       kind: 'podium', people: true,
       title: 'Top paid KOLs on pump.fun',
-      sub: 'What pump.fun paid them for callouts' + (old ? '. Records of their last 100 calls read ' + old : ', and how their last 100 calls did'),
+      sub: 'What pump.fun paid them for callouts' + ', and what the people who bought through them made' + (old ? ' (read ' + old + ')' : ''),
       when: when({ all: 'all', '1m': 'monthly', '1w': 'weekly', '1d': 'daily' }[period] || 'all', at),
-      hero: 'PAID', side: 'IF HELD',
+      hero: 'PAID', side: 'FOLLOWERS',
       rows: top.map(t => {
-        const k = t.kol || {};
+        const k = t.kol || {}, made = k.tails > 0 ? k.tailPnl : null;
         return {
           ...base(t), v: k.paid, hero: { text: usd(k.paid), color: C.up },
-          side: { text: times(k.medNow), color: !has(k.medNow) ? C.dim : k.medNow >= 1 ? C.up : C.dn },
-          stats: [{ label: 'Median peak', text: times(k.medPeak) },
-            { label: 'If held', text: times(k.medNow), color: !has(k.medNow) ? C.dim : k.medNow >= 1 ? C.up : C.dn },
+          side: { text: signedUsd(made), color: tone(made) },
+          stats: [{ label: 'Followers made', text: signedUsd(made), color: tone(made) },
+            { label: 'Calls that hit 2×', text: has(k.hit2) ? Math.round(k.hit2 * 100) + '%' : '—' },
             { label: 'Followers', text: people(k.followers) }],
           note: has(k.followers) ? people(k.followers) + ' followers' : '',
         };

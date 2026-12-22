@@ -4,6 +4,7 @@
    both provide, so there is exactly one implementation of every route.
    ========================================================================== */
 
+import { ownTf } from './traders.mjs';
 import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
 import { sponsoredDm } from './audience.mjs';
@@ -243,10 +244,10 @@ const TEN_SHARE = {
   'smart-daily': 'What today\u2019s top pump.fun traders are holding',
   'smart-weekly': 'What this week\u2019s top pump.fun traders are holding',
   'smart-monthly': 'What this month\u2019s top pump.fun traders are holding',
-  'kols-all': 'Who pump.fun pays to call coins — and what their calls did for followers',
-  'kols-1m': 'Who pump.fun paid to call coins this month — and what their calls did for followers',
-  'kols-1w': 'Who pump.fun paid to call coins this week — and what their calls did for followers',
-  'kols-1d': 'Who pump.fun paid to call coins today — and what their calls did for followers',
+  'kols-all': 'Who pump.fun pays to call coins — and what their followers made',
+  'kols-1m': 'Who pump.fun paid to call coins this month — and what their followers made',
+  'kols-1w': 'Who pump.fun paid to call coins this week — and what their followers made',
+  'kols-1d': 'Who pump.fun paid to call coins today — and what their followers made',
   'callers-daily': 'The best callers on pump.fun today — by how often their calls reach 2×',
   'callers-weekly': 'The best callers on pump.fun this week — by how often their calls reach 2×',
   'callers-monthly': 'The best callers on pump.fun this month — by how often their calls reach 2×',
@@ -681,8 +682,8 @@ async function callersSnapshot(ctx, win) {
   };
 }
 /* KOLs as people rows (src/kols.mjs): pump.fun's payout board, in its own
-   order, with each KOL's followers and the record of their last hundred calls
-   joined on. `mcap` is what pump.fun paid, so a size-sorted view agrees. */
+   order, with each KOL's followers, their record in the same period and what
+   the people who bought through their calls made joined on. `mcap` is what pump.fun paid, so a size-sorted view agrees. */
 async function kolsSnapshot(ctx, period) {
   const d = await callersRead(ctx, 'kols', { period });
   const tokens = [];
@@ -695,9 +696,8 @@ async function kolsSnapshot(ctx, period) {
       /* the window actually served — a missing one falls back to all-time */
       grad: true, solid: true, flags: [], copies: 1, boost: 0, via: 'kol', rank: r.rank, period: (d && d.period) || period,
       kol: { paid: r.paid, payouts: r.payouts, perPayout: r.perPayout, lastPaidAt: r.lastPaidAt, followers: r.followers,
-        n: r.n, avgMcap: r.avgMcap, medMcap: r.medMcap, under100k: r.under100k, medPeak: r.medPeak, avgPeak: r.avgPeak,
-        hit2: r.hit2, medNow: r.medNow, inProfit: r.inProfit, firstAt: r.firstAt, lastAt: r.lastAt,
-        histAt: r.histAt || 0, trading: r.trading || null },
+        n: r.n, medPeak: r.medPeak, avgPeak: r.avgPeak, hit2: r.hit2, tails: r.tails, tailPnl: r.tailPnl,
+        recAt: r.recAt || 0, trading: r.trading || null },
     });
   }
   const st = d && d.status;
@@ -705,7 +705,7 @@ async function kolsSnapshot(ctx, period) {
     ts: Date.now(), sol: 0, count: tokens.length, enriched: tokens.length, withArt: tokens.filter(t => t.img).length,
     sampleArt: '', solid: tokens.length, signed: true, source: 'kols-' + period, sourceLabel: 'KOLs', boostable: false,
     tokens,
-    kols: st ? { at: d.at || 0, earners: d.total || 0, withRecord: st.withHist, withProfile: st.withProfile,
+    kols: st ? { at: d.at || 0, earners: d.total || 0, withRecord: st.withRec, withProfile: st.withProfile,
       lastOk: st.lastOk, lastError: String(st.lastError || '').slice(0, 120), backoffS: Math.round((st.backoff || 0) / 1000),
       summary: d.summary || null,
       /* the #100 banked profit on each PnL board's latest read (bounds for the comparison) */
@@ -2194,10 +2194,12 @@ export async function handle(req, ctx) {
       const limited = rateLimit(req, 'card', 60, 60_000);
       if (limited) return limited;
 
-      const tf = url.searchParams.get('tf') || 'h24';
-      if (!TF_LABEL[tf]) return json({ ok: false, error: 'unknown timeframe' }, 400);
       const kind = url.searchParams.get('kind') || '';
       const srcId = BOARD_SRC[url.searchParams.get('source') || { table: 'smart', bubbles: 'trending', board: 'pumpfun' }[kind]];
+      /* a trading board measures its own window and no other, so a link that
+         names none means that one: asked for 24 hours, the week had no rows */
+      const tf = url.searchParams.get('tf') || ownTf(srcId);
+      if (!TF_LABEL[tf]) return json({ ok: false, error: 'unknown timeframe' }, 400);
       const isBoard = srcId && /^(smart|traders|callers|kols)/.test(srcId);
 
       /* The leaderboards — people by money or by record, coins by who holds
@@ -2296,8 +2298,8 @@ export async function handle(req, ctx) {
     }
 
     if (path === '/s/top10') {
-      const tf = url.searchParams.get('tf') || 'h24';
       const srcId = BOARD_SRC[url.searchParams.get('source') || 'trending'];
+      const tf = url.searchParams.get('tf') || ownTf(srcId);
       if (!TF_LABEL[tf] || !srcId) return Response.redirect(url.origin + '/', 302);
 
       const snap = await snapshot(ctx, sourceOf(srcId));
@@ -2309,7 +2311,7 @@ export async function handle(req, ctx) {
       const q = 'kind=' + (srcId.startsWith('smart') || srcId.startsWith('traders') || srcId.startsWith('callers') || srcId.startsWith('kols') ? 'table' : 'bubbles')
         + '&source=' + srcId + '&tf=' + tf;
       const desc = srcId.startsWith('kols')
-        ? top.slice(0, 5).map(t => (t.xh ? '@' + t.xh : t.sym) + ' ' + (mcapLabel(t.kol.paid) || '$0') + (t.kol.medNow != null ? ', holders ' + (+t.kol.medNow).toFixed(2) + '×' : '')).join(' · ')
+        ? top.slice(0, 5).map(t => (t.xh ? '@' + t.xh : t.sym) + ' ' + (mcapLabel(t.kol.paid) || '$0') + (t.kol.tails > 0 && t.kol.tailPnl != null ? ', followers ' + (t.kol.tailPnl < 0 ? '−' : '+') + (mcapLabel(Math.abs(t.kol.tailPnl)) || '$0') : '')).join(' · ')
         : srcId.startsWith('callers')
         ? top.slice(0, 5).map(t => (t.xh ? '@' + t.xh : t.sym) + ' ' + Math.round((t.caller.hit2 || 0) * 100) + '% hit 2\u00d7').join(' · ')
         : srcId.startsWith('traders')

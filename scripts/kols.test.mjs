@@ -6,9 +6,8 @@
    What is pinned:
      - a payout row keeps its Solana wallet even when pump.fun lists an EVM
        one first, and is dropped only when it names nobody;
-     - the last hundred calls become medians, averages and shares that a
-       single moonshot cannot fake (median vs average), perp calls left out,
-       a call with no peak yet still counted where it can be;
+     - pump.fun's caller stats become one record per payout window, and a
+       figure it did not send stays unknown;
      - an empty payout answer never replaces a board;
      - records are fetched coldest-first, best-paid first, and not again for
        six hours; a 429 stops the tick and backs off;
@@ -16,8 +15,8 @@
      - the board joins followers and records onto pump.fun's own order.
    ========================================================================== */
 
-import { KolBook, shapePayout, shapeProfile, shapeHistory, pollKols, withKols, median, boardSummary, spearman, tradingOf, paidWallets,
-  PAYOUTS, listUrl, userUrl, KOL_PERIODS, KOL_PER_TICK, KOL_WARM, HIST_TTL, PAY_EVERY } from '../src/kols.mjs';
+import { KolBook, shapePayout, shapeProfile, shapeRecord, pollKols, withKols, median, boardSummary, spearman, tradingOf, paidWallets,
+  PAYOUTS, userUrl, KOL_PERIODS, KOL_PER_TICK, KOL_WARM, REC_TTL, PAY_EVERY } from '../src/kols.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -52,30 +51,25 @@ console.log('\nshapes');
   is('missing followers is unknown', shapeProfile({}).followers, null);
 }
 
-console.log('\nthe last hundred calls');
+console.log('\nthe record, window by window');
+/* callout-stats as pump.fun sends it — cupsey's, 2026-12-22, trimmed */
+const stats = (o = {}) => ({
+  daily: { totalCallouts: 11, medianMultiple: 2.5, averageMultiple: 13.7, twoXPercent: 72.7, tailCohort24h: 6000, tailPnl24hUsd: 62000 },
+  weekly: { totalCallouts: 20, medianMultiple: 2.9, averageMultiple: 5, twoXPercent: 80, tailCohort24h: 11000, tailPnl24hUsd: -15000 },
+  monthly: { totalCallouts: 70, medianMultiple: 3.18, averageMultiple: 6.74, twoXPercent: 81.4, tailCohort24h: 27878, tailPnl24hUsd: -187480.59 },
+  allTime: { totalCallouts: 309, medianMultiple: 3.4, averageMultiple: 7, twoXPercent: 83.5, tailCohort24h: 54000, tailPnl24hUsd: -296000 },
+  computedAt: '2026-12-22T22:17:41.754Z', ...o });
 {
-  const calls = [
-    { marketCap: 50_000, maxMultiplier: 1.2, multiple: 0.4, createdAt: NOW - 5e6 },
-    { marketCap: 80_000, maxMultiplier: 2.0, multiple: 0.9, createdAt: NOW - 4e6 },
-    { marketCap: 200_000, maxMultiplier: 2.5, multiple: 1.5, createdAt: NOW - 3e6 },
-    { marketCap: 1_000_000, maxMultiplier: 3.0, multiple: 1.1, createdAt: NOW - 2e6 },
-    { marketCap: 4_000_000, maxMultiplier: 41.3, multiple: 0.2, createdAt: NOW - 1e6 },   // the moonshot
-    { marketCap: 0, maxMultiplier: 9, multiple: 9, perp: { side: 'long' }, createdAt: NOW },   // a perp call
-  ];
-  const h = shapeHistory({ callouts: calls });
-  is('perp calls are left out', h.n, 5);
-  near('average market cap at the call', h.avgMcap, (50_000 + 80_000 + 200_000 + 1_000_000 + 4_000_000) / 5);
-  near('share under $100k', h.under100k, 2 / 5);
-  near('median peak ignores the moonshot', h.medPeak, 2.5);
-  near('the average does not', h.avgPeak, (1.2 + 2 + 2.5 + 3 + 41.3) / 5);
-  near('2× hit rate counts 2.0 as a hit', h.hit2, 4 / 5);
-  near('median now — what a holder has', h.medNow, 0.9);
-  near('share above the call price now', h.inProfit, 2 / 5);
-  is('span of the calls', [h.firstAt, h.lastAt], [NOW - 5e6, NOW - 1e6]);
-  is('no calls is a record of nothing, not zeros', shapeHistory({ callouts: [] }), { n: 0 });
-  is('a malformed answer is nothing', shapeHistory(null), { n: 0 });
-  const missing = shapeHistory({ callouts: [{ marketCap: 10_000 }, { marketCap: 20_000, maxMultiplier: 3, multiple: 2 }] });
-  is('a call with no peak yet counts toward size, not toward the multiples', [missing.n, missing.medPeak, missing.hit2], [2, 3, 1]);
+  const r = shapeRecord(stats());
+  is('one record per payout window', Object.keys(r).sort(), ['1d', '1m', '1w', 'all']);
+  is('all time is all time', [r.all.n, r.all.medPeak, r.all.tails, r.all.tailPnl], [309, 3.4, 54000, -296000]);
+  near('a percentage becomes a share', r['1m'].hit2, 0.814);
+  const quiet = shapeRecord(stats({ daily: { totalCallouts: 0, medianMultiple: 0, twoXPercent: 0, tailCohort24h: 0, tailPnl24hUsd: 0 } }))['1d'];
+  is('no calls today: no rate, no peak, no result — never zeros', quiet, { n: 0, medPeak: null, avgPeak: null, hit2: null, tails: 0, tailPnl: null });
+  is('nobody bought through them: no result', shapeRecord({ weekly: { totalCallouts: 4, twoXPercent: 0, tailCohort24h: 0, tailPnl24hUsd: 0 } })['1w'].tailPnl, null);
+  is('...and a 2× rate of zero is a rate', shapeRecord({ weekly: { totalCallouts: 4, twoXPercent: 0 } })['1w'].hit2, 0);
+  is('a missing result is unknown, not nil', shapeRecord({ weekly: { totalCallouts: 4, tailCohort24h: 9 } })['1w'].tailPnl, null);
+  is('an empty answer is no record', [shapeRecord({}), shapeRecord(null)], [null, null]);
   is('median of an even list', median([1, 2, 3, 10]), 2.5);
   is('median of nothing', median([]), null);
 }
@@ -89,10 +83,10 @@ console.log('\nthe book');
   is('total earners kept', kb.boards.all.total, 812);
   is('everyone on the board is someone to read', kb.people.size, 4);
   is('the best paid are read first', kb.needed(NOW, 2), [sol(0), sol(1)]);
-  kb.applyHistory(sol(0), { callouts: [{ marketCap: 1e6, maxMultiplier: 3, multiple: 1.2 }] }, NOW);
+  kb.applyRecord(sol(0), stats(), NOW);
   kb.applyProfile(sol(0), { followers: 118253, x_username: 'chairman' }, NOW);
   is('a KOL with a fresh record is not asked again', kb.needed(NOW + 1000, 4).includes(sol(0)), false);
-  is('cold before stale: nobody without a record waits behind a refresh', kb.needed(NOW + HIST_TTL + 1, 1), [sol(1)]);
+  is('cold before stale: nobody without a record waits behind a refresh', kb.needed(NOW + REC_TTL + 1, 1), [sol(1)]);
   kb.failed(sol(1), NOW);
   is('a failed KOL waits a quarter of an hour', kb.needed(NOW + 60_000, 4).includes(sol(1)), false);
   kb.failed(sol(2), NOW, 429);
@@ -101,13 +95,19 @@ console.log('\nthe book');
   const b = kb.board('all');
   is('the board keeps pump.fun’s order', b.rows.map(r => r.rank), [1, 2, 3, 4]);
   is('followers and handle joined', [b.rows[0].followers, b.rows[0].xh], [118253, 'chairman']);
-  is('the record joined', [b.rows[0].n, b.rows[0].medPeak, b.rows[0].medNow], [1, 3, 1.2]);
-  is('no record yet is null, not zero', [b.rows[1].medNow, b.rows[1].followers], [null, null]);
+  is('the record joined', [b.rows[0].n, b.rows[0].medPeak, b.rows[0].tailPnl], [309, 3.4, -296000]);
+  kb.applyPayouts('1w', { entries: [entry(0)] }, NOW);
+  is('a week’s pay is beside the week’s record', kb.board('1w').rows[0].tailPnl, -15000);
+  delete kb.boards['1w'];
+  is('no record yet is null, not zero', [b.rows[1].tailPnl, b.rows[1].n, b.rows[1].followers], [null, null, null]);
+  is('...and an empty answer does not make one', (() => { try { kb.applyRecord(sol(1), {}, NOW); return 'stored'; } catch (e) { return e.message; } })(), 'empty record');
   near('paid per payout', b.rows[0].perPayout, 300000 / 60);
   is('a period with no board yet falls back to all-time', kb.board('1w').rows.length, 4);
 
   const back = KolBook.from(JSON.parse(JSON.stringify(kb.toJSON())));
-  is('a saved book reads back', [back.board('all').rows[0].followers, back.people.size], [118253, 4]);
+  is('a saved book reads back', [back.board('all').rows[0].followers, back.board('all').rows[0].tails, back.people.size], [118253, 54000, 4]);
+  const old = KolBook.from({ boards: kb.boards, people: [{ wallet: sol(0), hist: { n: 100, medNow: 0.07 }, histAt: NOW - 60 * 864e5, profile: { followers: 5 }, profileAt: NOW }] });
+  is('October’s call-list record is dropped, and read anew first', [old.people.get(sol(0)).hist, old.board('all').rows[0].n, old.needed(NOW, 1)], [undefined, null, [sol(0)]]);
 }
 
 const asked = [];
@@ -115,7 +115,7 @@ const http = (fail = {}) => ({ get: async url => {
   asked.push(url);
   for (const [frag, status] of Object.entries(fail)) if (url.includes(frag)) { const e = new Error(String(status)); e.status = status; throw e; }
   if (url.startsWith(PAYOUTS)) return { entries: Array.from({ length: 40 }, (_, i) => entry(i)), totalEarners: 500 };
-  if (url.includes('/callout/list/')) return { callouts: [{ marketCap: 2e5, maxMultiplier: 2.2, multiple: 0.8 }] };
+  if (url.includes('/callout-stats')) return stats();
   if (url.includes('/users/')) return { followers: 1000 };
   return {};
 } });
@@ -133,10 +133,10 @@ console.log('\nthe tick');
   is('the boards wait half an hour', asked.filter(u => u.startsWith(PAYOUTS)).length, 0);
   is('a cold book warms faster', out.people, KOL_WARM);
   is('two requests per KOL: record and profile', asked.length, 2 * KOL_WARM);
-  ok('record from the list endpoint', asked.includes(listUrl(sol(KOL_PER_TICK))) ? '' : 'missing');
+  is('the record comes from caller stats', asked.some(u => u.endsWith('/users/' + sol(KOL_PER_TICK) + '/callout-stats')), true);
   ok('followers from the profile endpoint', asked.includes(userUrl(sol(KOL_PER_TICK))) ? '' : 'missing');
   asked.length = 0;
-  out = await pollKols(kb, NOW + 60_000, http({ '/callout/list/': 429 }));
+  out = await pollKols(kb, NOW + 60_000, http({ '/callout-stats': 429 }));
   is('a 429 stops the tick at once', asked.length, 1);
   is('and backs off', kb.needed(NOW + 90_000, 3), []);
   asked.length = 0;
@@ -148,29 +148,25 @@ console.log('\nthe tick');
   is('one board failing keeps the others', Object.keys(kb2.boards).sort(), ['1m', '1w', 'all']);
 }
 
-console.log('\nthe call lists closed to us');
+console.log('\nprofiles that will not come');
+{
+  /* every profile refused for good: the records must still all be refreshed */
+  const kb = new KolBook();
+  const shut = { get: async u => { if (u.includes(PAYOUTS)) return { entries: Array.from({ length: 100 }, (_, i) => entry(i)) }; if (u.includes('/callout-stats')) return stats(); const e = new Error('403'); e.status = 403; throw e; } };
+  let at = NOW;
+  for (let i = 0; i < 60 * 14; i++, at += 60_000) await pollKols(kb, at, shut);
+  const late = [...kb.wanted().keys()].map(w => kb.people.get(w)).filter(p => !p || !p.recAt || at - p.recAt > REC_TTL + 2 * 3600_000);
+  is('after fourteen hours no record is long out of date', [kb.wanted().size, late.length], [100, 0]);
+}
+
+console.log('\na record that will not come');
 {
   asked.length = 0;
   const kb = new KolBook();
-  await pollKols(kb, NOW, http());
-  const before = kb.person(sol(1)).histAt;
-  const later = NOW + 13 * 3600_000;
-  kb.due = later + 1e9; asked.length = 0;
-  const out = await pollKols(kb, later, http({ '/callout/list/': 403 }));
-  is('asked once, not once per KOL', asked.filter(u => u.includes('/callout/list/')).length, 1);
-  is('the followers are read all the same', [out.people, [...kb.people.values()].filter(p => p.profileAt === later).length], [5, 5]);
-  is('the old record stays, with its own date', kb.person(sol(1)).histAt, before);
-  asked.length = 0;
-  const again = KolBook.from(JSON.parse(JSON.stringify(kb)));
-  await pollKols(again, later + 60_000, http({ '/callout/list/': 403 }));
-  is('and it is remembered when the object restarts', asked.filter(u => u.includes('/callout/list/')).length, 0);
-  const wall = kbx => pollKols(kbx, later + 26 * 3600_000, { get: async () => { const e = new Error('403'); e.status = 403; e.challenge = true; throw e; } });
-  const kc = KolBook.from(JSON.parse(JSON.stringify(kb)));
-  await wall(kc);
-  is('a wall in front of all of pump.fun is not that answer', kc.listShut, kb.listShut);
-  asked.length = 0;
-  await pollKols(again, later + 13 * 3600_000, http());
-  is('half a day later it is tried again', asked.some(u => u.includes('/callout/list/')), true);
+  await pollKols(kb, NOW, http({ '/callout-stats': 403 }));
+  const read = [...kb.people.values()].filter(p => p.profileAt === NOW);
+  is('the followers are read all the same', [read.length > 0, read.every(p => p.profile.followers === 1000 && !p.rec)], [true, true]);
+  is('and the KOL is left alone for a quarter of an hour', kb.needed(NOW + 60_000, 50).some(w => read.some(p => p.wallet === w)), false);
 }
 
 console.log('\nthe dev wrapper');
@@ -188,19 +184,21 @@ console.log('\nthe dev wrapper');
 
 console.log('\nwhat the board adds up to');
 {
-  /* ten KOLs: pay rises as what holders kept falls */
+  /* ten KOLs: pay rises as what a buy made falls; the best paid six lost */
   const rows = Array.from({ length: 10 }, (_, i) => ({ wallet: sol(100 + i), paid: (10 - i) * 1000, n: 50,
-    medNow: 0.05 + i * 0.1, hit2: 0.7 - i * 0.03, histAt: NOW - i * 3600_000 }));
+    tails: 1000, tailPnl: (i - 6 + 0.5) * 1000, hit2: 0.7 - i * 0.03, recAt: NOW - i * 3600_000 }));
   const s = boardSummary(rows);
   is('paid is the sum', s.paid, 55000);
   is('the top ten is everyone here', s.top10Share, 1);
-  is('every row has a record', s.withRecord, 10);
-  near('holders down more than half: medNow under 0.5', s.holdersDownHalf, 0.5);
-  near('holders down more than 80%: medNow under 0.2', s.holdersDown80, 0.2);
-  near('pay against what holders kept: perfectly opposed', s.payVsHoldNow, -1);
+  is('every row has a record', [s.withRecord, s.withTails], [10, 10]);
+  is('the buyers, together', [s.tails, s.tailPnl], [10000, rows.reduce((x, r) => x + r.tailPnl, 0)]);
+  near('six in ten cost their followers money', s.losing, 0.6);
+  near('and they took this much of it', s.paidToLosing, 45 / 55);
+  near('pay against what a buy made: perfectly opposed', s.payVsTail, -1);
   near('pay with the 2× rate: perfectly together', s.payVsHit2, 1);
   is('the records span what was read', s.recordsTo - s.recordsFrom, 9 * 3600_000);
-  is('a short record is not a record', boardSummary([{ paid: 10, n: 3, medNow: 1 }]).withRecord, 0);
+  is('three calls are not a record', boardSummary([{ paid: 10, n: 3, hit2: 1 }]).withRecord, 0);
+  is('nor are twelve buyers a verdict', [boardSummary([{ paid: 10, n: 50, tails: 12, tailPnl: -900 }]).withTails, boardSummary([{ paid: 10, tails: 12, tailPnl: -900 }]).tailPnl], [0, null]);
   is('nothing to correlate with under five', spearman([1, 2], [2, 1]), null);
   near('ties are averaged', spearman([1, 1, 2, 3, 4], [1, 1, 2, 3, 4]), 1);
 }

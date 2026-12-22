@@ -9,7 +9,7 @@
    is the translation of a row into a bubble without inventing anything.
    ========================================================================== */
 
-import { shapeTrader, tradersFor, PERIODS } from '../src/traders.mjs';
+import { shapeTrader, tradersFor, PERIODS, ownTf } from '../src/traders.mjs';
 import { buildBubbleSvg } from '../src/bubblecard.mjs';
 import { pumpOptimizerUrl } from '../src/share.mjs';
 
@@ -52,6 +52,7 @@ console.log('\ncolour is the total, in the tab’s own window');
   is('banked but underwater is negative overall', d.total < 0 && d.realized > 0, true);
   is('open positions carried with their sign', d.unrealized, -95772);
   is('the four periods map to the tf pills (all time rides 1Y)', Object.values(PERIODS).join(','), 'h24,d7,d30,y1');
+  is('a link that names no window gets the board’s own', ['traders-daily', 'traders-weekly', 'traders-monthly', 'traders-all', 'kols-1w', 'trending', ''].map(ownTf).join(','), 'h24,d7,d30,y1,h24,h24,h24');
 }
 
 console.log('\na trader is not a token');

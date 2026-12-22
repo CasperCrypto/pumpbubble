@@ -24,7 +24,7 @@ const NOW = Date.parse('2026-10-12T09:30:00Z');
 const kol = (i, rec = true, extra = {}) => ({
   id: 'kol:w' + i, kind: 'kol', sym: 'kol' + i, xh: 'x' + i, rank: i + 1, verified: true,
   kol: { paid: 300000 - i * 1000, payouts: 60, followers: 100000 + i, lastPaidAt: NOW - 86400000,
-    ...(rec ? { n: 100, avgMcap: 480000, under100k: 0.5, medPeak: 2.2, avgPeak: 3.3, hit2: 0.57, medNow: 0.06, inProfit: 0.05 } : { n: null }) },
+    ...(rec ? { n: 309, medPeak: 2.2, avgPeak: 3.3, hit2: 0.57, tails: 54000, tailPnl: -296000 } : { n: null }) },
   ...extra,
 });
 const evil = kol(1, true, { sym: '</script><img src=x onerror=alert(1)>', xh: 'a"b' });
@@ -34,10 +34,10 @@ console.log('\nKOLs');
   const html = kolsPage([kol(0), evil, kol(2, false)], NOW);
   ok('dated answer first', html.includes('As of 12 October 2026') && html.includes('<b>$897K</b>'), 'total paid in the lead');
   ok('the #1 named with what they were paid', html.includes('<b>kol0</b>') && html.includes('$300K'));
-  ok('hold-now in the lead', html.includes('0.06×'));
+  ok('what the followers lost, in the lead and the row', html.includes('lost <b class="dn">$592K</b> together') && html.includes('<td class="dn">−$296K</td>'));
   ok('a hostile username is escaped', !html.includes('<img src=x') && html.includes('&lt;/script&gt;&lt;img'));
   ok('it cannot close the JSON-LD script', html.split('<script type="application/ld+json">').slice(1).every(b => !b.split('</script>')[0].includes('<')));
-  ok('a KOL with no record yet shows dashes, not zeros', /kol2<small>@x2<\/small><\/a><\/td><td class="up">\$298K<\/td><td>60<\/td><td>100K<\/td><td class="">—<\/td><td>—<\/td><td class="">—<\/td><td>—<\/td>/.test(html), 'row for kol2');
+  ok('a KOL with no record yet shows dashes, not zeros', /kol2<small>@x2<\/small><\/a><\/td><td class="up">\$298K<\/td><td>60<\/td><td>100K<\/td><td class="">—<\/td><td>—<\/td><td>—<\/td><td>—<\/td>/.test(html), 'row for kol2');
   ok('each KOL links to their own page', html.includes('href="/kol/kol0"'));
   ok('title, description, canonical', html.includes('<title>pump.fun KOL leaderboard') && html.includes('name="description"') && html.includes('rel="canonical" href="https://pumpbubble.fun/kols"'));
   ok('FAQ and Dataset structured data', html.includes('"@type":"FAQPage"') && html.includes('"@type":"Dataset"') && html.includes('"@type":"BreadcrumbList"'));
@@ -48,7 +48,7 @@ console.log('\nKOLs');
 console.log('\none KOL');
 {
   const html = kolPage(kol(0), [kol(0), kol(1)], NOW);
-  ok('page names the KOL and the record', html.includes('<h1>kol0: pump.fun KOL record</h1>') && html.includes('$480K') && html.includes('57%'));
+  ok('page names the KOL and the record', html.includes('<h1>kol0: pump.fun KOL record</h1>') && html.includes('−$296K') && html.includes('−$5.48') && html.includes('57%'));
   ok('canonical is their slug', html.includes('href="https://pumpbubble.fun/kol/kol0"'));
   ok('no record yet says so', kolPage(kol(3, false), [], NOW).includes('being read'));
 }
@@ -87,7 +87,7 @@ console.log('\nsitemap, llms.txt, routing');
   ok('one page per KOL', sm.includes('/kol/kol0</loc>') && sm.includes('/kol/kol1</loc>'));
   ok('lastmod is now', sm.includes('<lastmod>2026-10-12T09:30:00.000Z</lastmod>'));
   const llms = llmsTxt({ kols: [kol(0), kol(1)], now: NOW });
-  ok('llms.txt: headline numbers', llms.includes('$599K') && llms.includes('kol0') && llms.includes('0.06×'));
+  ok('llms.txt: headline numbers', llms.includes('$599K') && llms.includes('kol0') && llms.includes('lost $592K together'));
   ok('llms.txt: every board linked', PAGES.every(p => llms.includes('https://pumpbubble.fun' + p.path)));
   ok('slug keeps letters, digits, _ and -', slug('POORGOAT___') === 'poorgoat___' && slug('Dior 100x!') === 'dior100x' && slug('') === '');
   ok('routed: the boards and /kol/<slug>', isSeoPath('/kols') && isSeoPath('/gpu-prices') && isSeoPath('/kol/chairman'));

@@ -35,7 +35,6 @@ export const pct = x => (x == null || !Number.isFinite(+x)) ? '—' : Math.round
 const chg = x => (x == null || !Number.isFinite(+x)) ? '—' : (+x >= 0 ? '+' : '−') + Math.abs(+x).toFixed(Math.abs(+x) >= 100 ? 0 : 1) + '%';
 const count = n => (n == null || !Number.isFinite(+n)) ? '—' : +n >= 1e6 ? (+n / 1e6).toFixed(1) + 'M' : +n >= 1e4 ? Math.round(+n / 1e3) + 'K' : Math.round(+n).toLocaleString('en-US');
 export const day = now => new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const tone = x => x == null ? '' : x >= 1 ? 'up' : 'dn';
 
 export function median(xs) {
   const a = xs.filter(x => x != null && Number.isFinite(+x)).map(Number).sort((p, q) => p - q);
@@ -130,7 +129,10 @@ ${navHtml.replace(/ class="on"/g, '')} · <a href="/market">Crypto market</a> ·
 
 export const table = (head, rows) => `<div class="tw"><table><thead><tr>${head.map(([h, c]) => `<th class="${c || ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const who = t => t.xh ? `${esc(t.sym)}<small>@${esc(t.xh)}</small>` : esc(t.sym);
-const kolMc = v => v == null ? '' : v >= 1e6 ? 'up' : v >= 1e5 ? 'mid' : 'dn';
+/* what a KOL's buyers made: null until somebody bought through a call */
+const made = k => (k && k.tails > 0 && k.tailPnl != null ? k.tailPnl : null);
+const signed = v => (v == null ? '—' : (v < 0 ? '−' : '+') + (Math.abs(v) < 1 ? '$0' : money(Math.abs(v))));
+const madeTone = v => (v == null ? '' : v < 0 ? 'dn' : 'up');
 
 /* ---------------------------------------------------------------- KOLs */
 export function kolsPage(tokens, now = Date.now()) {
@@ -139,63 +141,67 @@ export function kolsPage(tokens, now = Date.now()) {
   const paid = rows.reduce((s, t) => s + (t.kol.paid || 0), 0);
   const top = rows[0];
   const medPeak = median(withRec.map(t => t.kol.medPeak));
-  const medNow = median(withRec.map(t => t.kol.medNow));
-  const underHalf = withRec.length ? withRec.filter(t => t.kol.medNow != null && t.kol.medNow < 0.5).length / withRec.length : null;
-  const smallCalls = median(withRec.map(t => t.kol.under100k));
+  const medHit = median(withRec.map(t => t.kol.hit2));
+  const fol = rows.filter(t => t.kol.tails >= 100 && made(t.kol) != null);
+  const lost = fol.length ? fol.reduce((s, t) => s + made(t.kol), 0) : null;
+  const buys = fol.reduce((s, t) => s + t.kol.tails, 0);
+  const losing = fol.length ? fol.filter(t => made(t.kol) < 0).length / fol.length : null;
   const lead = top
     ? `As of ${esc(day(now))}, pump.fun has paid the ${rows.length} biggest earners on its callout-rewards board <b>${money(paid)}</b> in USDC. The #1, <b>${esc(top.sym)}</b>, has received <b>${money(top.kol.paid)}</b> over ${esc(String(top.kol.payouts || 0))} payouts.`
-      + (medNow != null ? ` Across each KOL's last 100 calls the median call peaked at <b>${mult(medPeak)}</b> — but a follower who bought every call and held is at <b class="${tone(medNow)}">${mult(medNow)}</b> today, at the median.` : '')
+      + (lost != null ? ` The people who bought through their calls ${lost < 0 ? 'lost' : 'made'} <b class="${madeTone(lost)}">${money(Math.abs(lost))}</b> together, counted 24 hours after each of ${count(buys)} buys: ${pct(losing)} of these KOLs cost their followers money. The median call peaked at ${mult(medPeak)}.` : '')
     : 'The board is filling — open the live board for the current numbers.';
   const body = `<h2>pump.fun KOLs by callout rewards</h2>
-<p class="muted">Ranked by what pump.fun has paid, all time. Hold now is the median multiple today for someone who bought at each of the KOL's last 100 calls and never sold.</p>
-${table([['#', 'r'], ['KOL', 'n'], ['Rewards'], ['Payouts'], ['Followers'], ['Avg mcap at call'], ['Median peak'], ['Hold now'], ['Hit 2×']],
+<p class="muted">Ranked by what pump.fun has paid, all time. Followers made is what everyone who bought through the KOL's calls was up or down, together, 24 hours after buying.</p>
+${table([['#', 'r'], ['KOL', 'n'], ['Rewards'], ['Payouts'], ['Followers'], ['Followers made'], ['Calls'], ['Median peak'], ['Hit 2×']],
     rows.slice(0, 100).map(t => { const k = t.kol; const s = slug(t.sym);
-      return `<tr><td class="r">${esc(String(t.rank || ''))}</td><td class="n">${s ? `<a href="/kol/${s}">${who(t)}</a>` : who(t)}</td><td class="up">${money(k.paid)}</td><td>${esc(String(k.payouts || 0))}</td><td>${count(k.followers)}</td><td class="${kolMc(k.avgMcap)}">${money(k.avgMcap)}</td><td>${mult(k.medPeak)}</td><td class="${tone(k.medNow)}">${mult(k.medNow)}</td><td>${pct(k.hit2)}</td></tr>`; }))}`;
+      return `<tr><td class="r">${esc(String(t.rank || ''))}</td><td class="n">${s ? `<a href="/kol/${s}">${who(t)}</a>` : who(t)}</td><td class="up">${money(k.paid)}</td><td>${esc(String(k.payouts || 0))}</td><td>${count(k.followers)}</td><td class="${madeTone(made(k))}">${signed(made(k))}</td><td>${k.n == null ? '—' : esc(String(k.n))}</td><td>${mult(k.medPeak)}</td><td>${pct(k.hit2)}</td></tr>`; }))}`;
   return layout({
     path: '/kols', now, live: '/?source=kols', ogImage: ORIGIN + '/api/card?kind=table&source=kols-all&tf=h24',
     title: 'pump.fun KOL leaderboard: callout rewards, followers and how their calls did',
-    desc: top ? `pump.fun has paid its top ${rows.length} KOLs ${money(paid)} in callout rewards. #1 ${top.sym}: ${money(top.kol.paid)}. Median hold-now on their last 100 calls: ${mult(medNow)}. Live, updated continuously.` : 'pump.fun callout rewards leaderboard, live.',
+    desc: top ? `pump.fun has paid its top ${rows.length} KOLs ${money(paid)} in callout rewards. #1 ${top.sym}: ${money(top.kol.paid)}.${lost != null ? ` People who bought through their calls: ${signed(lost)} after 24 hours.` : ''} Live.` : 'pump.fun callout rewards leaderboard, live.',
     h1: 'pump.fun KOL leaderboard: who gets paid to call coins',
     lead,
     stats: [[money(paid), `paid to the top ${rows.length} KOLs (USDC)`], [mult(medPeak), 'median peak of their calls'],
-      [`<span class="${tone(medNow)}">${mult(medNow)}</span>`, 'median hold-now'], [pct(underHalf), 'of KOLs whose holders are down more than half'],
-      [pct(smallCalls), 'of a typical KOL\'s calls are on coins under $100K']],
+      [`<span class="${madeTone(lost)}">${signed(lost)}</span>`, 'what people who bought through their calls made, 24 hours on'], [pct(losing), 'of KOLs whose followers lost money'],
+      [pct(medHit), 'of a typical KOL\'s calls reached 2×']],
     body,
-    method: `<p>Rewards, payouts and wallets come from pump.fun's own public payout board (callout rewards, paid in USDC). Followers are each KOL's pump.fun followers. For every KOL we read their last 100 callouts from pump.fun: the market cap at the call, the highest multiple the coin reached after it (peak) and its multiple now. Median peak is what a perfect seller got at the middle call; hold now is what a follower who bought at the call and held has today. Perp calls carry no market cap and are left out. Records refresh every six hours; a KOL whose calls have not been read yet shows a dash, never a zero.</p>`,
+    method: `<p>Rewards, payouts and wallets come from pump.fun's own public payout board (callout rewards, paid in USDC). Followers are each KOL's pump.fun followers. For every KOL we read the call record pump.fun publishes: how many calls, the highest multiple the coin reached after each (peak), and the people who bought through the call. Median peak is what a perfect seller got at the middle call. Followers made is pump.fun's own count of what those buyers were up or down 24 hours after buying, added together; somebody who bought through two calls counts twice. Records refresh every six hours; a KOL whose record has not been read yet shows a dash, never a zero.</p>`,
     faq: [
       ['What are pump.fun callout rewards?', 'pump.fun pays users who post "callouts" — public calls on coins they hold — a share of the trading those calls bring, in USDC. The program launched in August 2026; its payout board is public and this page is built from it.'],
       ['Who earns the most from pump.fun callouts?', top ? `As of ${day(now)}, ${top.sym} leads the all-time board with ${money(top.kol.paid)} over ${top.kol.payouts || 0} payouts. The full ranking is above and live on pumpbubble.fun.` : 'See the live board on pumpbubble.fun.'],
-      ['Do pump.fun KOL calls make money for followers?', medNow != null ? `Mostly only for followers who sell near the top. Across the top KOLs' last 100 calls the median call peaked at ${mult(medPeak)}, but someone who bought at each call and held is at ${mult(medNow)} at the median today.` : 'The live board shows each KOL\'s median peak and what holding their calls got.'],
-      ['How often is this updated?', 'The payout board is read every 30 minutes and each KOL\'s last 100 calls every six hours. The live board on pumpbubble.fun shows the current numbers.'],
+      ['Do pump.fun KOL calls make money for followers?', lost != null ? `${lost < 0 ? 'Mostly not' : 'Together, yes'}. Counted 24 hours after buying, the people who bought through the top KOLs' calls ${lost < 0 ? 'lost' : 'made'} ${money(Math.abs(lost))} together over ${count(buys)} buys, and ${pct(losing)} of the KOLs cost their followers money. The median call did peak at ${mult(medPeak)}, so there was a profit for whoever sold in time.` : 'The live board shows each KOL\'s median peak and what the people who bought through their calls made.'],
+      ['How often is this updated?', 'The payout board is read every 30 minutes and each KOL\'s call record every six hours. The live board on pumpbubble.fun shows the current numbers.'],
     ],
     jsonld: [{ '@context': 'https://schema.org', '@type': 'Dataset', name: 'pump.fun KOL callout rewards and call record',
-      description: 'Callout rewards paid by pump.fun to its top KOLs, with followers and the record of each KOL\'s last 100 calls (average market cap at the call, median and average peak, hold-now, 2× hit rate).',
+      description: 'Callout rewards paid by pump.fun to its top KOLs, with followers and each KOL\'s call record (calls, median and average peak, 2× hit rate, and what the people who bought through the calls made 24 hours later).',
       url: ORIGIN + '/kols', creator: { '@type': 'Organization', name: 'pumpbubble.fun', url: ORIGIN }, isAccessibleForFree: true,
-      dateModified: new Date(now).toISOString(), variableMeasured: ['callout rewards (USDC)', 'followers', 'average market cap at call', 'median peak multiple', 'hold-now multiple', '2× hit rate'] }],
+      dateModified: new Date(now).toISOString(), variableMeasured: ['callout rewards (USDC)', 'followers', 'calls', 'median peak multiple', '2× hit rate', 'followers\' profit or loss after 24 hours (USD)'] }],
   });
 }
 
 /* One KOL's page. Facts only, in neutral words — the record speaks. */
 export function kolPage(t, all, now = Date.now()) {
   const k = t.kol, s = slug(t.sym), name = t.sym;
-  const peers = (all || []).filter(x => x && x.kol && x.kol.n);
-  const peerNow = median(peers.map(x => x.kol.medNow));
+  const peers = (all || []).filter(x => x && x.kol && x.kol.tails >= 100 && made(x.kol) != null);
+  const per = x => made(x) / x.tails;
+  const cents = v => (v < 0 ? '−$' : '+$') + Math.abs(v).toFixed(2);
+  const peerPer = median(peers.map(x => per(x.kol))), m = made(k);
   const lead = `${esc(name)}${t.xh ? ` (@${esc(t.xh)} on X)` : ''} is #${esc(String(t.rank || '?'))} on pump.fun's all-time callout-rewards board, with <b>${money(k.paid)}</b> paid over ${esc(String(k.payouts || 0))} payouts and ${count(k.followers)} followers on pump.fun.`
-    + (k.n ? ` Across their last ${k.n} calls the coins were worth <b>${money(k.avgMcap)}</b> on average at the call; the median call peaked at <b>${mult(k.medPeak)}</b>, and a follower who bought each call and held is at <b class="${tone(k.medNow)}">${mult(k.medNow)}</b> today (median).` : ' Their call record is being read — the live board shows it within hours.');
+    + (k.n ? ` Their median call, of ${k.n}, peaked at <b>${mult(k.medPeak)}</b>.` + (m != null ? ` The people who bought through those calls ${m < 0 ? 'lost' : 'made'} <b class="${madeTone(m)}">${money(Math.abs(m))}</b> together, counted 24 hours after each of ${count(k.tails)} buys.` : '') : ' Their call record is being read — the live board shows it within hours.');
   return layout({
     path: '/kol/' + s, now, live: '/?source=kols',
     title: `${name} — pump.fun KOL record: callout rewards and call performance`,
-    desc: `${name}: ${money(k.paid)} in pump.fun callout rewards, ${count(k.followers)} followers.` + (k.n ? ` Last ${k.n} calls: median peak ${mult(k.medPeak)}, hold now ${mult(k.medNow)}, ${pct(k.hit2)} hit 2×.` : ''),
+    desc: `${name}: ${money(k.paid)} in pump.fun callout rewards, ${count(k.followers)} followers.` + (k.n ? ` ${k.n} calls: median peak ${mult(k.medPeak)}, ${pct(k.hit2)} hit 2×${m != null ? `, followers ${signed(m)} after 24 hours` : ''}.` : ''),
     h1: `${name}: pump.fun KOL record`,
     lead,
-    stats: [[money(k.paid), 'callout rewards (USDC)'], [count(k.followers), 'followers on pump.fun'], [money(k.avgMcap), 'average market cap at the call'],
-      [mult(k.medPeak), 'median peak'], [mult(k.avgPeak), 'average peak'], [`<span class="${tone(k.medNow)}">${mult(k.medNow)}</span>`, 'hold now (median)'],
-      [pct(k.hit2), 'of calls reached 2×'], [pct(k.inProfit), 'of calls above the call price now']],
-    body: `<p class="muted">For comparison, the median hold-now across the top KOLs is ${mult(peerNow)}. <a href="/kols">See the whole leaderboard</a>.</p>`,
-    method: `<p>From pump.fun's public data: its callout-rewards payout board, the KOL's profile, and their last 100 callouts (market cap at the call, the peak after it, the multiple now). Not financial advice; past calls do not predict future ones.</p>`,
+    stats: [[money(k.paid), 'callout rewards (USDC)'], [count(k.followers), 'followers on pump.fun'], [k.n == null ? '—' : esc(String(k.n)), 'calls'],
+      [mult(k.medPeak), 'median peak'], [mult(k.avgPeak), 'average peak'], [pct(k.hit2), 'of calls reached 2×'],
+      [`<span class="${madeTone(m)}">${signed(m)}</span>`, 'what people who bought through the calls made, 24 hours on'], [k.tails >= 100 && m != null ? cents(per(k)) : '—', 'per buy']],
+    body: `<p class="muted">${peerPer == null ? '' : `For comparison, the typical top KOL's calls returned ${cents(peerPer)} per buy.`} <a href="/kols">See the whole leaderboard</a>.</p>`,
+    method: `<p>From pump.fun's public data: its callout-rewards payout board, the KOL's profile, and their call record: the peak after each call, and what the people who bought through it were up or down 24 hours later. Not financial advice; past calls do not predict future ones.</p>`,
     faq: [
       [`How much has ${name} earned from pump.fun callout rewards?`, `${money(k.paid)} in USDC over ${k.payouts || 0} payouts, as of ${day(now)}.`],
-      [`Do ${name}'s calls make money for followers?`, k.n ? `Their median call peaked at ${mult(k.medPeak)} and ${pct(k.hit2)} reached 2×, but a follower who bought each call and held is at ${mult(k.medNow)} at the median today.` : 'Their record is still being read; see the live board.'],
+      [`Do ${name}'s calls make money for followers?`, k.n && m != null ? `Counted 24 hours after buying, the people who bought through ${name}'s calls ${m < 0 ? 'lost' : 'made'} ${money(Math.abs(m))} together over ${count(k.tails)} buys. The median call peaked at ${mult(k.medPeak)} and ${pct(k.hit2)} reached 2×.` : 'Their record is still being read; see the live board.'],
     ],
   });
 }
@@ -370,16 +376,16 @@ export function sitemapXml(kols = [], now = Date.now()) {
 export function llmsTxt({ kols = [], now = Date.now() } = {}) {
   const k = kols.filter(t => t && t.kol);
   const paid = k.reduce((s, t) => s + (t.kol.paid || 0), 0);
-  const medNow = median(k.filter(t => t.kol.n).map(t => t.kol.medNow));
+  const fol = k.filter(t => t.kol.tails >= 100 && made(t.kol) != null), lost = fol.reduce((s, t) => s + made(t.kol), 0);
   return `# pumpbubble.fun
 
 > Free live crypto bubble maps and leaderboards: pump.fun tokens, pump.fun KOLs and callers, top traders by realized profit, Base, Robinhood Chain, the wider crypto market, US stocks, and GPU rental prices. Every bubble is a token: size is market cap, colour is price change. Unbacked market caps are filtered out. Not financial advice.
 
 pumpbubble.fun is independent of pump.fun. Data is read from public sources (pump.fun's public endpoints, DexScreener, Blockscout, CoinPaprika, Nasdaq, Akash) and measured, never estimated: a value that could not be measured is shown as missing, not zero.
-${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${money(paid)} in callout rewards (USDC); the #1 is ${k[0].sym} with ${money(k[0].kol.paid)}. Across their last 100 calls, a follower who bought each call and held is at ${mult(medNow)} at the median.\n` : ''}
+${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${money(paid)} in callout rewards (USDC); the #1 is ${k[0].sym} with ${money(k[0].kol.paid)}.${fol.length ? ` The people who bought through their calls ${lost < 0 ? 'lost' : 'made'} ${money(Math.abs(lost))} together, counted 24 hours after buying.` : ''}\n` : ''}
 ## Leaderboards (server-rendered, updated continuously)
 
-- [pump.fun KOL leaderboard](${ORIGIN}/kols): callout rewards paid by pump.fun, followers, and each KOL's last 100 calls — average market cap at the call, median and average peak, hold-now (what a follower who held has), 2× hit rate. One page per KOL at ${ORIGIN}/kol/<name>.
+- [pump.fun KOL leaderboard](${ORIGIN}/kols): callout rewards paid by pump.fun, followers, and each KOL's call record — median and average peak, 2× hit rate, and what the people who bought through their calls made or lost 24 hours later. One page per KOL at ${ORIGIN}/kol/<name>.
 - [Best pump.fun callers](${ORIGIN}/callers): ranked by the share of calls that reach 2×, adjusted for sample size (Wilson lower bound).
 - [Top pump.fun traders](${ORIGIN}/traders): ranked by realized profit, not paper gains.
 - [Trending tokens](${ORIGIN}/trending): pump.fun's trending list plus Base, Robinhood Chain and majors by turnover × movement.

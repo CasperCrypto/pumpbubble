@@ -416,6 +416,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   vertical-align:middle;white-space:nowrap}
 #smTable td:first-child{border-left:1px solid var(--line);border-radius:12px 0 0 12px;color:var(--dim);font-weight:600;width:28px}
 #smTable td:last-child{border-right:1px solid var(--line);border-radius:0 12px 12px 0}
+/* the last cell is the phone's on most tables, so on a wide screen the one before it closes the row */
+@media (min-width:701px){#smTable td:has(+ td.c-ph:last-child){border-right:1px solid var(--line);border-radius:0 12px 12px 0}}
 #smTable tr.row{cursor:pointer}
 /* callouts against trading, one trader */
 #smTable .c-earn{min-width:150px}
@@ -648,6 +650,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #smTable th:first-child{width:26px}
   #smTable th.c-held{width:64px}
   #smTable th.c-ph{width:104px}
+  #smTable .klT th.c-ph{width:138px}
   #smTable td:first-child{width:auto;text-align:center;font-size:12px}
   #smTable .tk{gap:9px;overflow:hidden}
   #smTable .tk>div{min-width:0;overflow:hidden}
@@ -2135,7 +2138,7 @@ function subbar0(){
     document.getElementById('smNote').textContent=S.mode==='calls'
       ?'the newest calls on pump.fun, from callers with a record or calls many people saw \u00b7 peak = the best price since the call \u00b7 now = what someone who bought at the call has today'
       :S.mode==='kols'
-      ?'KOLs ranked by what pump.fun paid them for calling \u00b7 beside it, what their last 100 calls did for someone who bought at the call \u00b7 not financial advice'
+      ?'KOLs ranked by what pump.fun paid them for calling \u00b7 beside it, what the people who bought through their calls made or lost \u00b7 not financial advice'
       :'callers ranked by how often their calls reach 2\u00d7 \u00b7 adjusted for how many calls they made, so one lucky call cannot top the list';
     return;
   }
@@ -3024,30 +3027,21 @@ function renderCallerTable(box,list){
     +'</tbody></table>';
 }
 /* KOLs: pump.fun's callout-rewards board, in its order (what pump.fun paid),
-   beside what each KOL's last hundred calls did for whoever followed them.
-   Colours follow the screenshot the operator brought: green for a caller of
-   real coins (average market cap at the call of $1M+) and big medians, amber
-   in between, red for dust calls and medians under 1.5×. "Hold now" is
-   ours: the median multiple today for a follower who bought at the call and
-   never sold — paid is not the same as good. */
+   beside their record in the same period and what the people who bought
+   through their calls made or lost, as pump.fun counts them (src/kols.mjs).
+   Paid is not the same as good, so the two stand side by side. */
 let KL_SORT='paid',KL_FILTER='all';
-/* "Best for followers" ranks KOLs by the share of their calls still above the
-   call price, at the lower edge of its 95% Wilson interval (the same rule the
-   Top callers ranking uses), from KOL_MIN_CALLS calls up. Not the median: on
-   the 13 Nov board the median put FrankieMelli first at 0.78× with 5% of calls
-   in profit — calls that lost a little, never ones anybody made money on — and
-   a KOL with 15 calls fourth. It measures the calls, not real followers: a
-   follower who bought after the call paid more (bots buy in the first
-   seconds), so even this flatters the KOL. */
-const KOL_MIN_CALLS=10;
-function wilsonLo(k,n,z=1.96){if(!(n>0))return 0;const p=Math.min(1,Math.max(0,k/n)),z2=z*z;return Math.max(0,(p+z2/(2*n)-z*Math.sqrt((p*(1-p)+z2/(4*n))/n))/(1+z2/n))}
-const followScore=k=>k&&k.n>=KOL_MIN_CALLS&&k.inProfit!=null?wilsonLo(Math.round(k.inProfit*k.n),k.n):-1;
-/* the KOL filters: whose calls a follower kept money on, who calls coins
-   with room to grow, and who also banks trading */
+/* buys before a figure per buy means anything */
+const KOL_MIN_BUYS=100;
+const signedUsd=v=>(v<0?'−':'+')+(Math.abs(v)>=1?fmtUsd(Math.abs(v)):'$'+Math.abs(v).toFixed(2));
+const perBuy=k=>k&&k.tails>=KOL_MIN_BUYS&&k.tailPnl!=null?k.tailPnl/k.tails:null;
+const perBuyTx=v=>(v<0?'−':'+')+'$'+Math.abs(v).toFixed(2);
+const madeCls=v=>v==null?'':v<0?'dn':'up';
+/* the KOL filters: whose followers made money, and who also banks trading */
 const KL_FILTERS={
   all:()=>true,
-  up:t=>t.kol.n>=KOL_MIN_CALLS&&t.kol.medNow!=null&&t.kol.medNow>=1,
-  real:t=>t.kol.avgMcap!=null&&t.kol.avgMcap>=1e5,
+  up:t=>{const v=perBuy(t.kol);return v!=null&&v>0},
+  down:t=>{const v=perBuy(t.kol);return v!=null&&v<0},
   traders:t=>!!t.kol.trading,
   co:t=>{const e=kolEarn(t);return !!(e&&e.who==='callouts')},
   tr:t=>{const e=kolEarn(t);return !!(e&&e.who==='trading')},
@@ -3077,46 +3071,49 @@ function kolEarnCell(t){
 }
 const KL_FILTER_DESC={
   all:'All KOLs on pump.fun’s payout board for this period.',
-  up:'Only KOLs where someone who bought at each call price and held is in profit today, at the median (10+ calls).',
-  real:'Only KOLs whose calls averaged $100K market cap or more — bigger coins than the usual fresh launch.',
+  up:'Only KOLs whose followers made money: everyone who bought through their calls was up, together, 24 hours later (100+ buys).',
+  down:'Only KOLs whose followers lost money: everyone who bought through their calls was down, together, 24 hours later (100+ buys).',
   traders:'Only KOLs who are also on the latest read of pump.fun’s trading-profit boards (today, this week, this month or all time).',
   co:'Only KOLs pump.fun paid more in callout rewards in this period than they banked trading in the same period.',
   tr:'Only KOLs who banked more trading in this period than pump.fun paid them for calling.'};
 const KL_SORT_DESC={
   paid:'Ranked by what pump.fun paid them in callout rewards — pump.fun’s own order.',
-  now:'Ranked by what holders kept: the median multiple today for someone who bought at the call and held.',
-  follow:'Ranked by the share of their calls still above the call price (10+ calls, adjusted for how many). Real followers bought after the call, so they did worse.',
-  hit:'Ranked by the share of their last 100 calls that reached 2×.',
-  mcap:'Ranked by the average market cap at their calls.',fol:'Ranked by followers on pump.fun.',
-  med:'Ranked by the median peak of their last 100 calls.',avg:'Ranked by the average peak of their last 100 calls.',rank:'pump.fun’s own order.'};
-const kolMc=v=>v==null?'':v>=1e6?'up':v>=1e5?'mid':'dn';
+  made:'Ranked by what everyone who bought through their calls made or lost together, 24 hours after buying.',
+  per:'Ranked by what the average buy through their calls made or lost in 24 hours (100+ buys).',
+  hit:'Ranked by the share of their calls that reached 2×.',calls:'Ranked by how many calls they made.',fol:'Ranked by followers on pump.fun.',
+  med:'Ranked by the median peak of their calls.',avg:'Ranked by the average peak of their calls.',rank:'pump.fun’s own order.'};
 const kolPk=v=>v==null?'':v>=2.5?'up':v>=1.5?'mid':'dn';
 const kolAvg=v=>v==null?'':v>=5?'up':v>=2.5?'mid':'dn';
 const fmtK=v=>v==null||!isFinite(v)?'—':v>=1e6?(v/1e6).toFixed(1)+'M':v>=1e4?Math.round(v/1e3)+'K':v>=1e3?(v/1e3).toFixed(1)+'K':String(Math.round(v));
+/* what the buyers made: the sum, then the average buy and how many there were */
+function kolMade(k){
+  if(!(k.tails>0)||k.tailPnl==null)return '';
+  const v=perBuy(k);
+  return '<b class="'+madeCls(k.tailPnl)+'">'+esc(signedUsd(k.tailPnl))+'</b><br><span class="htxt">'+(v!=null?esc(perBuyTx(v))+' a buy · ':'')+esc(fmtK(k.tails))+' buys</span>';
+}
 function renderKolTable(box,list){
   const nn=v=>v==null||!isFinite(v)?-1:+v;
-  const key={paid:t=>t.kol.paid||0,rank:t=>-(t.rank||1e9),mcap:t=>nn(t.kol.avgMcap),fol:t=>nn(t.kol.followers),
-             med:t=>nn(t.kol.medPeak),avg:t=>nn(t.kol.avgPeak),now:t=>nn(t.kol.medNow),hit:t=>nn(t.kol.hit2),
-             follow:t=>followScore(t.kol)*10+(t.kol.medNow||0)/100}[KL_SORT]||(t=>0);
+  const low=v=>v==null||!isFinite(v)?-1e15:+v;   /* a loss sorts above no answer */
+  const key={paid:t=>t.kol.paid||0,rank:t=>-(t.rank||1e9),calls:t=>nn(t.kol.n),fol:t=>nn(t.kol.followers),
+             med:t=>nn(t.kol.medPeak),avg:t=>nn(t.kol.avgPeak),hit:t=>nn(t.kol.hit2),
+             made:t=>low(t.kol.tails>0?t.kol.tailPnl:null),per:t=>low(perBuy(t.kol))}[KL_SORT]||(t=>0);
   const allRows=list.filter(t=>t.kol);
   if(!allRows.length){box.innerHTML=emptyNote(loadNote()||pumpQuiet()||'Reading pump.fun’s payout board… KOLs appear within a minute of a fresh start, their records over the next few.');return}
   const rows=allRows.filter(KL_FILTERS[KL_FILTER]||KL_FILTERS.all).sort((a,b)=>key(b)-key(a));
   /* what the board adds up to (src/kols.mjs boardSummary) */
   const m=S.kolMeta||{},sm=m.summary||null,pc=v=>v==null?'—':Math.round(v*100)+'%';
-  const hist=allRows.map(t=>t.kol.histAt||0).filter(Boolean);
-  const stale=[readAgo(m.at,'payout board'),hist.length?readAgo(Math.max(...hist),'newest call record'):''].filter(Boolean).join(' · ');
+  const hist=allRows.map(t=>t.kol.recAt||0).filter(Boolean);
+  const stale=[readAgo(m.at,'payout board'),hist.length&&Date.now()-Math.max(...hist)>12*36e5?readAgo(Math.max(...hist),'newest call record'):''].filter(Boolean).join(' · ');
   let sum=sm&&sm.paid?'<b>'+esc(fmtUsd(sm.paid))+'</b> paid to these '+sm.kols+' KOLs · the top 10 took <b>'+pc(sm.top10Share)+'</b>'
-    +(sm.withRecord?' · for <b>'+pc(sm.holdersDownHalf)+'</b> of the '+sm.withRecord+' with a record, a follower who bought at the call and held is down more than half (median <b>'+mult(sm.medHoldNow)+'</b>)'
-      +' · <span title="Spearman rank correlation across these KOLs: +1 means more pay always goes with more of it, −1 with less">pay vs 2× rate <b>'+rho(sm.payVsHit2)+'</b>, pay vs what holders kept <b>'+rho(sm.payVsHoldNow)+'</b></span>':''):'';
-  /* the KOLs with the most calls a holder is still up on (followScore) */
-  const kept=allRows.filter(t=>followScore(t.kol)>=0).sort((a,b)=>followScore(b.kol)-followScore(a.kol)).slice(0,3);
-  if(kept.length)sum=(sum?sum+'<br>':'')+'Most calls still in profit ('+KOL_MIN_CALLS+'+ calls): '+kept.map(t=>'<b>'+esc(t.xh?'@'+t.xh:t.sym)+'</b> '+Math.round(t.kol.inProfit*100)+'% of '+t.kol.n).join(' · ')
-    +' <span title="Measured from the calls: someone who bought at the call price and held. Followers who bought after the call paid more, so they did worse.">— from the call price; real followers bought later and did worse</span>';
+    +(sm.withTails?'<br>People who bought through their calls '+(sm.tailPnl<0?'lost':'made')+' <b class="'+madeCls(sm.tailPnl)+'">'+esc(fmtUsd(Math.abs(sm.tailPnl)))+'</b> together, 24 hours after buying, over <b>'+esc(fmtK(sm.tails))+'</b> buys · <b>'+pc(sm.losing)+'</b> of these KOLs cost their followers money'
+      +' · <span title="Spearman rank correlation across these KOLs: +1 means more pay always goes with more of it, −1 with less">pay vs 2× rate <b>'+rho(sm.payVsHit2)+'</b>, pay vs followers’ result <b>'+rho(sm.payVsTail)+'</b></span>':''):'';
+  const kept=allRows.filter(t=>perBuy(t.kol)>0).sort((a,b)=>perBuy(b.kol)-perBuy(a.kol)).slice(0,3);
+  if(kept.length)sum=(sum?sum+'<br>':'')+'Best for followers (100+ buys): '+kept.map(t=>'<b>'+esc(t.xh?'@'+t.xh:t.sym)+'</b> <span class="up">'+esc(perBuyTx(perBuy(t.kol)))+'</span> a buy').join(' · ');
   if(stale)sum=(sum?sum+'<br>':'')+stale+(pumpQuiet()?' — pump.fun is refusing requests from servers, so nothing newer can be read':'');
-  const nUp=allRows.filter(KL_FILTERS.up).length,nReal=allRows.filter(KL_FILTERS.real).length,nTr=allRows.filter(KL_FILTERS.traders).length;
+  const nUp=allRows.filter(KL_FILTERS.up).length,nDn=allRows.filter(KL_FILTERS.down).length,nTr=allRows.filter(KL_FILTERS.traders).length;
   const show=tchipN('klf','all',KL_FILTER,'All',allRows.length)
-    +tchipN('klf','up',KL_FILTER,'Holders in profit',nUp,KL_FILTER_DESC.up)
-    +tchipN('klf','real',KL_FILTER,'Bigger coins ($100K+)',nReal,KL_FILTER_DESC.real)
+    +tchipN('klf','up',KL_FILTER,'Followers made money',nUp,KL_FILTER_DESC.up)
+    +tchipN('klf','down',KL_FILTER,'Followers lost money',nDn,KL_FILTER_DESC.down)
     +tchipN('klf','traders',KL_FILTER,'Also a top trader now',nTr,KL_FILTER_DESC.traders)
     +(KOL_TRADE_WIN[(allRows[0]||{}).period]?tchipN('klf','co',KL_FILTER,'More from callouts',allRows.filter(KL_FILTERS.co).length,KL_FILTER_DESC.co)
       +tchipN('klf','tr',KL_FILTER,'More from trading',allRows.filter(KL_FILTERS.tr).length,KL_FILTER_DESC.tr):'');
@@ -3130,30 +3127,30 @@ function renderKolTable(box,list){
     sum=(sum?sum+'<br>':'')+'<span class="old">To compare callouts with trading, pick 30D, 7D or 24H</span> — pump.fun publishes trading profit for those periods only, not all time.';
   }
   const sortB=(k,label)=>'<button class="'+(KL_SORT===k?'on':'')+'" data-ksort="'+k+'">'+label+'</button>';
-  const sort=sortB('paid','Rewards')+sortB('now','What holders kept')+sortB('follow','Most calls in profit')+sortB('hit','Hit 2× rate');
+  const sort=sortB('paid','Rewards')+sortB('made','What followers made')+sortB('per','Best per buy')+sortB('hit','Hit 2× rate');
   const legend=[['Rewards','USDC pump.fun has paid them for calling, in this period, and how many payouts.'],
-    ['Avg mcap at call','Average market cap at their last 100 calls. Red under $100K: tiny coins, often minutes old.'],
+    ['Followers made','What everyone who bought through their calls was up or down, together, 24 hours after buying, as pump.fun counts it. Below it: the average buy, and how many buys.'],
     ['Followers','Followers on pump.fun.'],
-    ['Median peak','Half their last 100 calls peaked above this multiple — what a perfect seller could have got.'],
+    ['Calls','Calls they made in this period.'],
+    ['Median peak','Half their calls peaked above this multiple — what a perfect seller could have got.'],
     ['Avg peak','The average of those peaks. One moonshot lifts it, so the median is the fairer number.'],
-    ['Hold now','The median multiple today for someone who bought at each call price and never sold. Under 1× means they lost money. Below it: the share of calls still above the call price.'],
-    ['Hit 2×','Share of the last 100 calls that peaked at 2× or more.'],
+    ['Hit 2×','Share of their calls that peaked at 2× or more.'],
     ['Callouts vs trading','Callout rewards in the selected period (all time, 30D, 7D or 24H) against what they banked trading in the same period, from pump.fun’s trading-profit board. Not on that board means they banked less than its #100, shown as “under $X”.']];
   const bar=tbarRows(sum,show,sort,(KL_FILTER_DESC[KL_FILTER]||'')+' '+(KL_SORT_DESC[KL_SORT]||''),legend);
   if(!rows.length){box.innerHTML=bar+emptyNote('No KOL on this board fits that filter.');return}
   const th=(k,label,cls='',tip='')=>`<th class="${cls}${KL_SORT===k?' on':''}" ${k?'data-ksort="'+k+'"':''}${tip?' title="'+esc(tip)+'"':''}>${label}${KL_SORT===k?' ↓':''}</th>`;
   const sp=(k,label)=>`<span class="${KL_SORT===k?'on':''}" data-ksort="${k}">${label}${KL_SORT===k?' ↓':''}</span>`;
   const dash='<span style="color:var(--dim)">—</span>';
-  box.innerHTML=bar+'<table><thead><tr>'+th('rank','#')+th('','KOL')
+  box.innerHTML=bar+'<table class="klT"><thead><tr>'+th('rank','#')+th('','KOL')
     +th('paid','Rewards','num c-dt','USDC pump.fun has paid this caller in callout rewards')
     +(KOL_TRADE_WIN[(allRows[0]||{}).period]?th('','Callouts vs trading','c-dt c-earn','Callout rewards in this period against what they banked trading in the same period, from pump.fun’s two boards'):'')
-    +th('mcap','Avg mcap at call','num c-dt','Average market cap when they called, over their last 100 calls. Under $100K is red: tiny coins, little room for a follower')
+    +th('made','Followers made','num c-dt','What everyone who bought through their calls was up or down, together, 24 hours after buying')
     +th('fol','Followers','num c-vol','Followers on pump.fun')
-    +th('med','Median peak','num c-dt','Half of their last 100 calls peaked above this')
+    +th('calls','Calls','num c-h1','Calls they made in this period')
+    +th('med','Median peak','num c-dt','Half of their calls peaked above this')
     +th('avg','Avg peak','num c-h1','The average peak. One moonshot lifts it; the median is the honest one')
-    +th('now','Hold now','num c-dt','The median multiple today for someone who bought at the call and held')
-    +th('hit','Hit 2×','num c-vol','Share of the last 100 calls that peaked at 2× or more')
-    +'<th class="num c-ph">'+sp('paid','Paid')+' · '+sp('now','Now')+'</th>'
+    +th('hit','Hit 2×','num c-vol','Share of their calls that peaked at 2× or more')
+    +'<th class="num c-ph">'+sp('paid','Paid')+' · '+sp('made','Followers')+'</th>'
     +'</tr></thead><tbody>'
     +rows.map(t=>{
       const k=t.kol,handle=t.xh?'@'+t.xh:'';
@@ -3164,13 +3161,13 @@ function renderKolTable(box,list){
         +`<td><div class="tk">${avatarOf(t.img,t.sym)}<div><b>${esc(t.sym)}${t.verified?' '+ic('verified','up'):''}</b><small>${esc(sub||(k.payouts?k.payouts+' payouts':''))}${(()=>{const e=kolEarn(t);return e&&e.who?' <span class="ewho c-ph '+(e.who==='callouts'?'co':'tr')+'">more from '+e.who+'</span>':''})()}</small></div></div></td>`
         +`<td class="num c-dt"><b class="up">${esc(fmtUsd(k.paid||0))}</b><br><span class="htxt">${esc(String(k.payouts||0))} payouts</span></td>`
         +(KOL_TRADE_WIN[t.period]?`<td class="c-dt c-earn">${kolEarnCell(t)}</td>`:'')
-        +`<td class="num c-dt">${k.avgMcap!=null?'<b class="'+kolMc(k.avgMcap)+'">'+esc(fmtUsd(k.avgMcap))+'</b>':dash}${k.under100k!=null?'<br><span class="htxt">'+Math.round(k.under100k*100)+'% under $100K</span>':''}</td>`
+        +`<td class="num c-dt">${kolMade(k)||dash}</td>`
         +`<td class="num c-vol">${k.followers!=null?esc(fmtK(k.followers)):dash}</td>`
+        +`<td class="num c-h1">${k.n!=null?esc(String(k.n)):dash}</td>`
         +`<td class="num c-dt"><b class="${kolPk(k.medPeak)}">${mult(k.medPeak)}</b></td>`
         +`<td class="num c-h1"><span class="${kolAvg(k.avgPeak)}">${mult(k.avgPeak)}</span></td>`
-        +`<td class="num c-dt"><b class="${multCls(k.medNow)}">${mult(k.medNow)}</b>${k.inProfit!=null?'<br><span class="htxt">'+Math.round(k.inProfit*100)+'% in profit</span>':''}</td>`
         +`<td class="num c-vol">${hit!=null?'<b class="up">'+hit+'%</b><span class="hbar"><i style="width:'+Math.min(100,Math.max(0,hit))+'%"></i></span>':dash}</td>`
-        +`<td class="num c-ph stk"><b class="up">${esc(fmtUsd(k.paid||0))}</b><small>peak <span class="${kolPk(k.medPeak)}">${mult(k.medPeak)}</span> · now <span class="${multCls(k.medNow)}">${mult(k.medNow)}</span></small></td></tr>`;
+        +`<td class="num c-ph stk"><b class="up">${esc(fmtUsd(k.paid||0))}</b><small>followers <span class="${madeCls(k.tails>0?k.tailPnl:null)}">${k.tails>0&&k.tailPnl!=null?esc(signedUsd(k.tailPnl)):'—'}</span></small></td></tr>`;
     }).join('')
     +'</tbody></table>';
 }
@@ -3180,14 +3177,12 @@ function kolLine(t){
   return '<div class="warn" style="opacity:.9">'+ic('banknote')+'#'+esc(String(t.rank||0))+' on pump.fun’s callout-rewards board ('+esc(win)+')'
     +(k.payouts?' · '+esc(String(k.payouts))+' payouts'+(k.lastPaidAt?', last paid '+esc(since(k.lastPaidAt)):''):'')
     +'</div>'
-    +(k.n?'<div class="warn" style="opacity:.9">'+ic('megaphone')+'Last '+esc(String(k.n))+' calls'
-      +(k.avgMcap!=null?' · called at <b class="'+kolMc(k.avgMcap)+'">'+esc(fmtUsd(k.avgMcap))+'</b> on average'+(k.under100k!=null?' ('+Math.round(k.under100k*100)+'% under $100K)':''):'')
+    +(k.n?'<div class="warn" style="opacity:.9">'+ic('megaphone')+esc(String(k.n))+' calls in this period'
       +' · median peak <b>'+mult(k.medPeak)+'</b>, average <b>'+mult(k.avgPeak)+'</b>'
       +(k.hit2!=null?' · '+Math.round(k.hit2*100)+'% hit 2×':'')
-      +' · a follower who held has <b class="'+multCls(k.medNow)+'">'+mult(k.medNow)+'</b> at the median'
-      +(k.inProfit!=null?' ('+Math.round(k.inProfit*100)+'% of calls above the call price)':'')
-      +(k.histAt&&Date.now()-k.histAt>2*36e5?' · <span style="color:#e8b04a">record read '+esc(since(k.histAt))+'</span>':'')
-      +'</div>':'<div class="warn" style="opacity:.7">ⓘ reading this KOL’s calls…</div>')
+      +(k.recAt&&Date.now()-k.recAt>12*36e5?' · <span style="color:#e8b04a">record read '+esc(since(k.recAt))+'</span>':'')
+      +'</div>':k.n===0?'<div class="warn" style="opacity:.7">ⓘ no calls in this period</div>':'<div class="warn" style="opacity:.7">ⓘ reading this KOL’s calls…</div>')
+    +(k.tails>0&&k.tailPnl!=null?'<div class="warn" style="opacity:.9">'+ic('scale')+'People who bought through these calls '+(k.tailPnl<0?'lost':'made')+' <b class="'+madeCls(k.tailPnl)+'">'+esc(fmtUsd(Math.abs(k.tailPnl)))+'</b> together, 24 hours after buying, over '+esc(fmtK(k.tails))+' buys'+(perBuy(k)!=null?' ('+esc(perBuyTx(perBuy(k)))+' a buy)':'')+'</div>':'')
     +(k.trading?'<div class="warn" style="opacity:.9">'+ic('banknote')+'Also on pump.fun’s PnL boards for trading: '
       +['daily','weekly','monthly','all'].filter(w=>k.trading[w]).map(w=>'#'+esc(String(k.trading[w].rank))+' '+({daily:'today',weekly:'this week',monthly:'this month',all:'all time'}[w])+', banked <span class="up">+'+esc(fmtUsd(k.trading[w].realized||0))+'</span>').join(' · ')
       +' — on top of the rewards</div>':'')
@@ -3985,12 +3980,11 @@ function stats(){
   }
   if(S.mode==='kols'){
     const ks=S.tokens.filter(t=>t.kol);
-    lab('stCap','Paid to these KOLs');lab('stGR','Median hold now');lab('stTop','Top earner');
-    const nows=ks.map(t=>t.kol.medNow).filter(v=>v!=null).sort((a,b)=>a-b);
-    const md=nows.length?nows[nows.length>>1]:null;
+    lab('stCap','Paid to these KOLs');lab('stGR','Their followers made');lab('stTop','Top earner');
+    const fl=ks.filter(t=>t.kol.tails>0&&t.kol.tailPnl!=null),md=fl.length?fl.reduce((s,t)=>s+t.kol.tailPnl,0):null;
     const top=ks.find(t=>t.rank===1)||ks[0];
     document.getElementById('stCap').textContent=fmtUsd(ks.reduce((s,t)=>s+(t.kol.paid||0),0));
-    document.getElementById('stGR').innerHTML=md!=null?`<span class="${multCls(md)}">${mult(md)}</span>`:'<span class="sb">—</span>';
+    document.getElementById('stGR').innerHTML=md!=null?`<span class="${madeCls(md)}">${esc(signedUsd(md))}</span>`:'<span class="sb">—</span>';
     document.getElementById('stTop').innerHTML=top?`${esc(top.xh?'@'+top.xh:top.sym)} <span class="up">${esc(fmtUsd(top.kol.paid||0))}</span>`:'<span class="sb">—</span>';
     return;
   }
@@ -4830,11 +4824,11 @@ function openCard(t){
     lab('cMc','Callout rewards');
     lab('cVol','Followers');
     lab('cA','Median peak');
-    lab('cB','Hold now');
+    lab('cB','Followers made');
     e('cMc').innerHTML='<span class="up">'+esc(fmtUsd(k.paid||0))+'</span>';
     e('cVol').textContent=k.followers!=null?fmtK(k.followers):'—';
     e('cA').innerHTML=esc(mult(k.medPeak));
-    e('cB').innerHTML='<span class="'+multCls(k.medNow)+'">'+esc(mult(k.medNow))+'</span>';
+    e('cB').innerHTML=k.tails>0&&k.tailPnl!=null?'<span class="'+madeCls(k.tailPnl)+'">'+esc(signedUsd(k.tailPnl))+'</span>':'—';
   }else if(t.kind==='caller'&&t.caller){
     /* a caller's record, in pump.fun's own numbers */
     const c=t.caller;
@@ -6249,9 +6243,9 @@ function readyPost(link){
   if(S.mode==='kols'){
     const when={all:'',  '1m':' this month','1w':' this week','1d':' today'}[S.kolWin||'all']||'';
     const ls=rows.map((t,i)=>(i+1)+'. '+(X_HANDLE.test(t.xh||'')?'@'+t.xh:t.sym)+' — '+fmtUsd(t.kol.paid||0)
-      +(t.kol.medNow!=null?', holders at '+mult(t.kol.medNow):''));
+      +(t.kol.tails>0&&t.kol.tailPnl!=null?', followers '+signedUsd(t.kol.tailPnl):''));
     return '💸 Who pump.fun paid to call coins'+when+'\n'
-      +'Callout rewards in USDC — and the median a follower who bought the call and held has today\n\n'+ls.join('\n')+'\n\n'+link;
+      +'Callout rewards in USDC — and what the people who bought through their calls made or lost in 24 hours\n\n'+ls.join('\n')+'\n\n'+link;
   }
   if(S.mode==='callers'){
     const when={daily:'today',weekly:'this week',monthly:'this month'}[S.callWin||'weekly']||'this week';
@@ -6352,7 +6346,7 @@ function openTen(){
     /* visitors: a one-line caption and the link, which brings the card */
     showPost('');
     const label=S.mode==='kols'
-      ? 'Who pump.fun pays to call coins \u2014 and what holding their calls got'
+      ? 'Who pump.fun pays to call coins \u2014 and what their followers made'
       : S.mode==='callers'
       ? 'The best callers on pump.fun \u2014 by how often their calls reach 2\u00d7'
       : S.mode==='smart'

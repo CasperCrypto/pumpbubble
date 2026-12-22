@@ -74,12 +74,13 @@ console.log('\nwhat a leaderboard says');
   is('an @ only in front of a real X handle', old.rows[0].title, 'a');
   is('the date is when the board was read, not when the card was drawn', boardSpec('traders-weekly', [trader('a', 0, { refreshedAt: Date.UTC(2026, 10, 13) })], 'd7', { at: T0 }).when, '7 days  ·  13 Nov 2026');
 
-  const kol = (o = {}) => ({ kind: 'kol', sym: 'cupsey', xh: 'Cupseyy', kol: { paid: 1209705, medPeak: 3.258, medNow: 0.068, followers: 148219, histAt: Date.UTC(2026, 9, 23), ...o } });
+  const kol = (o = {}) => ({ kind: 'kol', sym: 'cupsey', xh: 'Cupseyy', kol: { paid: 1209705, hit2: 0.835, tails: 54000, tailPnl: -296000, followers: 148219, recAt: T0 - 36e5, ...o } });
   const k = boardSpec('kols-all', [kol(), kol(), kol()], 'h24', { at: T0 });
-  ok('call records two months old are dated on the card', k.sub.includes('read 23 Oct 2026'), k.sub);
-  ok('...and fresh ones are not', !boardSpec('kols-all', [kol({ histAt: T0 - 864e5 })], 'h24', { at: T0 }).sub.includes(' read '));
-  ok('holding their calls lost money, in red', k.rows[0].side.text === '0.07×' && k.rows[0].side.color === C.dn);
-  is('no record is a dash', boardSpec('kols-all', [kol({ medNow: null })], 'h24', { at: T0 }).rows[0].side.text, '—');
+  ok('call records two months old are dated on the card', boardSpec('kols-all', [kol({ recAt: Date.UTC(2026, 9, 23) })], 'h24', { at: T0 }).sub.includes('read 23 Oct 2026'));
+  ok('...and fresh ones are not', !k.sub.includes('read '), k.sub);
+  ok('their followers lost money, in red', k.rows[0].side.text === '−$296K' && k.rows[0].side.color === C.dn);
+  is('no record is a dash', boardSpec('kols-all', [kol({ tails: null, tailPnl: null })], 'h24', { at: T0 }).rows[0].side.text, '—');
+  is('nor is a result with nobody in it a zero', boardSpec('kols-all', [kol({ tails: 0, tailPnl: 0 })], 'h24', { at: T0 }).rows[0].side.text, '—');
 
   const c = boardSpec('callers-weekly', [{ sym: 'w', xh: 'w', caller: { n: 47, hit2: 0.8085, med: 4.72, best: '20×+', statsAt: T0 } }], 'h24', { at: T0 });
   ok('a caller: how often, how big, how many', c.rows[0].hero.text === '81%' && c.rows[0].side.text === '4.7×' && c.rows[0].note === '47 calls');

@@ -188,7 +188,7 @@ export function tradingMap(book) {
 }
 
 /* A caller's placements on pump.fun's PnL boards, kept only where they came
-   from the latest read of that board. The book never forgets a placement, so
+   from the latest read of that board. The book used to keep every placement, so
    without this a KOL who was #61 on one daily board a month ago read as a
    current top trader: on 2026-11-22 the KOLs' "Also top traders" filter said
    85 of 100, from reads up to 42 days old, and the card printed "#97 today"
@@ -242,6 +242,7 @@ export class CallerBook {
   /* Saved as one value, and a SQLite-backed object's value tops out at 2 MB:
      the callers kept are the ones with a record first, at most SAVE_CALLERS. */
   toJSON(now = Date.now()) {
+    this.forgetBoards();
     const keep = [...this.callers.values()]
       .filter(p => p.stats || p.board || now - (p.seenAt || 0) < 7 * 86_400_000)
       .sort((a, b) => (b.board ? 2 : 0) + (b.stats ? 1 : 0) - (a.board ? 2 : 0) - (a.stats ? 1 : 0) || (b.seenAt || 0) - (a.seenAt || 0))
@@ -303,7 +304,22 @@ export class CallerBook {
     return { added: fresh.length, fresh, seen: rows.length };
   }
 
+  /* A placement counts while it is from the latest read of its board. The older
+     ones used to stay for good, and by December more than a thousand callers
+     carried one: the save keeps a thousand, so people on today's boards were
+     dropped for people on October's, and a board read whole came back as 80
+     rows — which left the KOL table with no #100 to compare against. */
+  forgetBoards() {
+    const latest = this.boardReads();
+    for (const p of this.callers.values()) {
+      if (!p.board) continue;
+      const b = freshBoard(p.board, latest);
+      if (b) p.board = b; else delete p.board;
+    }
+  }
+
   prune(now = Date.now()) {
+    this.forgetBoards();
     for (const [id, c] of this.calls) if (now - c.at > KEEP_MS) this.calls.delete(id);
     if (this.calls.size > MAX_CALLS) {
       const keep = [...this.calls.values()].sort((a, b) => b.at - a.at).slice(0, MAX_CALLS);

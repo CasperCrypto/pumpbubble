@@ -45,10 +45,10 @@ Since 2026-11-13 pump.fun answers every server request with a Cloudflare challen
 |---|---|---|
 | Callout rewards per caller (USDC paid, payouts, last paid) | pump.fun's public payout board, `frontend-api-v3.pump.fun/payouts/leaderboard` (top 500, `period` 1d / 1w / 1m or all-time) | keyless, what pump.fun shows on its own rewards page; 30 requests a minute |
 | Followers, X handle | pump.fun's public profile, `…/users/<wallet>` | keyless; the same profile pump.fun.com/profile shows |
-| A caller's last 100 calls (market cap at the call, peak, now) | `…/callout/list/<wallet>?limit=100` | keyless; 60 requests a minute; read at most every six hours per KOL |
+| A caller's record per window (calls, peaks, 2× rate, what the people who bought through the calls were up or down 24 hours later) | `…/users/<wallet>/callout-stats` | keyless; read at most every six hours per KOL. Replaced `…/callout/list/<wallet>` on 2026-12-22, which answers servers "Client not allowed" and is no longer asked |
 
-Nothing is stored that pump.fun does not publish itself; the medians, averages and "hold now" are
-computed here from those calls.
+Nothing is stored that pump.fun does not publish itself; only the sums across KOLs and the figure per
+buy are computed here.
 
 ## Cards tab (`src/cards.mjs`) — switched off
 

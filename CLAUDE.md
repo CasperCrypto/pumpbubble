@@ -1405,21 +1405,19 @@ it into groups.
 callers · **KOLs**). Asked for on 2026-10-11 with a screenshot of somebody's KOL table — callout
 rewards, average market cap of the last 100 calls, followers, median and average gain — as "we need
 cool data about callers, traders, rankings". Every column of that picture turned out to be public,
-on three pump.fun endpoints nobody joins:
+on three pump.fun endpoints nobody joins (the call list has since closed; see the record below):
 
 | what | endpoint | measured |
 |---|---|---|
 | callout rewards: USDC paid, payout count, last paid, wallets | `GET /payouts/leaderboard?page=0&pageSize=100[&period=1d\|1w\|1m]` — pump.fun's own confirmed-payout board, top 500, found in the app bundle's API contract | chairman $310,013 over 60 payouts at #1; 30 requests/min |
 | followers, X handle | `GET /users/<wallet>` (`followers`) | Yennii56 92,122 |
-| the last 100 calls | `GET /callout/list/<wallet>?limit=100`: market cap at the call, `multiple` (now), `maxMultiplier` (peak) | 60 requests/min |
+| the record, per window | `GET /users/<wallet>/callout-stats` (`daily` / `weekly` / `monthly` / `allTime`): calls, median and average peak, 2× rate, and the people who bought through the calls: `tailCohort24h` buys, `tailPnl24hUsd` | one request per KOL, no refusal over 100 in a row |
 
-**Paid is not good, so the board says both.** The order is pump.fun's (money received); the columns
-after it are what that caller's last hundred calls did: average market cap at the call (red under
-$100k, amber to $1M, green above — the first analysis of these rewards found 80% of the top earners
-calling coins under $100k), median and average peak (the average is one moonshot; both shown), the
-2× hit rate, and **Hold now** — the median multiple today for a follower who bought at the call and
-never sold. On the first live read chairman, #1 by rewards, had a 2.2× median peak and **0.06×**
-hold-now: whoever held his calls is down 94% at the median. That column is the reason to visit.
+**Paid is not good, so the board says both.** The order is pump.fun's (money received); beside it,
+from the same period: **Followers made** — what everyone who bought through the KOL's calls was up or
+down, together, 24 hours after buying, pump.fun's own count, with the figure per buy and how many buys —
+then calls, median and average peak and the 2× rate. It counts **buys, not people**: somebody who
+bought through two calls is in it twice, and the page says "buys".
 
 - **Polled by the CallersDO beside the calls** (`pollKols`, its own storage key `kols`): the four
   boards every 30 minutes, then KOLs' records coldest-first and best-paid first, 5 a tick while
@@ -1432,10 +1430,11 @@ hold-now: whoever held his calls is down 94% at the median. That column is the r
   the records over about ten minutes.
 - **An empty payout answer never replaces a board**, and a board missing for a window falls back to
   all-time.
-- Perp calls carry no market cap and are left out of the record.
+- **A window without calls or buyers is null**, not 0% and $0; a figure per buy needs 100 buys
+  (`KOL_MIN_BUYS`), and a loss sorts above no answer.
 - KOL rows are `kind: 'kol'` people rows: the card's button is Profile, Share opens the top-10
-  table card (`/api/card?kind=table&source=kols-all`: PAID / AVG MCAP / FOLLOWERS / MEDIAN PEAK /
-  HOLD NOW, colours as the table), `?source=kols|rewards|payouts` and `kols-1w` deep-link.
+  table card (`/api/card?kind=table&source=kols-all`: paid, what the followers made, 2× rate,
+  followers), `?source=kols|rewards|payouts` and `kols-1w` deep-link.
 - **The CallersDO is recycled between alarms, so it saves on its first tick** (2026-10-11). It used
   to save two minutes after it started; measured live, every instance reported one tick, so none ever
   saved — Top callers sat at 15 records for days and this board never passed its first two. Now
@@ -1443,42 +1442,33 @@ hold-now: whoever held his calls is down 94% at the median. That column is the r
   refetch the PnL boards every tick, a failed save shows in `/api/health/do` as `save: …`, and the
   book writes at most `SAVE_CALLERS` (1,000) callers, records first — a full book measured 1.46 MB
   against the 2 MB value limit.
+- **Old board placements are forgotten** (2026-12-22, `forgetBoards()` in callers.mjs). They used to stay
+  for good; once more than a thousand callers carried one, the save (a thousand callers) dropped people on
+  today's boards for people on October's, so a board read whole came back short, `boardCuts()` was null and
+  "Callouts vs trading" drew dashes for every KOL not on the trading board.
 - `DEV_CALLERS=1 npm run dev` polls pump.fun from the dev server so the Calls tab has data locally;
   without it the dev watcher stays quiet.
 
-**What the rewards pay for, measured** (`boardSummary()`, the line above the KOL table). On the
-board read 2026-11-13, the last before pump.fun closed its API: **$14.45M** paid to the top 100,
-the top 10 taking **35%**; of the 94 with a record, a follower who bought at the call and held was
-down more than half at the median for **93%** (more than 80% for **64%**), median hold-now
-**0.15×**, and **77% of the money** went to KOLs whose holders kept under a fifth. Pay ranks *with*
-the 2× hit rate (Spearman **+0.51**) and *against* what holders kept (**−0.34**): the rewards follow
-the peak a perfect seller could have caught, not what a follower ends up with. **Not one of the
-top 100** had followers above the call price at the median — the "Holders up" filter reads 0.
-The summary states correlations and shares; it never says why pump.fun pays as it does.
+**What the rewards pay for, measured** (`boardSummary()`, the line above the KOL table), read
+2026-12-22, all time: **$23.2M** paid to the top 100, the top 10 taking **35%**. Of the 93 with a record,
+**90%** cost the people who bought through their calls money: **−$9.39M** together over **1.73M** buys,
+24 hours after buying. Over 30 days it was 80% and −$3.33M; over 7 days 58% and −$105K. Pay ranks *with*
+the 2× rate (Spearman **+0.52**) and not with what a buy made (**−0.18**): the peak is there, the average
+buyer does not catch it. The summary states sums, shares and correlations; it never says why pump.fun
+pays as it does. (Until 2026-12-22 this was "hold now", the median multiple for somebody who bought at
+the call price and never sold, a follower nobody was. This one is what the real ones did.)
 
-- **"Most calls in profit" (was "Best for followers") ranks the share of a KOL's calls still above
-  the call price, at the lower edge of its 95% Wilson interval, from 10 calls up** (`followScore`).
-  The median hold-now ranked FrankieMelli first at 0.78× with only 5% of calls in profit — calls
-  that each lost a little, never ones anybody made money on — and put a 15-call KOL fourth. On the
-  13 Nov board the new order is sapphy 31% of 86, hexiecs 30% of 83, zinceth 24% of 99. **It
-  measures calls, not followers**: a follower bought after the call (bots front-run in seconds, and
-  a caller can bundle), so the real outcome is worse, and the page says so. "% of a KOL's tailers in
-  profit" would need who tailed each call — pump.fun knows (it pays rewards on tailers' volume) but
-  publishes no such endpoint we found, and reading it on-chain needs a keyed RPC.
-- Filters: Holders up (hold-now ≥ 1×, 10+ calls), Calls ≥ $100K, Also top traders. **Trading is joined on**
+- Filters: Followers made money / lost money (100+ buys), Also a top trader now, More from callouts / trading;
+  sorts: rewards, what followers made, best per buy, 2× rate. **Trading is joined on**
   (`tradingOf`, from the PnL-board ranks the CallersDO already reads): a KOL's card says where the
   same wallets sit on pump.fun's trading boards — "on top of the rewards".
 - **pump.fun closed the call lists to servers** (found 2026-12-22: `/callout/list/<wallet>` answers 403
-  "Client not allowed"; the last record read is from 23 Oct). That is its access control, so it is asked
-  twice a day (`LIST_SHUT`), and the profile is read regardless — a throw had frozen follower counts for the
-  same two months. So average cap at the call, median peak, 2× rate and **Hold now** on this board are
-  October's, and say so. `/users/<wallet>/callout-stats` is open and better: 30-day calls, median peak, 2×
-  rate, and what the people who bought *through* the calls made within 1, 4 and 24 hours (`tailCohort24h`,
-  `tailPnl24hUsd`; cupsey on 2026-12-22: 27,878 followers, −$187K together). Moving the board, its card and
-  the `/kols` pages to it is the next step.
-- **Record age is shown** (`histAt`): every record's newest call was 22–23 Oct while the payout
-  board was read 13 Nov, so the records had stopped refreshing weeks before the challenge (the
-  call-list endpoint 429s hard; see Callers). The table and card say "record read 26d ago".
+  "Client not allowed"; the last one read was from 23 Oct). That is its access control, so it is not asked
+  any more. The board had shown October's figures for two months, and the same refusal had frozen the
+  follower counts, because one failed read threw away the other. The record and the profile are now read
+  independently.
+- **Record age is shown** (`recAt`) on the table and the KOL's card past 12 hours, on the share card past
+  three days.
 
 ## Insiders
 

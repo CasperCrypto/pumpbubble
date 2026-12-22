@@ -36,6 +36,8 @@ export const LB = 'https://frontend-api-v3.pump.fun/pnl-leaderboard';
 /* `all` is pump.fun's all-time board (period=all — its own validator lists daily, weekly,
    monthly, all); it rides the 1Y pill, which reads "All" on this tab. */
 export const PERIODS = { daily: 'h24', weekly: 'd7', monthly: 'd30', all: 'y1' };
+/* the window a feed is about when nobody names one: a trading board's own, a day for the rest */
+export const ownTf = srcId => (/^traders-/.test(srcId || '') && PERIODS[srcId.slice(8)]) || 'h24';
 const UA = 'pumpbubble.fun/1.0 (+https://pumpbubble.fun)';
 const num = v => { const n = +v; return Number.isFinite(n) ? n : null; };
 
