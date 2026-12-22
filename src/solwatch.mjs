@@ -37,6 +37,17 @@
    set. Helius's RPC (SOLANA_RPC) is never polled: what it has left is for
    payments.
 
+   **One cheap look first** (2026-12-22, `watch()`). Asking every followed
+   mint and pool for its signatures on every poll is 40 Alchemy units an
+   address: with 24 tokens about 1,900 a poll, 8–20 million a day against a
+   free 30 million a *month*, in one batch far over its fifteen requests a
+   second. It answered 429 to everything, the keyless endpoints refuse
+   Cloudflare, and 23 groups had no buy alerts. A trade always moves the token
+   balance of the pool it went through, so a poll now reads all those balances
+   in one getMultipleAccounts (20 units, a hundred accounts) and asks for
+   signatures only where one moved. A quiet poll costs 20 units however many
+   groups there are.
+
    Pure apart from fetch, which every function takes as an argument so the
    test (scripts/solwatch.test.mjs) runs without a network.
    ========================================================================== */
@@ -115,18 +126,20 @@ export function watchList(list) {
    the `prefer` addresses' first (the pools — nearly every one of their
    transactions is a swap, while a mint's include every transfer), then the
    newest. */
-export function pickNew(rows, cursors = {}, { now = Date.now(), seen = null, max = TX_MAX, prefer = null } = {}) {
+export function pickNew(rows, cursors = {}, { now = Date.now(), seen = null, max = TX_MAX, prefer = null, since = null } = {}) {
   const next = { ...cursors };
   const found = new Map();
   for (const [addr, list] of Object.entries(rows || {})) {
     if (!Array.isArray(list) || !list.length || !list[0] || !list[0].signature) continue;
     const first = !cursors[addr];
     next[addr] = list[0].signature;
-    if (first) continue;
+    const from = since && since[addr];                   // watched since then without a read: what came after is new
+    if (first && !from) continue;
     const pref = !!(prefer && prefer.has(addr));
     for (const r of list) {
       if (!r || !r.signature || r.err) continue;
       if (r.blockTime && now / 1000 - r.blockTime > MAX_AGE_S) continue;
+      if (first && !(r.blockTime >= from)) continue;
       if (seen && seen.has(r.signature)) continue;
       const had = found.get(r.signature);
       if (!had) found.set(r.signature, { r, pref });
@@ -180,7 +193,9 @@ export async function rpcCall(url, body, fetcher = fetch, ms = 8000) {
   try { j = JSON.parse(txt); } catch { /* an HTML error page */ }
   const msg = (j && !Array.isArray(j) && j.error && (j.error.message || JSON.stringify(j.error))) || (j ? '' : txt.slice(0, 120));
   if (r.status === 429 || /too many requests|rate limit/i.test(msg)) {
-    const e = new Error('429 ' + host(url)); e.limited = true; throw e;
+    /* what the provider said, because "slow down" and "the month is spent"
+       are both a 429 and only one of them ends by itself */
+    const e = new Error('429 ' + host(url) + (msg ? ' ' + String(msg).replace(/https?:\/\/\S+/g, '').trim().slice(0, 90) : '')); e.limited = true; throw e;
   }
   if (Array.isArray(body)) {
     if (!Array.isArray(j)) {
@@ -280,11 +295,11 @@ export async function readSpread(eps, url, sigs, fetcher = fetch, now = Date.now
 /* One poll, apart from posting: the signatures since each cursor, then the
    transactions behind the new ones. `retry` carries signatures whose
    transaction was not there yet last time (each gets one more try). */
-export async function poll(addrs, cursors, eps, { now = Date.now(), seen = null, retry = [], prefer = null, fetcher = fetch } = {}) {
+export async function poll(addrs, cursors, eps, { now = Date.now(), seen = null, retry = [], prefer = null, fetcher = fetch, since = null, max = TX_MAX } = {}) {
   if (!addrs.length) return { txs: [], next: {}, skipped: 0, again: [], rpc: '', diag: { rows: [], warn: '' } };
   const reqs = addrs.map((a, i) => ({
     jsonrpc: '2.0', id: i + 1, method: 'getSignaturesForAddress',
-    params: [a, cursors[a] ? { limit: SIG_LIMIT, until: cursors[a], commitment: 'confirmed' } : { limit: 1, commitment: 'confirmed' }],
+    params: [a, cursors[a] ? { limit: SIG_LIMIT, until: cursors[a], commitment: 'confirmed' } : { limit: since && since[a] ? SIG_LIMIT : 1, commitment: 'confirmed' }],
   }));
   const { url, res: res0 } = await firstAnswer(eps, reqs, fetcher, now);
   const res = await fillLimited(url, reqs, res0, fetcher);
@@ -297,11 +312,11 @@ export async function poll(addrs, cursors, eps, { now = Date.now(), seen = null,
     retried: res.retried || 0, filled: res.filled || 0 };
   const keep = {};
   for (const a of addrs) if (cursors[a]) keep[a] = cursors[a];       // addresses nobody follows any more fall away
-  const picked = pickNew(rows, keep, { now, seen, prefer });
+  const picked = pickNew(rows, keep, { now, seen, prefer, since, max });
   const { sigs, next } = picked;
   let skipped = picked.skipped;
   const all = [...new Set(retry.concat(sigs))];
-  const want = all.slice(0, TX_MAX + 5);
+  const want = all.slice(0, max + 5);
   skipped += all.length - want.length;
   if (!want.length) return { txs: [], next, skipped, again: [], rpc: host(url), diag };
   const got = await readSpread(eps, url, want, fetcher, now);
@@ -313,4 +328,184 @@ export async function poll(addrs, cursors, eps, { now = Date.now(), seen = null,
   diag.txs = want.length + ':' + txs.length;
   if (!diag.warn && got.errors && got.errors.length) diag.warn = got.errors[0];
   return { txs, next, skipped, again, rpc: host(url), diag };
+}
+
+/* ------------------------------------------------------ the cheap look */
+
+/* The token accounts whose balance moves when a token trades: the pool's own
+   (owner = the deepest pool), and the largest holders of the mint — on the
+   bonding curve the biggest is the curve itself, after it the other pools are
+   near the top. A big holder's own trade moves one too, which is a trade
+   worth reading anyway. */
+export const VAULTS_PER = 4;
+export const VAULT_TTL = 12 * 3600_000;    // found again twice a day: pools come and go
+export const VAULT_RETRY = 10 * 60_000;    // and this soon when none was found
+export const RESOLVE_MAX = 3;              // tokens looked up per poll
+export const PROBE_MAX = 100;              // accounts one getMultipleAccounts takes
+export const READ_MAX = 8;                 // moved accounts read per poll; the rest wait for the next
+export const LANE_EVERY = 60_000;          // a token with no account known is read the old way, this often
+export const LANE_MAX = 2;
+
+/* What the calls cost on Alchemy's list, and what a day may spend: 30 million
+   a month is 967,000 a day. Ahead of that pace the watcher slims down (fewer
+   transactions, slower) instead of going dark for the rest of the month. */
+export const CU = { getMultipleAccounts: 20, getTokenLargestAccounts: 20, getTokenAccountsByOwner: 10, getSignaturesForAddress: 40, getTransaction: 40 };
+export const DAY_CU = 900_000;
+export const SLIM_TX = 3, SLIM_EVERY = 30_000;
+export const overPace = (cu, now = Date.now()) => !!cu && cu.day === dayKey(now) && cu.n > DAY_CU * Math.min(1, (now % 86_400_000) / 86_400_000 + 0.2);
+export const dayKey = now => new Date(now).toISOString().slice(0, 10);
+export function spend(cu, n, now = Date.now()) {
+  const day = dayKey(now);
+  return { day, n: (cu && cu.day === day ? cu.n : 0) + n };
+}
+
+/* One request to the first endpoint that can answer it. A provider that does
+   not serve the method keeps its place for the ones it does; only a limit
+   benches it. */
+async function ask(eps, method, params, fetcher, now) {
+  let last = null;
+  for (const url of eps.live(now)) {
+    try { return { url, res: await rpcCall(url, { jsonrpc: '2.0', id: 1, method, params }, fetcher) }; }
+    catch (e) { last = e; if (e.limited || method === 'getMultipleAccounts') eps.sit(url, now, e); }
+  }
+  throw last || new Error('no rpc');
+}
+
+const isAddr = a => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(a || ''));
+
+export async function findVaults({ mint, pool }, eps, { fetcher = fetch, now = Date.now() } = {}) {
+  const out = [];
+  let cu = 0, answered = 0, err = null;
+  if (pool) {
+    cu += CU.getTokenAccountsByOwner;
+    try {
+      const { res } = await ask(eps, 'getTokenAccountsByOwner', [pool, { mint }, { encoding: 'base64', dataSlice: { offset: 0, length: 0 }, commitment: 'confirmed' }], fetcher, now);
+      answered++;
+      for (const x of (res && res.value) || []) if (x && isAddr(x.pubkey)) out.push(x.pubkey);
+    } catch (e) { err = e; }
+  }
+  cu += CU.getTokenLargestAccounts;
+  try {
+    const { res } = await ask(eps, 'getTokenLargestAccounts', [mint, { commitment: 'confirmed' }], fetcher, now);
+    answered++;
+    for (const x of (res && res.value) || []) if (x && isAddr(x.address) && String(x.amount || '0') !== '0') out.push(x.address);
+  } catch (e) { err = e; }
+  return { vaults: [...new Set(out)].slice(0, VAULTS_PER), cu, answered, err };
+}
+
+/* One poll. `st` is everything carried between polls, plain and small enough
+   to store: { cur: address → last signature, bal: account → balance bytes,
+   first: account → when its balance was first seen (seconds), vaults: mint →
+   { a, at, pool }, due: account → reads still owed, lane: mint → when it was
+   last read the old way, cu }.
+   Answers like poll(), plus the next `st` and `failed`, the error when the
+   balances were read but what moved was not; a throw carries `st` too. */
+export async function watch(list, st0, eps, { now = Date.now(), seen = null, retry = [], fetcher = fetch } = {}) {
+  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, cu: null, ...(st0 || {}) };
+  const tokens = [...new Map((list || []).filter(t => t && t.mint).map(t => [String(t.mint), { mint: String(t.mint), pool: String(t.pool || '') }])).values()];
+  const slim = overPace(st.cu, now);
+  let cu = 0;
+
+  /* where each token's balance sits */
+  const vaults = {};
+  for (const t of tokens) if (st.vaults[t.mint]) vaults[t.mint] = st.vaults[t.mint];
+  const stale = tokens.filter(t => {
+    const v = vaults[t.mint];
+    return !v || v.pool !== t.pool || now - v.at > (v.a.length ? VAULT_TTL : VAULT_RETRY);
+  }).slice(0, RESOLVE_MAX);
+  let findErr = '';
+  for (const t of stale) {
+    const f = await findVaults(t, eps, { fetcher, now });
+    cu += f.cu;
+    if (f.err) findErr = String(f.err.message || f.err).slice(0, 120);
+    /* nobody answered: asking for the next token would only repeat it, at
+       four endpoints a question out of fifty subrequests */
+    if (!f.answered) break;
+    const old = vaults[t.mint];
+    if (f.vaults.length) vaults[t.mint] = { a: f.vaults, at: now, pool: t.pool };
+    /* nothing found: what was known stays in use, and is asked again soon */
+    else vaults[t.mint] = { a: old ? old.a : [], at: old && old.a.length ? now - VAULT_TTL + VAULT_RETRY : now, pool: t.pool };
+  }
+
+  /* every balance in one call, or one per hundred */
+  const accts = [...new Set(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : [])))];
+  const fresh = {};
+  let rpc = '';
+  /* what a failed poll still learned: where the balances are, and what it cost */
+  const partial = () => ({ ...st, vaults, cu: spend(st.cu, cu, now) });
+  try {
+    for (let i = 0; i < accts.length; i += PROBE_MAX) {
+      const part = accts.slice(i, i + PROBE_MAX);
+      const { url, res } = await ask(eps, 'getMultipleAccounts', [part, { encoding: 'base64', dataSlice: { offset: 64, length: 8 }, commitment: 'confirmed' }], fetcher, now);
+      cu += CU.getMultipleAccounts;
+      rpc = host(url);
+      const v = (res && res.value) || [];
+      if (v.length !== part.length) throw new Error(rpc + ' balances: ' + v.length + ' of ' + part.length);
+      part.forEach((a, k) => { fresh[a] = v[k] && v[k].data ? String(v[k].data[0] || '') : ''; });
+    }
+  } catch (e) { e.st = partial(); throw e; }
+  const bal = {}, due = {}, first = {};
+  for (const a of accts) {
+    if (st.bal[a] !== undefined) { bal[a] = st.bal[a]; first[a] = st.first[a] || 0; }
+    if (st.due[a]) due[a] = st.due[a];
+  }
+  const moved = [];
+  for (const a of accts) {
+    if (bal[a] === undefined) { bal[a] = fresh[a]; first[a] = Math.floor(now / 1000) - 3; continue; }   // a first look only remembers
+    if (bal[a] !== fresh[a]) moved.push(a);
+    else if (due[a]) moved.push(a);
+  }
+  /* an account emptied or closed is a pool that moved: a curve that
+     graduated, liquidity pulled. Find the token's accounts again next poll. */
+  for (const t of tokens) {
+    const v = vaults[t.mint];
+    if (v && v.a.some(a => st.bal[a] && fresh[a] !== st.bal[a] && (fresh[a] === '' || fresh[a] === 'AAAAAAAAAAA='))) vaults[t.mint] = { ...v, at: 0 };
+  }
+
+  const reads = moved.slice(0, slim ? Math.ceil(READ_MAX / 2) : READ_MAX);
+  /* tokens nobody could find an account for, a couple at a time, the old way */
+  const lane = {};
+  for (const t of tokens) if (st.lane[t.mint]) lane[t.mint] = st.lane[t.mint];
+  const slow = tokens.filter(t => !(vaults[t.mint] && vaults[t.mint].a.length) && now - (lane[t.mint] || 0) >= LANE_EVERY)
+    .sort((a, b) => (lane[a.mint] || 0) - (lane[b.mint] || 0)).slice(0, LANE_MAX);
+  const slowAddrs = [...new Set(slow.flatMap(t => [t.mint, t.pool].filter(Boolean)))];
+
+  const keep = new Set([...accts, ...tokens.flatMap(t => [t.mint, t.pool])]);
+  const cur = {};
+  for (const [a, s] of Object.entries(st.cur)) if (keep.has(a)) cur[a] = s;
+  const out = { txs: [], skipped: 0, again: [], rpc, diag: { rows: [], warn: findErr, moved: moved.length, accounts: accts.length, slow: slowAddrs.length, slim } };
+  const max = slim ? SLIM_TX : TX_MAX;
+  const take = r => {
+    out.txs.push(...r.txs); out.skipped += r.skipped; out.again.push(...r.again); out.rpc = r.rpc || out.rpc;
+    out.diag.rows.push(...r.diag.rows); if (r.diag.warn) out.diag.warn = r.diag.warn; if (r.diag.txs) out.diag.txs = r.diag.txs;
+    cu += CU.getSignaturesForAddress * r.diag.rows.length + CU.getTransaction * (+String(r.diag.txs || '0').split(':')[0] || 0);
+    Object.assign(cur, r.next);
+  };
+  if (reads.length || retry.length) {
+    /* an account read for the first time because it moved has no cursor: what
+       it did since its balance was first seen is new, not history */
+    let r = null;
+    /* refused: the old balances stay, so the next poll finds the same ones moved */
+    try { r = await poll(reads.length ? reads : accts.slice(0, 1), cur, eps, { now, seen, retry, fetcher, since: first, max }); take(r); }
+    catch (e) { out.failed = e; out.again = retry.slice(); }
+    if (r) reads.forEach((a, i) => {
+      const n = r.diag.rows[i];
+      const wasMoved = bal[a] !== fresh[a];
+      /* A balance can move a moment before its signature is listed. Nothing
+         listed yet: the old balance stays, so the next poll asks again, three
+         times at most. Something listed: one more read next poll, for a
+         second trade in the same moment. */
+      if (n === 'x') return;
+      if (wasMoved && n === 0) { due[a] = (due[a] || 0) + 1; if (due[a] >= 3) { bal[a] = fresh[a]; delete due[a]; } return; }
+      bal[a] = fresh[a];
+      if (wasMoved) due[a] = 1; else delete due[a];
+    });
+  }
+  if (slowAddrs.length && !out.failed) {
+    try {
+      take(await poll(slowAddrs, cur, eps, { now, seen, fetcher, max, prefer: new Set(slow.map(t => t.pool).filter(Boolean)) }));
+      for (const t of slow) lane[t.mint] = now;
+    } catch (e) { out.failed = e; }
+  }
+  return { ...out, st: { cur, bal, first, vaults, due, lane, cu: spend(st.cu, cu, now) } };
 }

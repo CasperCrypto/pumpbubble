@@ -13,7 +13,7 @@ import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
-import { Endpoints, rpcList as solRpcs, watchList as solWatchList, poll as solPoll, solPolling, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
+import { Endpoints, rpcList as solRpcs, watch as solPoll, overPace as solOverPace, SLIM_EVERY as SOL_SLIM, solPolling, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
@@ -190,14 +190,15 @@ export class EvmWatch {
    One object for every followed token. The list is tg:mints, re-read every
    half minute, so /setup and /stop need no message of their own; /setup
    pokes it only so a new group's first buy lands in seconds. Cursors (the
-   newest signature seen per address) live in memory and are saved at most
-   once a minute, at once after a poll that read anything — a restart then
-   resumes where it was, and pickNew's age limit keeps a long sleep from
-   posting history. Quiet tokens are read every 8 s, busy ones every 4. */
+   newest signature seen per address) and the last balances are saved after
+   every poll that found something moved — a restart then resumes where it
+   was, and pickNew's age limit keeps a long sleep from posting history. One
+   look is one call for every token's pool balance (watch(), solwatch.mjs):
+   every 8 s while something moves, every 20 s when quiet. */
 export class SolWatch {
   constructor(state, env) {
     this.state = state; this.env = env;
-    this.cur = null; this.savedAt = 0; this.back = 0; this.movedAt = 0; this.fresh = false;
+    this.st = null; this.savedAt = 0; this.back = 0; this.movedAt = 0; this.errs = 0; this.fresh = false;
     this.eps = new Endpoints(solRpcs(env));
     this.seen = new Set(); this.retry = [];
     this.sol = { v: 0, at: 0 };
@@ -209,14 +210,22 @@ export class SolWatch {
      watcher failed every poll on it — and anything that old is history the
      age limit would refuse to post anyway. */
   async load() {
-    if (this.cur) return;
+    if (this.st) return;
     const s = (await this.state.storage.get('s')) || {};
-    this.cur = s.at && Date.now() - s.at < 600_000 ? (s.cur || {}) : {};
+    const old = s.st || { cur: s.cur || {} };
+    /* where the balances are and what the day has cost outlive a long stop */
+    this.st = s.at && Date.now() - s.at < 600_000 ? old : { vaults: old.vaults || {}, cu: old.cu || null };
+    /* A quiet object sleeps between polls (src/tfetch.mjs), so what the pace
+       and the back-off depend on is stored too: kept only in memory, a run of
+       failures was forgotten every time and never slowed anything down. */
+    this.movedAt = s.movedAt || 0; this.errs = s.errs || 0;
+    this.retry = s.at && Date.now() - s.at < 180_000 && Array.isArray(s.retry) ? s.retry : [];
+    if (s.stat) this.stat = { ...this.stat, ...s.stat };
   }
   async save(force) {
     if (!force && Date.now() - this.savedAt < 120_000) return;
     this.savedAt = Date.now();
-    await this.state.storage.put('s', { cur: this.cur, at: this.savedAt });
+    await this.state.storage.put('s', { st: this.st, at: this.savedAt, movedAt: this.movedAt, errs: this.errs, retry: this.retry, stat: this.stat });
   }
   async fetch(req) {
     await this.load();
@@ -255,41 +264,46 @@ export class SolWatch {
     if (!list.length) return;               // nobody follows a token: no next alarm until /setup or the cron
     const now = Date.now();
     try {
-      const prefer = new Set(list.map(t => t && t.pool).filter(Boolean));
-      const r = await solPoll(solWatchList(list), this.cur, this.eps, { now, seen: this.seen, retry: this.retry, prefer });
-      this.cur = r.next; this.retry = r.again;
+      const r = await solPoll(list, this.st, this.eps, { now, seen: this.seen, retry: this.retry });
+      this.st = r.st; this.retry = r.again;
+      if (r.failed && !r.txs.length) throw r.failed;
       this.stat.rpc = r.rpc; this.stat.okAt = Date.now(); this.stat.polls++; this.stat.skipped += r.skipped;
-      this.stat.last = r.diag; this.stat.cursors = Object.keys(this.cur).length;
+      this.stat.last = r.diag; this.stat.cursors = Object.keys(this.st.bal || {}).length;
       if (r.diag && r.diag.warn) { this.stat.warn = r.diag.warn; this.stat.warnAt = Date.now(); }
+      const wasFailing = this.errs > 0;
       this.back = 0; this.errs = 0;
       for (const tx of r.txs) {
         const sig = tx && tx.transaction && tx.transaction.signatures && tx.transaction.signatures[0];
         if (sig) { this.seen.add(sig); if (this.seen.size > 3000) { const it = this.seen.values(); for (let i = 0; i < 1000; i++) this.seen.delete(it.next().value); } }
       }
+      /* something moved: the next look comes soon, and what it needs is stored */
+      if (r.diag.moved > 0) this.movedAt = now;
+      this.stat.cuToday = (this.st.cu && this.st.cu.n) || 0;
       if (r.txs.length) {
         this.movedAt = now; this.stat.txs += r.txs.length;
         const res = await solTrade({ env, store, callers: callersClient(env) }, r.txs, await this.solUsd(store), { wallets: false });
         this.stat.buys += res.buys || 0; this.stat.sent += res.sent || 0;
-        /* a poll that posted saves its cursors at once, so a restart cannot
-           post the same buys again; every other poll at most every two
-           minutes — saving on every busy poll was a storage write every few
-           seconds, against a free allowance shared by every object */
-        await this.save((res.sent || 0) > 0);
-      } else await this.save(false);
+        /* a poll that posted or found something moved saves at once, so a
+           restart cannot post the same buys again; a quiet one while awake at
+           most every two minutes */
+        await this.save((res.sent || 0) > 0 || r.diag.moved > 0);
+      } else await this.save(wasFailing || r.diag.moved > 0);
     } catch (e) {
+      if (e && e.st) this.st = e.st;
       this.stat.err = String(e && e.message || e).slice(0, 200); this.stat.errAt = Date.now();
       console.log(JSON.stringify({ ev: 'sol-poll-error', err: this.stat.err }));
       /* a cursor the endpoints cannot find, or a run of failures, starts the
          addresses over from a first look rather than failing on it forever */
       this.errs = (this.errs || 0) + 1;
-      if (/not found/i.test(this.stat.err) || this.errs >= 10) { this.cur = {}; this.errs = 0; }
+      if (/not found/i.test(this.stat.err) || this.errs % 10 === 0) this.st = { vaults: this.st.vaults || {}, cu: this.st.cu || null };
       /* every endpoint refused: back off, doubling — to three minutes once
          it keeps happening, because a poller that cannot read is still an
          alarm, a write and run time out of the allowance every object shares */
-      this.back = Math.min(this.errs >= 3 ? 180_000 : 30_000, Math.max(SOL_EVERY, this.back) * 2);
+      this.back = Math.min(this.errs >= 3 ? 180_000 : 30_000, SOL_EVERY * 2 ** Math.min(this.errs, 6));
+      await this.save(true).catch(() => {});
     }
     this.stat.eps = this.eps.report();
-    const every = now - this.movedAt > SOL_QUIET ? SOL_IDLE : SOL_EVERY;
+    const every = solOverPace(this.st.cu, now) ? SOL_SLIM : now - this.movedAt > SOL_QUIET ? SOL_IDLE : SOL_EVERY;
     await this.state.storage.setAlarm(Date.now() + (this.back || every));
   }
 }

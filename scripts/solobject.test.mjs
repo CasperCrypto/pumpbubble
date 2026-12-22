@@ -1,0 +1,107 @@
+/* ==========================================================================
+   The Solana buy watcher as it runs: the real SolWatch object from
+   worker/index.js, put to sleep after every poll.
+
+       node scripts/solobject.test.mjs
+
+   An idle Durable Object loses its memory between alarms (src/tfetch.mjs), so
+   each poll here is a new instance over the same storage. What is pinned:
+     - a buy reaches the group's chat, once, and only the next poll after it;
+     - nothing is posted twice across sleeps, and nothing from before /setup;
+     - a run of refusals slows the watcher down even though it sleeps, and the
+       status names the provider's reason;
+     - it picks up where it was when the provider answers again.
+   ========================================================================== */
+
+import { register } from 'node:module';
+
+/* the Worker bundles a font and a WASM file as data; Node needs a stand-in */
+register('data:text/javascript,' + encodeURIComponent(`
+  export async function load(url, ctx, next) {
+    if (/\\.(ttf|wasm|otf|woff2?)(\\?|$)/.test(url)) return { format: 'module', source: 'export default new Uint8Array(0)', shortCircuit: true };
+    return next(url, ctx);
+  }`));
+
+let pass = 0, fail = 0;
+const ok = (n, c, d = '') => { if (c) { pass++; console.log(`  PASS  ${n}`); } else { fail++; console.log(`  FAIL  ${n}${d ? '  — ' + d : ''}`); } };
+
+const MINT = 'So1MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', POOL = 'So1PooqBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', VAULT = 'So1VauCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC';
+const BUYER = 'So1BuyerDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
+let clock = Date.now();
+const realNow = Date.now; Date.now = () => clock;
+let bal = 1000, sigs = [], refuse = false, sent = [], rpc = 0;
+const b64 = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
+const tx = s => ({ slot: 1, blockTime: Math.floor(clock / 1000), transaction: { signatures: [s], message: { header: { numRequiredSignatures: 1 }, accountKeys: [BUYER, POOL, 'TokAcct111111111111111111111111111111111111'] } },
+  meta: { err: null, fee: 5000, preBalances: [3_000_005_000, 0, 0], postBalances: [1_000_000_000, 0, 0], loadedAddresses: { writable: [], readonly: [] },
+    preTokenBalances: [{ accountIndex: 2, mint: MINT, owner: BUYER, uiTokenAmount: { uiAmount: 0, decimals: 6, amount: '0' } }],
+    postTokenBalances: [{ accountIndex: 2, mint: MINT, owner: BUYER, uiTokenAmount: { uiAmount: 1000, decimals: 6, amount: '1000000000' } }] } });
+const buy = s => { bal -= 5; sigs.unshift({ signature: s, slot: sigs.length + 1, blockTime: Math.floor(clock / 1000), err: null }); };
+
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url && url.url || url);
+  if (u.includes('api.telegram.org')) {
+    const method = u.split('/').pop();
+    if (/^send/.test(method)) sent.push({ method, body: String(init.body || '') });
+    return new Response(JSON.stringify({ ok: true, result: method === 'getMe' ? { username: 'pumpbubblebot', id: 1 } : { message_id: sent.length } }));
+  }
+  if (!/solana|alchemy|publicnode/.test(u)) return new Response('{}', { status: 404 });
+  rpc++;
+  if (refuse) return new Response(JSON.stringify({ error: { code: 429, message: 'Monthly capacity limit exceeded.' } }), { status: 429 });
+  const body = JSON.parse(init.body), one = q => {
+    const [p0, p1] = q.params;
+    if (q.method === 'getTokenAccountsByOwner') return { value: [{ pubkey: VAULT }] };
+    if (q.method === 'getTokenLargestAccounts') return { value: [{ address: VAULT, amount: '1000' }] };
+    if (q.method === 'getMultipleAccounts') return { value: p0.map(() => ({ data: [b64(bal), 'base64'] })) };
+    if (q.method === 'getSignaturesForAddress') { const k = p1.until ? sigs.findIndex(r => r.signature === p1.until) : -1; return (k >= 0 ? sigs.slice(0, k) : sigs).slice(0, p1.limit); }
+    if (q.method === 'getTransaction') return tx(p0);
+  };
+  const out = (Array.isArray(body) ? body : [body]).map(q => ({ jsonrpc: '2.0', id: q.id, result: one(q) }));
+  return new Response(JSON.stringify(Array.isArray(body) ? out : out[0]));
+};
+globalThis.caches ||= { default: { match: async () => undefined, put: async () => {} } };
+
+const kv = new Map([
+  ['tg:mints', [{ mint: MINT, pool: POOL }]],
+  ['tg:mint:' + MINT, [-100]],
+  ['tg:group:-100', { chatId: -100, mint: MINT, sym: 'TEST', name: 'Test', minBuy: 0, emoji: '🟢', step: 10, card: false }],
+  ['sol:price', { price: 150, at: clock }],
+]);
+const env = { TG_BOT_TOKEN: '1:x', ALCHEMY_KEY: 'testkey12345', IMG_SECRET: 'x'.repeat(32), SITE_URL: 'https://pumpbubble.fun',
+  BUBBLE_KV: { async get(k, t) { const v = kv.get(k); return v === undefined ? null : (t === 'json' || (t && t.type === 'json')) ? structuredClone(v) : typeof v === 'string' ? v : JSON.stringify(v); }, async put(k, v) { try { kv.set(k, JSON.parse(v)); } catch { kv.set(k, v); } }, async delete(k) { kv.delete(k); } } };
+const { SolWatch } = await import('../worker/index.js');
+const disk = new Map(); let alarmAt = null;
+const state = { storage: { async get(k) { const v = disk.get(k); return v === undefined ? undefined : structuredClone(v); }, async put(k, v) { disk.set(k, structuredClone(v)); }, async getAlarm() { return alarmAt; }, async setAlarm(t) { alarmAt = +t; } } };
+const log = console.log; const quiet = async f => { console.log = () => {}; try { return await f(); } finally { console.log = log; } };
+/* one alarm, on an object that has forgotten everything */
+const poll = () => quiet(async () => { if (alarmAt) clock = Math.max(clock + 1000, alarmAt); kv.set('sol:price', { price: 150, at: clock }); const o = new SolWatch(state, env); await o.alarm(); return Math.round((alarmAt - clock) / 1000); });
+const status = async () => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: '{"op":"status"}' }))).json();
+
+console.log('\n  a buy, through an object that sleeps');
+buy('beforeSetup'); clock += 30_000;
+await poll(); await poll();
+ok('nothing from before the first look', !sent.length, JSON.stringify(sent).slice(0, 200));
+buy('sigOne');
+const wait = await poll();
+ok('a buy is posted on the next poll', sent.length === 1 && sent[0].body.includes('-100'), sent.length + ' ' + JSON.stringify(sent[0] || disk.get('s').stat).slice(0, 300));
+ok('and the next look comes sooner', wait === 8, wait + 's');
+await poll(); await poll(); await poll();
+ok('once, however often it slept', sent.length === 1 && disk.get('s').stat.buys === 1, sent.length + ' sent, ' + disk.get('s').stat.buys + ' read');
+let st = await status();
+ok('the status survives the sleep', st.polls >= 6 && st.sent === 1 && st.tokens === 1 && st.cuToday > 0, JSON.stringify(st).slice(0, 200));
+
+console.log('\n  refused, then answered');
+refuse = true;
+const waits = []; for (let i = 0; i < 4; i++) waits.push(await poll());
+ok('each refusal waits longer', waits[0] === 16 && waits[1] === 30 && waits[3] >= 120, waits.join());
+st = await status();
+ok('and the reason is in the status', /Monthly capacity limit exceeded/.test(st.err) && !/testkey/.test(JSON.stringify(st)), st.err);
+refuse = false; buy('sigTwo');
+await poll();
+ok('the buy made meanwhile is posted when it answers', sent.length === 2, sent.length);
+ok('and the pace is back', (await poll()) <= 20);
+const before = rpc; clock = Math.max(clock, alarmAt) + 600_000; alarmAt = clock; await poll();
+ok('a long quiet stretch is one request a poll', rpc - before <= 1, rpc - before);
+
+Date.now = realNow;
+console.log(`\n${pass} passed, ${fail} failed\n`);
+process.exit(fail ? 1 : 0);

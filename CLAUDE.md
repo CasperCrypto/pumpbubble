@@ -273,9 +273,10 @@ on at a tenth of requests, so the dashboard's Logs name the route that is spendi
 **The bot hears Telegram by webhook again** (2026-12-21, `TG_UPDATES = "webhook"`). Polling (below) ran one
 day: by 20:00 UTC on 2026-12-21 every object answered *"Exceeded allowed duration in Durable Objects free
 tier"* — the arena, the StoreDO, Calls, Insiders, ETF, the buy watchers — so Tap wars, Calls, KOLs, Insiders
-and ETF flows were empty and the bot could not read a group's settings. The bot was in
-**one group** that day, so its webhook cost little. The code stays for Workers
-Paid.
+and ETF flows were empty and the bot could not read a group's settings. The code stays:
+with the timers fixed a poll costs only its own seconds, so it can be measured again. (It was first
+switched back on the belief that the bot was in one group. That figure was KV's old copy, read while the
+objects were refused: the bot is in **23 groups**, 97 people on its DM list, 2026-12-22.)
 
 **A time limit nobody cancels keeps an object awake, and that was most of the 13,000 GB-s**
 (2026-12-22, `src/tfetch.mjs`). An idle object is not billed *if it could hibernate*, and a pending
@@ -689,8 +690,9 @@ nearly gone on the `shared` feeds). `snapshot()` reads it like a KV copy: inside
 is served without building, which is also fewer calls to Jupiter; otherwise it is what a fresh isolate
 falls back to, with its real age. `hold: 0.6` keeps a fuller build over a thin one for three minutes.
 `smartMoney()` throws when under a tenth of its coins got volumes, because a coin with no volume is
-dropped and a refusal read as an empty market. `JUP_API_KEY` (free, portal.jup.ag) is still the real
-answer to the 429s. `scripts/edgecopy.test.mjs`.
+dropped and a refusal read as an empty market. Jupiter's limits, read 2026-12-22: 30 requests a minute
+keyless (per IP), 60 with a free key **for the whole organisation** — a pump.fun build is eight, so a free
+key alone is not an answer; fewer builds are. `scripts/edgecopy.test.mjs`.
 
 ### Fresh (2026-11-18)
 
@@ -2952,6 +2954,20 @@ time, and a buy touches nothing. Market cap at alert time comes from `resolveAny
 **dropped, not queued** — an alert about a buy from three minutes ago is noise, and a queue that
 never drains is a memory leak with a delay. Helius retries deliveries it thinks failed, so a
 signature is posted once per isolate.
+
+**One look for every token** (2026-12-22, `watch()` in solwatch.mjs). At 00:41 UTC every endpoint refused
+the Solana watcher, Alchemy with 429, and no group could get a buy. A poll asked for the signatures of
+every mint and pool: 40 Alchemy units each, ~1,900 a poll with 24 tokens, 8–20 million a day against a
+free **30 million a month**, 300 units and 15 requests a second. Now a poll is one `getMultipleAccounts`
+(20 units, a hundred accounts) over each token's pool balance, and signatures are asked for only where
+one moved: a quiet day is ~86,000 units however many groups there are. The accounts come from
+`getTokenAccountsByOwner(pool)` and the mint's largest holders (the curve itself before graduation),
+four a token, found again twice a day or when one empties. A token with none found is read the old way
+once a minute. `DAY_CU` paces the month: ahead of it the watcher reads fewer and slower, never none. A
+trade through a small pool that is not among the four is missed. The object sleeps between quiet polls,
+so its balances, cursors, back-off and status are stored (`scripts/solobject.test.mjs` runs the real
+object that way). `/api/tg/status` → `sol`: `error` now carries the provider's own words, because "slow
+down" and "the month is spent" are both 429; `cuToday` is the spend.
 
 **One Helius webhook, many addresses.** Every tracked token adds its mint *and its deepest pool*
 to a single address list, rewritten on each `/setup` and `/stop`. The pool matters: some routers

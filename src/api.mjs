@@ -3527,7 +3527,7 @@ export async function handle(req, ctx) {
         if (s && s.ok) sol = { tokens: s.tokens || 0, lastReadS: s.okAt ? Math.round((Date.now() - s.okAt) / 1000) : null,
           rpc: s.rpc || '', polls: s.polls, txs: s.txs, buys: s.buys, sent: s.sent, skipped: s.skipped, listReadS: s.listAt ? Math.round((Date.now() - s.listAt) / 1000) : null,
           error: s.errAt && s.errAt > (s.okAt || 0) ? s.err : '',
-          last: s.last || null, cursors: s.cursors || 0, endpoints: s.eps || {},
+          last: s.last || null, cursors: s.cursors || 0, cuToday: s.cuToday || 0, endpoints: s.eps || {},
           warn: s.warnAt && Date.now() - s.warnAt < 600_000 ? s.warn : '' };
       }
       tgStatusMem = { at: Date.now(), v: { ok: true, enabled: !!st.enabled, groups: st.groups || 0, subscribers: st.subscribers || 0, mints: st.mints || 0, sol, evm,

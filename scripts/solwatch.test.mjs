@@ -13,7 +13,7 @@
    ========================================================================== */
 
 import { fillLimited, RETRY_CHUNK, watchList, pickNew, rpcCall, Endpoints, readTxs, readSpread, poll, rpcList, solPolling, host, LIMIT_BENCH_MS,
-  RPCS, MAX_AGE_S, TX_MAX, SINGLE_MAX, TX_OPTS } from '../src/solwatch.mjs';
+  RPCS, MAX_AGE_S, TX_MAX, SINGLE_MAX, TX_OPTS, watch, findVaults, overPace, spend, CU, DAY_CU, SLIM_TX, LANE_EVERY, VAULT_TTL } from '../src/solwatch.mjs';
 import { buysFromPayload, parseBuys } from '../src/solbuy.mjs';
 import { readFileSync } from 'node:fs';
 import { addrHash } from '../src/helius.mjs';
@@ -279,6 +279,140 @@ console.log('\nversion 1 transactions');
   is('a few at a time, with a pause before each', [biggest <= 10, waits.length === Math.ceil(5 / RETRY_CHUNK)], [true, true]);
   const plain = Object.assign([null, 1], { errors: ['Transaction not found'] });
   is('a miss that is not a rate limit is not retried', (await fillLimited('https://x.test', reqs.slice(0, 2), plain, () => { throw new Error('called'); })).length, 2);
+}
+
+/* ---- one cheap look: every pool balance in one call ------------------- */
+{
+  console.log('\n  one look for every token');
+  const A = 'https://alchemy.test/v2/KEYKEYKEY';
+  const b64 = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
+  const addr = (p, i) => (p + '1'.repeat(44)).slice(0, 40) + String(i).replace(/0/g, 'z').padStart(3, 'x');
+  const tok = i => ({ mint: addr('Mint', i), pool: addr('Pooq', i) });
+  /* a chain small enough to hold in a hand */
+  const world = n => {
+    const all = Array.from({ length: 30 }, (_, i) => tok(i + 1));
+    const w = { list: all.slice(0, n), requests: 0, bal: {}, sigs: {}, txs: {}, calls: [], refuse: null, now: NOW, slot: 1 };
+    for (let i = 1; i <= n; i++) { w.bal[addr('Vau', i)] = 1000; w.bal[addr('Who', i)] = 500; }
+    w.trade = (i, sigName, { age = 1, listed = true, err = null } = {}) => {
+      const v = addr('Vau', i); w.bal[v] -= 10;
+      const r = { signature: sigName, slot: ++w.slot, blockTime: w.now / 1000 - age, err };
+      if (listed) (w.sigs[v] = w.sigs[v] || []).unshift(r);
+      w.txs[sigName] = { transaction: { signatures: [sigName] }, mint: tok(i).mint };
+      return () => (w.sigs[v] = w.sigs[v] || []).unshift(r);
+    };
+    w.fetcher = async (url, init) => {
+      const body = JSON.parse(init.body), items = Array.isArray(body) ? body : [body];
+      w.requests++;
+      for (const q of items) w.calls.push(q.method);
+      if (w.refuse && items.some(q => w.refuse(q.method))) return new Response(JSON.stringify({ jsonrpc: '2.0', error: { code: 429, message: 'Monthly capacity limit exceeded. Visit https://dashboard.alchemy.com/settings/billing to upgrade' } }), { status: 429 });
+      const one = q => {
+        const [p0, p1] = q.params;
+        if (q.method === 'getTokenAccountsByOwner') { const i = all.findIndex(t => t.pool === p0) + 1; return { value: i ? [{ pubkey: addr('Vau', i) }] : [] }; }
+        if (q.method === 'getTokenLargestAccounts') { const i = all.findIndex(t => t.mint === p0) + 1; return { value: w.noVault ? [] : [{ address: addr('Vau', i), amount: '1000' }, { address: addr('Who', i), amount: '500' }] }; }
+        if (q.method === 'getMultipleAccounts') return { value: p0.map(a => (w.bal[a] === undefined ? null : { data: [b64(w.bal[a]), 'base64'] })) };
+        if (q.method === 'getSignaturesForAddress') { const l = w.sigs[p0] || []; const k = p1.until ? l.findIndex(r => r.signature === p1.until) : -1; return (k >= 0 ? l.slice(0, k) : l).slice(0, p1.limit); }
+        if (q.method === 'getTransaction') return w.txs[p0] || null;
+        return null;
+      };
+      const out = items.map(q => ({ jsonrpc: '2.0', id: q.id, result: one(q) }));
+      return new Response(JSON.stringify(Array.isArray(body) ? out : out[0]));
+    };
+    w.st = {}; w.retry = [];
+    w.poll = async (eps = new Endpoints([A])) => {
+      w.calls.length = 0; w.now += 20_000;
+      const r = await watch(w.list, JSON.parse(JSON.stringify(w.st)), eps, { now: w.now, fetcher: w.fetcher, retry: w.retry });
+      w.st = r.st; w.retry = r.again;                        // through JSON: what is not storable is lost, as after a sleep
+      return r.txs.map(t => t.transaction.signatures[0]);
+    };
+    return w;
+  };
+  const count = w => w.calls.reduce((m, c) => (m[c] = (m[c] || 0) + 1, m), {});
+
+  {
+    const w = world(24);
+    for (let i = 0; i < 8; i++) await w.poll();
+    is('24 tokens found, three a poll', Object.keys(w.st.vaults).length, 24);
+    await w.poll();
+    is('a quiet poll is one call for all of them', count(w), { getMultipleAccounts: 1 });
+    w.trade(7, 'buy1');
+    is('a trade is read', await w.poll(), ['buy1']);
+    is('from the one account that moved', count(w), { getMultipleAccounts: 1, getSignaturesForAddress: 1, getTransaction: 1 });
+    is('and once', await w.poll(), []);
+    is('after one more look at that account', count(w).getSignaturesForAddress, 1);
+    await w.poll();
+    is('quiet again', count(w), { getMultipleAccounts: 1 });
+    w.trade(7, 'buy2'); w.trade(9, 'buy3'); w.trade(9, 'buy4');
+    is('several at once', (await w.poll()).sort(), ['buy2', 'buy3', 'buy4']);
+    is('none of them again', await w.poll(), []);
+  }
+  {
+    const w = world(1);
+    await w.poll();
+    w.trade(1, 'old', { age: 600 });
+    is('a first signature read skips what is old', await w.poll(), []);
+    const w2 = world(1); w2.trade(1, 'before'); await w2.poll();
+    is('a trade before the first look is not posted', await w2.poll(), []);
+  }
+  {
+    const w = world(1); await w.poll(); await w.poll();
+    const list = w.trade(1, 'late', { listed: false });
+    is('a balance that moved before its signature is listed', await w.poll(), []);
+    list();
+    is('is read when it is, first read of that account or not', await w.poll(), ['late']);
+    const quiet = w.trade(1, 'never', { listed: false }); void quiet;
+    for (let i = 0; i < 4; i++) await w.poll();
+    await w.poll();
+    is('and given up after three polls', count(w), { getMultipleAccounts: 1 });
+  }
+  {
+    const w = world(1); await w.poll(); await w.poll();
+    w.trade(1, 'held');
+    w.refuse = m => m === 'getSignaturesForAddress';
+    const eps = new Endpoints([A]);
+    const r = await watch(w.list, w.st, eps, { now: w.now += 20_000, fetcher: w.fetcher });
+    is('refused after the look: said, not thrown', [!!r.failed, r.failed.limited, r.txs.length], [true, true, 0]);
+    is('the provider\'s reason is kept, its link is not', [/Monthly capacity limit exceeded/.test(r.failed.message), /https?:|KEYKEY/.test(r.failed.message)], [true, false]);
+    w.st = r.st; w.refuse = null;
+    is('and the trade is found next time', await w.poll(), ['held']);
+    w.refuse = () => true;
+    let e = null; try { await w.poll(); } catch (x) { e = x; }
+    is('refused altogether: thrown, with what is known', [!!e, Object.keys(e.st.vaults).length], [true, 1]);
+  }
+  {
+    const w = world(3); w.refuse = () => true;
+    const eps = new Endpoints([A, ...RPCS]);
+    try { await w.poll(eps); } catch { /* expected */ }
+    is('nobody answers: the search stops at the first token, twelve requests in all', w.requests, 12);
+  }
+  {
+    const w = world(1); await w.poll(); await w.poll();
+    delete w.bal[addr('Vau', 1)];
+    await w.poll(); await w.poll();
+    is('an account that closed sends it looking again', [count(w).getTokenLargestAccounts, count(w).getTokenAccountsByOwner], [1, 1]);
+  }
+  {
+    const w = world(1); w.noVault = true; w.list[0].pool = '';
+    await w.poll();
+    is('no account known: the mint is read the old way', count(w).getSignaturesForAddress, 1);
+    await w.poll();
+    is('once a minute, not every poll', count(w), {});
+  }
+  {
+    const w = world(1); await w.poll(); await w.poll();
+    w.trade(1, 'mine'); await w.poll();
+    w.list = [tok(2)]; w.bal[addr('Vau', 1)] = 5; await w.poll();
+    is('a token nobody follows any more is dropped', JSON.stringify(w.st).includes(addr('Vau', 1)), false);
+  }
+  {
+    const noon = Date.UTC(2026, 11, 22, 12);
+    is('the day is counted apart', [spend({ day: '2026-12-21', n: 5 }, 20, noon), spend({ day: '2026-12-22', n: 5 }, 20, noon)], [{ day: '2026-12-22', n: 20 }, { day: '2026-12-22', n: 25 }]);
+    is('ahead of the month\'s pace at noon', [overPace({ day: '2026-12-22', n: DAY_CU * 0.69 }, noon), overPace({ day: '2026-12-22', n: DAY_CU * 0.71 }, noon), overPace(null, noon)], [false, true, false]);
+    const w = world(1); await w.poll(); await w.poll();
+    for (let i = 0; i < 9; i++) w.trade(1, 'b' + i);
+    w.st.cu = { day: new Date(w.now).toISOString().slice(0, 10), n: DAY_CU * 2 };
+    is('and then fewer are read, never none', (await w.poll()).length, SLIM_TX);
+    is('a quiet day of polls costs little', Math.round(86400 / 20 * CU.getMultipleAccounts / 1000) + 'k of ' + DAY_CU / 1000 + 'k', '86k of 900k');
+  }
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);
