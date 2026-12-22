@@ -35,7 +35,7 @@ import { tfetch } from './tfetch.mjs';
 import { clean, fastImage, isMint, isEvmAddr } from './core.mjs';
 import { pumpFetch } from './pumpgate.mjs';
 import { board } from './traders.mjs';
-import { fetchActivity } from './activity.mjs';
+import { fetchActivity, activityStatus } from './activity.mjs';
 
 const COINS = 'https://frontend-api-v3.pump.fun/coins-v2/mints';
 const UA = 'pumpbubble.fun/1.0 (+https://pumpbubble.fun)';
@@ -185,6 +185,12 @@ export async function smartMoney(periods = ['daily', 'weekly', 'monthly']) {
 
   const mints = held.map(h => h.mint);
   const [coins, act] = await Promise.all([fetchCoins(mints), fetchActivity(mints)]);
+  /* A holding is dropped for trading nothing, so volumes that were refused read
+     as a market where nobody trades: the tab was empty under a 200. Say it
+     failed instead, and the last good build stands. */
+  if (held.length >= 20 && act.size < held.length * 0.1) {
+    throw new Error('volumes for these coins did not load (' + (activityStatus.lastError || 'no answer') + ')');
+  }
 
   const out = [];
   for (const h of held) {

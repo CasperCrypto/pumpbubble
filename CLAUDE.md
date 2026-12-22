@@ -679,6 +679,19 @@ pump.fun did not answer and shapes its stats into the same per-window record (`j
 buyers/sellers stay null — Jupiter has none. core.mjs calls it with `{ fallback: false }` because it
 asks Jupiter itself first. `/api/health` → `activity` counts what each answered.
 
+### The last good build, in the edge cache (2026-12-22)
+
+Jupiter's keyless limit is per IP and the IP is Cloudflare's, so some isolates get 429 and some do
+not: three requests in a row read Smart money at 90 coins, **0**, 90, and the pump.fun tab at 214, 132,
+82. `src/edgecopy.mjs` keeps the last good build of the feeds marked `edge` (pump.fun, the four Smart
+money boards) in the Cache API: a copy per data centre, no allowance spent (KV's 1,000 writes are
+nearly gone on the `shared` feeds). `snapshot()` reads it like a KV copy: inside the feed's lifetime it
+is served without building, which is also fewer calls to Jupiter; otherwise it is what a fresh isolate
+falls back to, with its real age. `hold: 0.6` keeps a fuller build over a thin one for three minutes.
+`smartMoney()` throws when under a tenth of its coins got volumes, because a coin with no volume is
+dropped and a refusal read as an empty market. `JUP_API_KEY` (free, portal.jup.ag) is still the real
+answer to the 429s. `scripts/edgecopy.test.mjs`.
+
 ### Fresh (2026-11-18)
 
 The **Fresh** tab (`fresh` source, `fetchFresh()` / `freshPasses()` in core.mjs): pump.fun coins

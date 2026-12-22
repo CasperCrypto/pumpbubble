@@ -257,6 +257,8 @@ export const SOURCES = {
   pumpfun: {
     id: 'pumpfun', label: 'pump.fun', group: 'Solana launchpads',
     chain: 'solana', ttl: 10_000, enrich: true, boostable: true, quality: 'memecoin',
+    /* one build per data centre, and the last good one when the lists are refused */
+    edge: true, hold: 0.6,
     /* DexScreener covers ~98% of graduated pump.fun mints, so a build that
        enriched under a quarter of them is a refused pass, not a market. */
     minEnrich: 0.25,
@@ -381,27 +383,28 @@ export const SOURCES = {
      writes a day on a list pump.fun itself only refreshes every few minutes. */
   /* Smart money: tokens held by pump.fun's top traders by realized profit —
      see src/smartmoney.mjs. Five minutes: the boards refresh every few, and a
-     build is three board calls plus coin and activity batches. Not shared,
-     for the same KV reason as Traders. Colour is the ordinary 1H/24H move. */
+     build is three board calls plus coin and activity batches. Kept in the
+     edge cache rather than KV, for the same KV reason as Traders. Colour is
+     the ordinary 1H/24H move. */
   smart: {
     id: 'smart', label: 'Smart money', group: 'Traders',
-    chain: 'mixed', ttl: 300_000, enrich: false, boostable: true, quality: 'major', history: false,
+    chain: 'mixed', ttl: 300_000, edge: true, hold: 0.6, enrich: false, boostable: true, quality: 'major', history: false,
     fetch: () => smartMoney(),
   },
   /* the same, for one board's traders — the Smart money board tabs */
   'smart-daily': {
     id: 'smart-daily', label: 'Smart money', group: 'Traders',
-    chain: 'mixed', ttl: 300_000, enrich: false, boostable: true, quality: 'major', history: false,
+    chain: 'mixed', ttl: 300_000, edge: true, hold: 0.6, enrich: false, boostable: true, quality: 'major', history: false,
     fetch: () => smartMoney(['daily']),
   },
   'smart-weekly': {
     id: 'smart-weekly', label: 'Smart money', group: 'Traders',
-    chain: 'mixed', ttl: 300_000, enrich: false, boostable: true, quality: 'major', history: false,
+    chain: 'mixed', ttl: 300_000, edge: true, hold: 0.6, enrich: false, boostable: true, quality: 'major', history: false,
     fetch: () => smartMoney(['weekly']),
   },
   'smart-monthly': {
     id: 'smart-monthly', label: 'Smart money', group: 'Traders',
-    chain: 'mixed', ttl: 300_000, enrich: false, boostable: true, quality: 'major', history: false,
+    chain: 'mixed', ttl: 300_000, edge: true, hold: 0.6, enrich: false, boostable: true, quality: 'major', history: false,
     fetch: () => smartMoney(['monthly']),
   },
   /* Callers: pump.fun's callouts, measured — src/callers.mjs. Composed in

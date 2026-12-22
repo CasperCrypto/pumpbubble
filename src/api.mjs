@@ -240,6 +240,7 @@ const BOARD_TITLE = {
 /* How long a collapsed build waits before trying again. Short, because it
    means an upstream is unwell rather than a market genuinely emptying. */
 const EMPTY_RETRY_MS = 20_000;
+const HOLD_MS = 3 * 60_000;         // how long a fuller build outranks a thin one (see snapshot())
 
 const boostMkt = new Map();
 const BOOST_MKT_TTL = 60_000;
@@ -824,11 +825,18 @@ async function snapshot(ctx, source, force = false) {
        how a feed with a 2-minute TTL still managed to get itself 429'd. KV is
        the one cache every isolate can see. */
     const kvKey = 'snap:' + src.id;
-    if (src.shared && !force) {
+    /* Feeds marked `edge` do the same through the edge cache, which has no
+       daily allowance to spend (src/edgecopy.mjs). */
+    const edge = !src.shared && src.edge && ctx.copies ? ctx.copies : null;
+    const readShared = () => (edge ? edge.get(src.id) : ctx.store.get(kvKey));
+    let prior = cache.data;
+    if ((src.shared || edge) && !force) {
       try {
-        const saved = await ctx.store.get(kvKey);
+        const saved = await readShared();
         /* how old the shared copy is, whoever wrote it — the write below waits on it */
         cache.kvAt = saved && saved.ts ? saved.ts : 0;
+        /* what this build is measured against in an isolate with none of its own */
+        if (edge && !prior && saved && saved.ts > flip) prior = saved;
         /* Same rule on the way in. A namespace written by an older build may
            still hold an empty snapshot, and reading it back would reinstate
            exactly the outage the write guard exists to prevent. */
@@ -929,7 +937,7 @@ async function snapshot(ctx, source, force = false) {
          after the upstream had recovered. So an empty result never replaces
          data we already have, and never reaches KV; it just retries sooner. */
       const got = (snap.tokens && snap.tokens.length) || 0;
-      const had = (cache.data && cache.data.tokens && cache.data.tokens.length) || 0;
+      const had = (prior && prior.tokens && prior.tokens.length) || 0;
 
       /* Not just empty — *collapsed*. A pump.fun snapshot is six paged requests
          and ten DexScreener ones; when half of them fail the build still
@@ -949,7 +957,7 @@ async function snapshot(ctx, source, force = false) {
          So a collapse in enrichment is treated exactly like a collapse in
          tokens, for the sources that depend on it. */
       const enrNow = snap.enriched || 0;
-      const enrWas = (cache.data && cache.data.enriched) || 0;
+      const enrWas = (prior && prior.enriched) || 0;
       /* Relative to the last build in this isolate — and absolute, for a
          source that states its normal coverage. The relative check alone saw
          nothing on a fresh isolate, which after a deploy is every isolate, so
@@ -963,10 +971,16 @@ async function snapshot(ctx, source, force = false) {
 
       /* The arena is allowed to be empty, and allowed to shrink: nobody has
          added a token yet, or the idle ones were pruned. Neither is an outage. */
-      const empty = !EMPTY_OK.has(src.id) && (got === 0 || (had > 0 && got < had * 0.25) || enrichBroke);
+      /* A feed read as several lists loses some of them to a rate limit and
+         still builds: 82 coins where the build before had 214. `hold` says how
+         much of the last build is normal; under it that build stays, but only
+         for three minutes — a feed that really shrank is not argued with. */
+      const thin = !!src.hold && had > 0 && got < had * src.hold && Date.now() - (prior.ts || 0) < HOLD_MS;
+      const empty = !EMPTY_OK.has(src.id) && (got === 0 || (had > 0 && got < had * 0.25) || enrichBroke || thin);
 
       if (empty && had) {
         /* Keep the good data, and come back well before the normal lifetime. */
+        cache.data = prior;
         cache.at = Date.now() - Math.max(0, ttl - EMPTY_RETRY_MS);
         return cache.data;
       }
@@ -998,6 +1012,7 @@ async function snapshot(ctx, source, force = false) {
       if (src.shared && !empty && Date.now() - (cache.kvAt || 0) >= KV_SNAP_EVERY) {
         try { await ctx.store.put(kvKey, snap); cache.kvAt = Date.now(); } catch { /* non-fatal */ }
       }
+      if (edge && !empty) await edge.put(src.id, snap);
       ctx.onSnapshot?.(snap);
       return snap;
     } catch (e) {
@@ -1012,9 +1027,9 @@ async function snapshot(ctx, source, force = false) {
       /* For a shared source, fall back to whatever KV holds however old it is.
          A five-minute-old market cap is worth far more than an error page, and
          being rate-limited upstream must not empty the map. */
-      if (src.shared) {
+      if (src.shared || edge) {
         try {
-          const saved = await ctx.store.get(kvKey);
+          const saved = (await readShared()) || prior;
           if (saved) { cache.data = saved; return saved; }
         } catch { /* fall through to the throw */ }
       }
@@ -1125,8 +1140,9 @@ async function trendCopy(ctx, id) {
   const ok = m => m && Array.isArray(m.tokens) && m.tokens.length > 0 && Date.now() - (m.ts || 0) < max;
   const mem = cacheFor(id).data;
   if (ok(mem)) return mem;
-  if (!sourceOf(id).shared) return null;
-  try { const saved = await ctx.store.get('snap:' + id); if (ok(saved)) return saved; } catch { /* a miss */ }
+  const src = sourceOf(id);
+  if (!src.shared && !(src.edge && ctx.copies)) return null;
+  try { const saved = await (src.shared ? ctx.store.get('snap:' + id) : ctx.copies.get(id)); if (ok(saved)) return saved; } catch { /* a miss */ }
   return null;
 }
 

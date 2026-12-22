@@ -10,6 +10,7 @@
    ========================================================================== */
 
 import { tfetch } from '../src/tfetch.mjs';
+import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watchList as solWatchList, poll as solPoll, solPolling, EVERY as SOL_EVERY, IDLE_EVERY as SOL_IDLE, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
@@ -996,6 +997,7 @@ async function makeCtx(env, execCtx) {
   return {
     env,
     store: makeStore(env),
+    copies: edgeCopies(caches.default),
     hist: await loadHist(env),
     arena: arenaClient(env),
     guard: guardClient(env),
