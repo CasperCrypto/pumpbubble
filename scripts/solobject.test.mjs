@@ -29,6 +29,7 @@ const MINT = 'So1MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', POOL = 'So1PooqBBBB
 const BUYER = 'So1BuyerDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
 let clock = Date.now();
 const realNow = Date.now; Date.now = () => clock;
+const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM', TRADER = 'HN7cABqLq46Es1jh92dQQisAq662SmxELLLsHHe4YWrH', money = { [WALLET]: 10e9, [TRADER]: 50e9 };
 let muted = '', bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0; const used = [];
 /* a free plan that lists no trades and serves blocks (Chainstack, 2026-12-22) */
 let blocksOnly = false, slot = 1000; const blocks = new Map(), asked = [];
@@ -59,7 +60,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (q.method === 'getBlock') return { blockTime: Math.floor(clock / 1000), transactions: blocks.get(p0) || [{ note: 'So11111111111111111111111111111111111111112' }] };
     if (q.method === 'getTokenAccountsByOwner') return { value: [{ pubkey: VAULT }] };
     if (q.method === 'getTokenLargestAccounts') return { value: [{ address: VAULT, amount: '1000' }] };
-    if (q.method === 'getMultipleAccounts') return { context: { slot }, value: p0.map(() => ({ data: [b64(bal), 'base64'] })) };
+    if (q.method === 'getMultipleAccounts') return { context: { slot }, value: p0.map(a => (a === WALLET || a === TRADER ? { lamports: money[a], data: ['', 'base64'] } : { lamports: 0, data: [b64(bal), 'base64'] })) };
     if (q.method === 'getSignaturesForAddress') { const k = p1.until ? sigs.findIndex(r => r.signature === p1.until) : -1; return (k >= 0 ? sigs.slice(0, k) : sigs).slice(0, p1.limit); }
     if (q.method === 'getTransaction') return tx(p0);
   };
@@ -162,6 +163,46 @@ console.log('\n  why a buy was not posted');
   muted = 'Bad Request: not enough rights to send text messages to the chat'; buy('sigMuted'); await poll(); await poll(); muted = '';
   const s1 = await ask({ op: 'status' });
   ok('Telegram refused it: counted, in its words', (s1.refused || 0) === (s0.refused || 0) + 1 && /not enough rights/.test(s1.refusedWhy) && s1.sent === s0.sent, JSON.stringify([s0.refused, s1.refused, s1.refusedWhy, s0.sent, s1.sent]));
+}
+
+console.log('\n  the wallet tracker, on the same object');
+{
+  const { AudienceDO } = await import('../worker/index.js');
+  const { _setSmartForTests } = await import('../src/smartset.mjs');
+  const kv3 = new Map(); let at3 = null;
+  const st3 = { get: async k => structuredClone(kv3.get(k)), put: async (k, v) => { kv3.set(k, structuredClone(v)); }, delete: async k => kv3.delete(k), getAlarm: async () => at3, setAlarm: async t => { at3 = t; },
+    list: async ({ prefix = '', limit = 1e9, startAfter = '' } = {}) => new Map([...kv3].filter(([k]) => k.startsWith(prefix) && k > startAfter).sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, limit)) };
+  let dead = false;
+  env.AUDIENCE = { idFromName: n => n, get: () => ({ fetch: async (u, init) => { if (dead) throw new Error('Exceeded allowed duration'); return new AudienceDO({ storage: st3 }, env).fetch(new Request(u, init)); } }) };
+  const aud = async b => (await env.AUDIENCE.get().fetch('https://a/', { method: 'POST', body: JSON.stringify(b) })).json();
+  const ask = async b => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: JSON.stringify(b) }))).json();
+  const drain = async () => { for (let i = 0; i < 3 && at3; i++) { at3 = null; clock += 1500; await quiet(() => new AudienceDO({ storage: st3 }, env).alarm()); } };
+  _setSmartForTests([{ wallet: TRADER, name: 'cooker', xh: 'CookerFlips', rank: 3, period: 'weekly', when: 'this week', realized: 1e5 }]);
+  blocksOnly = true; await ask({ op: 'setRpc', url: 'https://solana-mainnet.core.chainstack.com/OWNKEY' });
+  await aud({ op: 'follow', id: 501, wallet: WALLET, label: 'whale' }); await aud({ op: 'smart', id: 502, on: true });
+  await ask({ op: 'track' });
+  slot += 20; await poll(); slot += 20; await poll();
+  ok('both are watched after /track', (await ask({ op: 'status' })).wallets === 2, JSON.stringify((await ask({ op: 'status' })).wallets));
+  const trade = (sig, who, sol, side = 1) => { money[who] -= side * sol * 1e9 + 5000;
+    const own = n => (n ? [{ accountIndex: 1, mint: '9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump', owner: who, uiTokenAmount: { uiAmount: n, decimals: 6, amount: String(n * 1e6) } }] : []);
+    blocks.set(slot + 12, [...(blocks.get(slot + 12) || []), { transaction: { signatures: [sig], accountKeys: [{ pubkey: who, signer: true }, { pubkey: 'OwnCoins', signer: false }] },
+      meta: { err: null, fee: 5000, preBalances: [money[who] + side * sol * 1e9 + 5000, 0], postBalances: [money[who], 0], preTokenBalances: own(side > 0 ? 0 : 1000), postTokenBalances: own(side > 0 ? 1000 : 0) } }]); };
+  const to = (id, from) => sent.slice(from).filter(s => JSON.parse(s.body).chat_id === id).map(s => JSON.parse(s.body).text);
+  let n0 = sent.length;
+  trade('sigWal', WALLET, 0.5); slot += 20; await poll(); await drain();
+  ok('a followed wallet buys: its follower hears, by the name they gave it', to(501, n0).length === 1 && /BUY/.test(to(501, n0)[0]) && /whale/.test(to(501, n0)[0]) && /0\.5/.test(to(501, n0)[0]), JSON.stringify(sent.slice(n0)).slice(0, 400));
+  ok('nobody else does', sent.length === n0 + 1, sent.length - n0);
+  slot += 20; await poll(); slot += 20; await poll(); await drain();
+  ok('once, though it slept', sent.length === n0 + 1, sent.length - n0);
+  n0 = sent.length; trade('sigTop', TRADER, 2); slot += 20; await poll(); await drain();
+  ok('a top trader\'s new position reaches who follows them, with the rank', to(502, n0).length === 1 && /@CookerFlips · #3/.test(to(502, n0)[0]) && !to(501, n0).length, JSON.stringify(sent.slice(n0)).slice(0, 400));
+  dead = true; n0 = sent.length; await ask({ op: 'track' }); trade('sigDead', WALLET, 1); slot += 20; await poll();
+  ok('the list of followers out of reach: still watched', (await ask({ op: 'status' })).wallets === 2);
+  dead = false; const s4 = await ask({ op: 'status' });
+  ok('the status counts what came of it', s4.wtrades >= 2 && s4.wsent === 2, JSON.stringify([s4.wtrades, s4.wsent]));
+  await aud({ op: 'unfollow', id: 501, wallet: WALLET }); await aud({ op: 'smart', id: 502, on: false }); await ask({ op: 'track' }); await poll();
+  ok('nobody follows anyone: nothing is watched', (await ask({ op: 'status' })).wallets === 0);
+  blocksOnly = false; await ask({ op: 'setRpc', url: '' }); delete env.AUDIENCE;
 }
 
 console.log('\n  a mass DM whose alarm was lost');

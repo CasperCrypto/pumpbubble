@@ -23,7 +23,8 @@ const is = (n, got, want) => (got === want ? ok(n) : no(n, `got ${JSON.stringify
 const W = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 const OTHER = 'HN7cABqLq46Es1jh92dQQisAq662SmxELLLsHHe4YWrH';
 const MINT = '7V4vYUApSWg1CWBHSxaEWZ8irJAU4q8pPmpZS3mJpump';
-const MINT2 = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+const MINT2 = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';           // USDT
+const TOKEN2 = '9BB6NFEcjBCtnNLFko2FqVQBq8HHM13kCyYcdQbgpump';
 const WSOL = 'So11111111111111111111111111111111111111112';
 const SIG = '5'.repeat(88);
 const bal = (owner, mint, ui) => ({ owner, mint, uiTokenAmount: { uiAmount: ui, decimals: 6 } });
@@ -47,7 +48,12 @@ console.log('\nreading swaps');
   is('wrapped SOL counts as SOL', wrapped.length === 1 && +wrapped[0].sol.toFixed(3), 2);
   is('a transfer in is not a buy', parseWalletSwaps(tx({ preSol: 10e9, postSol: 10e9 - 5000, post: [bal(W, MINT, 1000)] }), set).length, 0);
   is('a failed transaction is nothing', parseWalletSwaps(tx({ err: { x: 1 }, post: [bal(W, MINT, 1000)] }), set).length, 0);
-  is('a token-for-token swap is left out', parseWalletSwaps(tx({ pre: [bal(W, MINT2, 5)], post: [bal(W, MINT, 1000), bal(W, MINT2, 0)] }), set).length, 0);
+  is('a token-for-token swap is left out', parseWalletSwaps(tx({ pre: [bal(W, TOKEN2, 5)], post: [bal(W, MINT, 1000), bal(W, TOKEN2, 0)] }), set).length, 0);
+  const usdt = parseWalletSwaps(tx({ pre: [bal(W, MINT2, 500)], post: [bal(W, MINT, 1000), bal(W, MINT2, 100)] }), set);
+  is('a buy paid in dollars is one, for what was paid', usdt.map(s => [s.side, s.mint === MINT, s.pay, s.paid, s.usd, s.sol].join(' ')).join(), 'buy true USDT 400 400 0');
+  const sold = parseWalletSwaps(tx({ pre: [bal(W, MINT, 1000), bal(W, MINT2, 0)], post: [bal(W, MINT, 0), bal(W, MINT2, 250)] }), set);
+  is('and a sale into dollars', sold.map(s => [s.side, s.paid, s.closed].join(' ')).join(), 'sell 250 true');
+  is('SOL into dollars is no token at all', parseWalletSwaps(tx({ preSol: 10e9, postSol: 8e9, pre: [bal(W, MINT2, 0)], post: [bal(W, MINT2, 300)] }), set).length, 0);
   is('a wallet nobody follows is ignored', parseWalletSwaps(tx({ signer: OTHER, post: [bal(OTHER, MINT, 1000)] }), set).length, 0);
   const fromPool = tx({ post: [bal(W, MINT, 1000)] });
   fromPool.transaction.message.accountKeys = [{ pubkey: OTHER, signer: true }, { pubkey: W, signer: false }];
@@ -100,7 +106,7 @@ console.log('\nwhat top-trader followers hear');
   is('not a trim', smartSignal({ side: 'sell', closed: false, sol: 3 }), false);
   const m = new Map(Array.from({ length: 300 }, (_, i) => ['w' + i, { rank: 300 - i }]));
   const t = topSmart(m, 100);
-  is('the webhook watches the best hundred', t.size === 100 && Math.max(...[...t.values()].map(x => x.rank)), 100);
+  is('only the best are watched', t.size === 100 && Math.max(...[...t.values()].map(x => x.rank)), 100);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

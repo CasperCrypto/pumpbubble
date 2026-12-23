@@ -40,10 +40,8 @@ export async function smartWallets(now = Date.now()) {
   return mem.v;
 }
 
-/* The ones the Helius webhook watches: the best-ranked hundred, not all three
-   hundred. These wallets trade all day and every transaction is a billed
-   webhook delivery on the same webhook as every group's buy alerts — running
-   the plan out of credits would silence the buybot everywhere. */
+/* The ones watched: the best-ranked, not all three hundred — they share their
+   source with every group's buy alerts, and spending it would silence those. */
 /* Ten, not a hundred. Every transaction of every watched wallet is a Helius
    delivery, and every delivery is a Worker request. Measured from the
    account's analytics: the site ran ~7,700 requests a day before the bot,
@@ -51,7 +49,9 @@ export async function smartWallets(now = Date.now()) {
    on 2026-09-30 — a memecoin frenzy, 371,067 of them to /tg/trade in six
    hours — which put every route behind Cloudflare 1027 on the free plan's
    100,000 a day. Ten of the best by profit banked keep the feature and fit
-   a frenzy day; more can come back with Workers Paid. */
+   a frenzy day; more can come back with Workers Paid. Since 2026-12-23 the
+   Solana watcher reads them (src/solwallets.mjs): no deliveries, but each one
+   that trades costs blocks out of a day's budget, so it is still ten. */
 export const SMART_WATCH = 10;
 export function topSmart(map, n = SMART_WATCH) {
   return new Map([...(map || new Map()).entries()].sort((a, b) => a[1].rank - b[1].rank).slice(0, n));

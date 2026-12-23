@@ -192,9 +192,10 @@ export function parseBuys(tx, tracked) {
    wallet made, in either direction, of any token. The same balance rule as a
    buy, from the wallet's side — the wallet must have signed; SOL (native plus
    wrapped) is the money; a token going up while SOL goes down is a buy, down
-   while SOL goes up is a sell. A transaction that moved more than one token
-   for the wallet (a multi-hop, a token-for-token swap) is left out rather than
-   guessed at: the alert would have to invent which leg the SOL paid for. */
+   while SOL goes up is a sell; USDC and USDT are money too (`pay`, `paid`,
+   `usd`). A transaction that moved more than one token for the wallet (a
+   multi-hop, a token-for-token swap) is left out rather than guessed at: the
+   alert would have to invent which leg the money paid for. */
 export function parseWalletSwaps(tx, wallets) {
   if (!tx || !tx.meta || tx.meta.err) return [];
   const meta = tx.meta;
@@ -220,14 +221,20 @@ export function parseWalletSwaps(tx, wallets) {
     const wsol = deltas.get(WSOL) || 0;
     deltas.delete(WSOL);
     const moved = [...deltas.entries()].filter(([, d]) => Math.abs(d) > 0);
-    if (moved.length !== 1) continue;
-    const [mint, d] = moved[0];
+    /* a token against dollars: the stablecoin is the money, not a second token */
+    const coins = moved.filter(([m]) => !STABLES[m]), cash = moved.filter(([m]) => STABLES[m]);
+    const paid = coins.length === 1 && cash.length === 1 && Math.abs(cash[0][1]) >= MIN_USD ? cash[0] : null;
+    if (!paid && moved.length !== 1) continue;
+    const [mint, d] = paid ? coins[0] : moved[0];
+    if (STABLES[mint]) continue;                   // SOL into dollars is not a trade in a coin
     const sol = solNative + wsol;                  // + received, − spent
-    const side = d > 0 && sol < 0 ? 'buy' : d < 0 && sol > 0 ? 'sell' : '';
-    if (!side || Math.abs(sol) < MIN_SOL) continue;
+    const money = paid ? paid[1] : sol;
+    const side = d > 0 && money < 0 ? 'buy' : d < 0 && money > 0 ? 'sell' : '';
+    if (!side || (!paid && Math.abs(sol) < MIN_SOL)) continue;
     const pre = ownerBalances(meta.preTokenBalances, mint).get(w) || 0;
     out.push({
-      wallet: w, mint, side, sol: Math.abs(sol), tokens: Math.abs(d),
+      wallet: w, mint, side, sol: paid ? 0 : Math.abs(sol), tokens: Math.abs(d),
+      ...(paid ? { pay: STABLES[paid[0]], paid: Math.abs(paid[1]), usd: Math.abs(paid[1]) } : {}),
       newHolder: side === 'buy' ? !(pre > 0) : undefined,
       closed: side === 'sell' ? !((ownerBalances(meta.postTokenBalances, mint).get(w) || 0) > 0) : undefined,
       sig, slot: num(tx.slot), blockTime: num(tx.blockTime),

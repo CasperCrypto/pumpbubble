@@ -12,8 +12,9 @@
 import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
-import { guardExpire, onEvmBuys, dmResult, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
+import { guardExpire, onEvmBuys, dmResult, followed, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
+import { walletList } from '../src/solwallets.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
@@ -198,12 +199,15 @@ export class EvmWatch {
    look is one call for every token's pool balance (watch(), solwatch.mjs):
    every 8 s while something moves, every 20 s when quiet — or every 4 and 5 s
    where the trades come out of whole blocks (src/solblocks.mjs). */
+const WALLET_QUEUE = 20, WALLET_TELL = 5;
 export class SolWatch {
   constructor(state, env) {
     this.state = state; this.env = env;
     this.st = null; this.savedAt = 0; this.back = 0; this.movedAt = 0; this.errs = 0; this.fresh = false;
     this.eps = new Endpoints(solRpcs(env)); this.own = '';
     this.seen = new Set(); this.retry = [];
+    this.wal = null;                                  // the tracker's wallets: { at, list, smart, smartAt }
+    this.wq = [];                                     // their trades still to be told: [transaction, when read]
     this.sol = { v: 0, at: 0 };
     this.stat = { okAt: 0, err: '', errAt: 0, polls: 0, txs: 0, buys: 0, sent: 0, skipped: 0, rpc: '', tokens: 0 };
   }
@@ -226,6 +230,7 @@ export class SolWatch {
     this.movedAt = s.movedAt || 0; this.errs = s.errs || 0;
     this.retry = s.at && Date.now() - s.at < 180_000 && Array.isArray(s.retry) ? s.retry : [];
     if (s.stat) this.stat = { ...this.stat, ...s.stat };
+    this.wal = s.wal || null; this.wq = s.wq || [];
     this.eps.load(s.eps);
   }
   useOwn(url) { this.own = url; this.eps = new Endpoints([...new Set([url, ...solRpcs(this.env)].filter(Boolean))]); }
@@ -253,7 +258,7 @@ export class SolWatch {
   async save(force) {
     if (!force && Date.now() - this.savedAt < 120_000) return;
     this.savedAt = Date.now();
-    await this.state.storage.put('s', { st: this.st, at: this.savedAt, movedAt: this.movedAt, errs: this.errs, retry: this.retry, stat: this.stat, eps: this.eps.dump() });
+    await this.state.storage.put('s', { st: this.st, at: this.savedAt, movedAt: this.movedAt, errs: this.errs, retry: this.retry, stat: this.stat, wal: this.wal, wq: this.wq, eps: this.eps.dump() });
   }
   async fetch(req) {
     await this.load();
@@ -263,7 +268,7 @@ export class SolWatch {
     if (b.op === 'status') out = { ok: true, ...this.stat, eps: this.eps.report(), own: this.own ? solHost(this.own) : '', backoffMs: this.back };
     if (b.op === 'setRpc') out = await this.setRpc(b.url);
     if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err };
-    if (b.op === 'track') this.fresh = true;
+    if (b.op === 'track') { this.fresh = true; if (this.wal) { this.wal.at = 0; await this.save(true); } }     // stored: it may sleep before the next look
     if (solPolling(this.env)) await rearm(this.state);
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }
@@ -277,28 +282,42 @@ export class SolWatch {
     if (v > 0) this.sol = { v, at: Date.now() };
     return this.sol.v;
   }
+  /* Who the wallet tracker follows, read every five minutes or when somebody
+     changes it. Not read is not "nobody": the last list stands. */
+  async followed(store, now) {
+    if (this.wal && !this.fresh && now - this.wal.at < 300_000) return this.wal.list;
+    const audience = audienceClient(this.env), prev = this.wal || { list: [], smart: [] };
+    if (!audience) return [];
+    try {
+      const f = await followed({ env: this.env, store, audience }, prev);
+      this.wal = { at: now, smart: f.smart, smartAt: f.smartAt, list: await walletList(f.named, f.smart.map(t => t.wallet), prev.list) };
+    } catch { this.wal = { ...prev, at: now - 240_000 }; }
+    this.savedAt = 0;                                   // kept with the next save, so a sleeping object does not read it every look
+    this.stat.wallets = this.wal.list.length;
+    return this.wal.list;
+  }
   async alarm() {
     await this.load();
     if (!solPolling(this.env) || !this.env.TG_BOT_TOKEN) return;
     const env = { ...this.env, IMG_SECRET: await imgSecret(this.env) };
     const store = makeStore(env);
     const tr = await solTracked(store, this.fresh);
-    const list = tr.list;
+    const list = tr.list, wallets = await this.followed(store, Date.now());
     this.fresh = false;
     this.stat.tokens = list.length;
     this.stat.listAt = Date.now();
     /* a failed read is not "nobody follows anything": try again in half a
        minute rather than sleeping until the cron's next tick */
     if (tr.failed) { this.stat.err = 'could not read the followed tokens'; this.stat.errAt = Date.now(); await this.state.storage.setAlarm(Date.now() + 30_000); return; }
-    if (!list.length) return;               // nobody follows a token: no next alarm until /setup or the cron
+    if (!list.length && !wallets.length) return;        // nobody follows anything: no next alarm until /setup, /track or the cron
     const now = Date.now();
     try {
-      const r = await solPoll(list, this.st, this.eps, { now, seen: this.seen, retry: this.retry });
+      const r = await solPoll(list, this.st, this.eps, { now, seen: this.seen, retry: this.retry, wallets });
       this.st = r.st; this.retry = r.again;
       if (r.failed && !r.txs.length) throw r.failed;
       this.stat.polls++; this.stat.skipped += r.skipped;
       /* read means a balance or a list of trades came back, not that nothing threw */
-      if (r.diag.accounts > r.diag.unread || r.diag.rows.length) { this.stat.rpc = r.rpc; this.stat.okAt = Date.now(); }
+      if (r.diag.accounts > r.diag.unread || r.diag.rows.length || Object.values(this.st.wb || {}).some(x => x.at >= Math.floor(now / 1000))) { this.stat.rpc = r.rpc; this.stat.okAt = Date.now(); }
       this.stat.last = r.diag; this.stat.cursors = Object.keys(this.st.bal || {}).length;
       if (r.diag && r.diag.warn) { this.stat.warn = r.diag.warn; this.stat.warnAt = Date.now(); }
       const wasFailing = this.errs > 0;
@@ -319,7 +338,20 @@ export class SolWatch {
            restart cannot post the same buys again; a quiet one while awake at
            most every two minutes */
         await this.save((res.sent || 0) > 0 || r.diag.moved > 0);
-      } else await this.save(wasFailing || r.diag.moved > 0);
+      } else await this.save(wasFailing || r.diag.moved > 0 || r.diag.wmoved > 0);
+      /* followed wallets' trades, after the groups' buys. Saved before they are
+         sent, as a wallet's balance has already moved on. */
+      this.wq = [...this.wq, ...(r.wtxs || []).map(t => [t, now])].filter(x => now - x[1] < 300_000).slice(-WALLET_QUEUE);
+      /* an alarm may make fifty requests, and the blocks and the groups' alerts
+         are among them: what does not fit is told on the next look */
+      const room = Math.max(0, Math.floor((44 - (r.diag.asked || 0) - 2 * r.txs.length) / 4));
+      const tell = this.wq.splice(0, Math.min(WALLET_TELL, room)).map(x => x[0]);
+      if (tell.length) {
+        const res = await solTrade({ env, store, callers: callersClient(env), audience: audienceClient(env), smartMap: new Map(((this.wal && this.wal.smart) || []).map(t => [t.wallet, t])) },
+          tell, await this.solUsd(store), { buys: false });
+        this.stat.wtrades = (this.stat.wtrades || 0) + ((res.wallets && res.wallets.swaps) || 0); this.stat.wsent = (this.stat.wsent || 0) + ((res.wallets && res.wallets.dms) || 0);
+        await this.save(true);
+      }
     } catch (e) {
       if (e && e.st) this.st = e.st;
       this.stat.err = String(e && e.message || e).slice(0, 200); this.stat.errAt = Date.now();

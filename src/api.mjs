@@ -1269,7 +1269,20 @@ async function tgStatusFull(ctx) {
         captcha: (sx.bySrc || {}).v || 0, groupsBrought: Object.keys(sx.byVia || {}).length };
     }
     const t = await ctx.audience('tracker').catch(() => null);
-    if (t && t.ok) st.tracker = { wallets: t.wallets || 0, traders: t.traders || 0, calls: t.calls || 0, heardAt: t.heardAt || 0 };
+    if (t && t.ok) {
+      st.tracker = { wallets: t.wallets || 0, traders: t.traders || 0, calls: t.calls || 0, heardAt: t.heardAt || 0 };
+      /* where the trades come from, and whether it is answering: a feed that
+         stopped looks like quiet wallets otherwise */
+      if (solPolling(ctx.env)) {
+        const s = ctx.sol ? await ctx.sol('status').catch(() => null) : null, live = !!(s && s.okAt && Date.now() - s.okAt < 300_000);
+        Object.assign(st.tracker, { feed: live ? 'ok' : 'error', watched: (s && s.wallets) || 0, trades: (s && s.wtrades) || 0, sent: (s && s.wsent) || 0,
+          error: live ? '' : String((s && s.err) || 'the Solana watcher is not answering').slice(0, 160) });
+      } else {
+        const h = st.helius || {};
+        Object.assign(st.tracker, { feed: h.exists ? 'ok' : 'error', watched: h.addresses || 0,
+          error: h.exists ? '' : String(h.error || (h.configured ? 'Helius holds no webhook for it' : 'no Helius key')).replace(/api-key=[\w-]+/g, 'api-key=…').slice(0, 160) });
+      }
+    }
   }
   return st;
 }
@@ -3370,9 +3383,10 @@ export async function handle(req, ctx) {
       let payload = null;
       try { payload = await req.json(); } catch { return json({ ok: true }); }
       const solUsd = await solPriceNow(ctx).catch(() => 0);
-      /* the buys come from the Solana watcher unless SOL_BUYS=helius; a
-         delivery is then only the wallet tracker's */
-      const work = tgTrade(ctx, payload, solUsd, { buys: !solPolling(ctx.env) }).catch(() => {});
+      /* the buys and the followed wallets come from the Solana watcher unless
+         SOL_BUYS=helius: a delivery from a webhook not yet taken down would
+         only say everything twice */
+      const work = solPolling(ctx.env) ? Promise.resolve() : tgTrade(ctx, payload, solUsd).catch(() => {});
       if (ctx.waitUntil) ctx.waitUntil(work); else await work;
       return json({ ok: true });
     }
@@ -3450,14 +3464,10 @@ export async function handle(req, ctx) {
           last: s.last || null, cursors: s.cursors || 0, cuToday: s.cuToday || 0, endpoints: s.eps || {},
           warn: s.warnAt && Date.now() - s.warnAt < 600_000 ? s.warn : '' };
       }
-      /* the wallet tracker: how many wallets, who follows the top traders and
-         callers, whether Helius still holds its webhook, and when it last
-         delivered — a feed that stopped looks like quiet wallets otherwise */
-      const hx = st.helius || {};
-      const tracker = st.tracker ? { wallets: st.tracker.wallets, traders: st.tracker.traders, calls: st.tracker.calls,
-        lastTradeS: st.tracker.heardAt ? Math.round((Date.now() - st.tracker.heardAt) / 1000) : null,
-        feed: hx.exists ? 'ok' : hx.error ? 'error' : hx.configured ? 'none' : 'no key', addresses: hx.addresses || 0,
-        error: String(hx.error || '').replace(/api-key=[\w-]+/g, 'api-key=…').slice(0, 160) } : null;
+      /* the wallet tracker, in counts: who follows, how many wallets are
+         watched for them, and what came of it */
+      const T = st.tracker, tracker = T ? { wallets: T.wallets, traders: T.traders, calls: T.calls, feed: T.feed, watched: T.watched || 0, trades: T.trades || 0, sent: T.sent || 0,
+        lastTradeS: T.heardAt ? Math.round((Date.now() - T.heardAt) / 1000) : null, error: T.error || '' } : null;
       tgStatusMem = { at: Date.now(), v: { ok: true, enabled: !!st.enabled, groups: st.groups || 0, subscribers: st.subscribers || 0, mints: st.mints || 0, sol, evm, tracker,
         profile: st.profile ? { ok: st.profile.ok, photo: st.profile.photo } : null,
         /* whether Telegram can reach us — never the URL's secret or the token */

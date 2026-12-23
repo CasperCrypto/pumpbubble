@@ -59,7 +59,9 @@
 
 import { tfetch } from './tfetch.mjs';
 import { poolAccounts, holds, raydiumVault } from './solata.mjs';
-import { NOT_IN_PLAN, BLOCK_MAX, BLOCK_LOW, BLOCK_TRIES, CARRY_SLOTS, DAY_REQ, readBlock, scan, plan, charge } from './solblocks.mjs';
+import { NOT_IN_PLAN, BLOCK_MAX, BLOCK_LOW, BLOCK_SPAN, BLOCK_TRIES, CARRY_SLOTS, DAY_REQ, readBlock, scan, plan, charge } from './solblocks.mjs';
+import { walletMoves, affordable } from './solwallets.mjs';
+const WALLET_TX = 5, WALLET_READS = 4;     // by address: followed wallets' trades a poll reads, and wallets it asks about
 
 export const RPCS = [
   'https://api.mainnet-beta.solana.com',
@@ -618,8 +620,8 @@ export function units(b64) {
    blocks nobody could give yet, blk: what the day's blocks went on, cu }.
    Answers like poll(), plus the next `st` and `failed`, the error when the
    balances were read but what moved was not; a throw carries `st` too. */
-export async function watch(list, st0, eps, { now = Date.now(), seen = null, retry = [], fetcher = fetch } = {}) {
-  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, sl: {}, todo: [], owe: {}, blk: null, cu: null, ...(st0 || {}) };
+export async function watch(list, st0, eps, { now = Date.now(), seen = null, retry = [], fetcher = fetch, wallets = [] } = {}) {
+  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, sl: {}, todo: [], owe: {}, wb: {}, blk: null, cu: null, ...(st0 || {}) };
   const tokens = [...new Map((list || []).filter(t => t && t.mint).map(t => [String(t.mint), { mint: String(t.mint), pool: String(t.pool || '') }])).values()];
   const viaBlocks = eps.byBlocks(now);
   const slim = overPace(st.cu, now, viaBlocks ? DAY_BLOCK_CU : DAY_CU);
@@ -664,19 +666,22 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   const waiting = new Set(st.unread || []);
   const accts = [...new Set(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : [])))]
     .sort((a, b) => (waiting.has(b) ? 1 : 0) - (waiting.has(a) ? 1 : 0));
+  /* the followed wallets' own money rides in the same request (src/solwallets.mjs) */
+  const all = [...accts, ...new Set(wallets.flatMap(x => x.a))], got = new Map(), slotAt = new Map();
   const fresh = {}, at = {}, unread = [];
   let rpc = '';
   /* what a failed poll still learned: where the balances are, and what it cost */
   const partial = () => ({ ...st, vaults, cu: spend(st.cu, cu, now) });
   try {
-    if (accts.length) {
-      const { url, value, slots, calls, last } = await readAccounts(eps, accts, { dataSlice: { offset: 64, length: 8 } }, fetcher, now);
+    if (all.length) {
+      const { url, value, slots, calls, last } = await readAccounts(eps, all, { dataSlice: { offset: 64, length: 8 } }, fetcher, now);
       cu += CU.getMultipleAccounts * calls;
       rpc = host(url);
       accts.forEach((a, k) => {
         if (value[k] === undefined) unread.push(a);
         else { fresh[a] = value[k] && value[k].data ? String(value[k].data[0] || '') : ''; at[a] = slots[k]; }
       });
+      all.forEach((a, k) => { if (value[k] !== undefined) { got.set(a, value[k]); slotAt.set(a, slots[k]); } });
       if (unread.length) findErr = unread.length + ' of ' + accts.length + ' balances unread: ' + String((last && last.message) || '').slice(0, 80);
     }
   } catch (e) { cu += CU.getMultipleAccounts * (e.calls || 0); e.st = partial(); throw e; }
@@ -709,10 +714,11 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     .sort((a, b) => (lane[a.mint] || 0) - (lane[b.mint] || 0)).slice(0, LANE_MAX);
   const slowAddrs = [...new Set(slow.flatMap(t => [t.mint, t.pool].filter(Boolean)))];
 
-  const keep = new Set([...accts, ...tokens.flatMap(t => [t.mint, t.pool])]);
+  const wm = walletMoves(wallets, st.wb, got, a => slotAt.get(a) || 0, units, now), wb = wm.next;
+  const keep = new Set([...accts, ...tokens.flatMap(t => [t.mint, t.pool]), ...wallets.map(x => x.w)]);
   const cur = {};
   for (const [a, s] of Object.entries(st.cur)) if (keep.has(a)) cur[a] = s;
-  const out = { txs: [], skipped: 0, again: [], rpc, diag: { rows: [], warn: findErr, moved: moved.length, accounts: accts.length, unread: unread.length, found: tokens.filter(t => vaults[t.mint] && vaults[t.mint].a.length).length, slow: slowAddrs.length, slim } };
+  const out = { txs: [], wtxs: [], skipped: 0, again: [], rpc, diag: { wallets: wallets.length, wmoved: wm.moved.length, rows: [], warn: findErr, moved: moved.length, accounts: accts.length, unread: unread.length, found: tokens.filter(t => vaults[t.mint] && vaults[t.mint].a.length).length, slow: slowAddrs.length, slim } };
   const max = slim ? SLIM_TX : TX_MAX;
   const take = r => {
     out.txs.push(...r.txs); out.skipped += r.skipped; out.again.push(...r.again); out.rpc = r.rpc || out.rpc;
@@ -726,22 +732,26 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   if (viaBlocks) {
     out.diag.mode = 'blocks';
     const mintOf = new Map(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : []).map(a => [a, t.mint])));
+    const wal = new Map(wallets.map(x => [x.w, x.a.slice(0, 2)])), known = a => mintOf.has(a) || wal.has(a);
     const p = plan(moved.map(a => ({ acct: a, mint: mintOf.get(a), from: sl[a] || at[a] - BLOCK_MAX, to: at[a] })), blk, { now, slim, spent: blocksSpent(st.cu, now) });
     /* what an earlier poll had no room for, or could not get, with the part of
        the move it still has to explain */
     const tries = new Map(), carried = new Set(), newest = Math.max(0, ...Object.values(at));
     let lost = p.unread;
     for (const x of st.todo) {
-      const mine = x.a.filter(a => mintOf.has(a) && !p.sampled.has(a));
+      const mine = x.a.filter(a => known(a) && !p.sampled.has(a));
       if (!mine.length) continue;
       if (newest && x.s < newest - CARRY_SLOTS) { lost++; continue; }
       tries.set(x.s, x.n); mine.forEach(a => carried.add(a));
       p.jobs.set(x.s, new Set([...(p.jobs.get(x.s) || []), ...mine]));
     }
     blk = p.state;
+    const rich = affordable(wm.moved, blk.by, { slim, spent: blocksSpent(st.cu, now) }), ds = new Map(rich.map(m => [m.w, m.ds]));
+    out.diag.wskipped = wm.moved.length - rich.length;
+    for (const m of rich) for (let s = m.to, from = Math.max(m.from + 1, m.to - BLOCK_SPAN + 1); s >= from; s--) p.jobs.set(s, new Set([...(p.jobs.get(s) || []), m.w]));
     if (p.jobs.size) {
-      const delta = a => (moved.includes(a) ? units(fresh[a]) - units(bal[a]) : 0n);
-      const left = new Map(moved.filter(a => !p.sampled.has(a)).map(a => [a, delta(a)]));
+      const delta = a => (wal.has(a) ? ds.get(a) || 0n : moved.includes(a) ? units(fresh[a]) - units(bal[a]) : 0n);
+      const left = new Map([...moved.filter(a => !p.sampled.has(a)), ...rich.filter(m => m.ds !== 0n).map(m => m.w)].map(a => [a, delta(a)]));
       for (const a of carried) {
         const sum = delta(a) + (st.owe[a] === undefined ? 0n : BigInt(st.owe[a]));
         /* nothing to add up to (a buy then a sale of the same size): simply read */
@@ -752,16 +762,18 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
       for (const a of moved) net.set(mintOf.get(a), (net.get(mintOf.get(a)) || 0n) + delta(a));
       /* accounts found by asking may be big holders' own: there a buy can come
          to nothing in the sum, so any that fell counts */
-      const prio = new Set([...p.jobs.values()].flatMap(x => [...x]).filter(a => carried.has(a) || !left.has(a) || (vaults[mintOf.get(a)].held ? left.get(a) < 0n : net.get(mintOf.get(a)) < 0n)));
+      const prio = new Set([...p.jobs.values()].flatMap(x => [...x]).filter(a => mintOf.has(a)).filter(a => carried.has(a) || !left.has(a) || (vaults[mintOf.get(a)].held ? left.get(a) < 0n : net.get(mintOf.get(a)) < 0n)));
       try {
-        const r = await scan(viaBlocks, p.jobs, left, mintOf, { fetcher, wait: eps.wait, used: Math.round(cu / CU.getMultipleAccounts), prio, low: slim ? 0 : BLOCK_LOW });
+        const r = await scan(viaBlocks, p.jobs, left, mintOf, { fetcher, wait: eps.wait, used: Math.round(cu / CU.getMultipleAccounts), prio, low: slim ? 0 : BLOCK_LOW, wal });
         cu += CU.getMultipleAccounts * r.asked;
-        const who = [...new Set([...p.jobs.values()].flatMap(x => [...x]).map(a => mintOf.get(a)))];
-        blk = charge(blk, r.asked, who);
+        const who = [...new Set([...p.jobs.values()].flatMap(x => [...x]))];
+        blk = charge(charge(blk, r.asked - r.wasked, [...new Set(who.filter(a => mintOf.has(a)).map(a => mintOf.get(a)))]), r.wasked, who.filter(a => wal.has(a)).map(w => 'w:' + w));
         for (const [s, a] of r.missed) { const n = (tries.get(s) || 0) + 1; if (n < BLOCK_TRIES) todo.push({ s, a, n }); else lost++; }
         for (const [s, a] of r.rest) todo.push({ s, a, n: tries.get(s) || 0 });
         for (const a of new Set(todo.flatMap(x => x.a))) if (left.get(a)) owe[a] = String(left.get(a));
-        const hits = r.hits.filter(h => !(seen && seen.has(h.tx.transaction.signatures[0])));
+        out.wtxs = r.hits.filter(h => h.w).map(h => h.tx);
+        out.diag.asked = r.asked;
+        const hits = r.hits.filter(h => h.m && !(seen && seen.has(h.tx.transaction.signatures[0])));
         /* the alerts are requests of this same alarm: the biggest buys, in order */
         const room = Math.min(max, Math.max(3, Math.floor((44 - r.asked) / 2)));
         const kept = new Set(hits.slice().sort((a, b) => b.sol - a.sol).slice(0, room));
@@ -778,6 +790,7 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     /* read, sampled or passed over: this move is dealt with. The other way of
        reading starts from here if it is ever used again. */
     if (!out.failed) for (const a of moved) { bal[a] = fresh[a]; sl[a] = at[a]; first[a] = Math.floor(now / 1000); delete cur[a]; delete due[a]; }
+    else for (const m of wm.moved) wb[m.w] = st.wb[m.w];
   } else if (reads.length || retry.length) {
     /* an account read for the first time because it moved has no cursor: what
        it did since its balance was first seen is new, not history */
@@ -798,6 +811,15 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
       if (wasMoved) due[a] = 1; else delete due[a];
     });
   }
+  /* an endpoint that lists trades: ask what the wallet did since the last look */
+  if (!viaBlocks && wm.moved.length && !out.failed && !slim) {
+    const who = wm.moved.slice(0, WALLET_READS);
+    try {
+      const r = await poll(who.map(m => m.w), cur, eps, { now, fetcher, max: WALLET_TX, since: Object.fromEntries(who.map(m => [m.w, m.since])) });
+      out.wtxs = r.txs; Object.assign(cur, r.next);
+      cu += CU.getSignaturesForAddress * who.length + CU.getTransaction * r.txs.length;
+    } catch (e) { out.diag.warn = String(e.message || e).slice(0, 120); }
+  }
   if (slowAddrs.length && !out.failed) {
     try {
       take(await poll(slowAddrs, cur, eps, { now, seen, fetcher, max, prefer: new Set(slow.map(t => t.pool).filter(Boolean)) }));
@@ -807,5 +829,5 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     }
     for (const t of slow) lane[t.mint] = now;
   }
-  return { ...out, st: { cur, bal, first, vaults, due, lane, sl, todo, owe, blk, unread, cu: spend(st.cu, cu, now) } };
+  return { ...out, st: { cur, bal, first, vaults, due, lane, sl, todo, owe, wb, blk, unread, cu: spend(st.cu, cu, now) } };
 }

@@ -687,7 +687,7 @@ function attention(d){
   if(!A)a.push(['The Solana buy alerts are not answering.','bot']);
   else if(A.tokens&&!(A.okAt&&Date.now()-A.okAt<5*min))a.push(['Solana buy alerts are down for '+A.tokens+' token'+(A.tokens===1?'':'s')+'.','bot']);
   if(t.enabled&&t.telegram&&(t.telegram.error||!t.telegram.url))a.push(['Telegram cannot reach the bot'+(t.telegram.error?': '+t.telegram.error:'.'),'bot']);
-  if(T&&(T.wallets||T.traders)&&!(t.helius&&t.helius.exists))a.push(['Wallet tracking is down: '+((t.helius&&t.helius.error)||'Helius holds no webhook for it')+'.','bot']);
+  if(T&&(T.wallets||T.traders)&&T.feed!=='ok')a.push(['Wallet tracking is down: '+T.error+'.','bot']);
   if(O.scan&&O.scan.error)a.push(['Payments cannot be read: '+O.scan.error,'home']);
   const w=(O.payments||[]).filter(p=>p.matched&&p.matched.pending).length;
   if(w)a.push([w+' payment'+(w===1?' is':'s are')+' in but not active yet.','home']);
@@ -839,7 +839,7 @@ async function load(){
      +'<div class="dim" style="margin-top:8px">telegram webhook: '+(t.telegram&&t.telegram.url?'set'+(t.telegram.pending?' · '+t.telegram.pending+' waiting':'')+(t.telegram.lastError?' · last error: '+esc(t.telegram.lastError):''):'not set')
      +(t.telegram&&t.telegram.error?' · <b style="color:#ff9aa4">'+esc(t.telegram.error)+'</b>':'')
      +(t.tracker?'<br>wallet tracker: '+t.tracker.wallets+' wallets followed · '+t.tracker.traders+' people follow the top traders · '+t.tracker.calls+' follow the top callers · '
-       +(t.helius&&t.helius.exists?'Helius delivers for '+t.helius.addresses+' addresses':t.helius&&t.helius.error?'<b style="color:#ff9aa4">Helius: '+esc(t.helius.error)+'</b>':t.helius&&t.helius.configured?'no webhook yet, made when somebody follows a wallet':'no Helius key')
+       +(t.tracker.feed==='ok'?t.tracker.watched+' wallets watched · '+(t.tracker.trades||0)+' trades seen · '+(t.tracker.sent||0)+' alerts sent':'<b style="color:#ff9aa4">'+esc(t.tracker.error)+'</b>')
        +(t.tracker.heardAt?' · last trade '+old(Date.now()-t.tracker.heardAt)+' ago':''):'')
      +(t.latency?' · alert delay median '+t.latency.medianS+'s, p90 '+t.latency.p90S+'s':'')+'</div>';
   $('xbot').innerHTML='<div class="dim">'+(d.xbot.configured?'configured':'not configured — no credentials set')+

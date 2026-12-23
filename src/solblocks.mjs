@@ -36,7 +36,8 @@
    Pure apart from fetch, which is an argument (scripts/solblocks.test.mjs).
    ========================================================================== */
 
-import { parseBuys } from '../public/js/solbuy.mjs';
+import { parseBuys, parseWalletSwaps } from '../public/js/solbuy.mjs';
+import { solMoved } from './solwallets.mjs';
 import { tfetch } from './tfetch.mjs';
 
 export const BLOCK_OPTS = { encoding: 'json', transactionDetails: 'accounts', rewards: false, maxSupportedTransactionVersion: 1, commitment: 'confirmed' };
@@ -104,7 +105,10 @@ export async function readBlock(url, slot, accts, fetcher = fetch, ms = 8000) {
    `left` is account → how much of its move is still unexplained (absent for a
    block carried over from an earlier poll, which is simply read). `mintOf` is
    account → mint; `prio` the accounts whose move looks like a buy (all, when
-   not given) — the rest are read only until `low` blocks. Answers the transactions that hold a buy, oldest first; the
+   not given) — the rest are read only until `low` blocks. `wal` is followed
+   wallet → its SOL accounts: their blocks come after every buy's, and `left`
+   is then lamports. Answers the transactions that hold a buy (`m`) or a
+   followed wallet's trade (`w`), oldest first; the
    blocks nobody could give and the ones there was no room for (`rest`), both for
    next time, with `left` changed in place; and how many were read.
 
@@ -112,18 +116,22 @@ export async function readBlock(url, slot, accts, fetcher = fetch, ms = 8000) {
    showed why not (2026-12-23): reading 28 blocks takes eight seconds, the next
    look then spans 48, and a coin that trades once an hour lost its one buy to
    a busier neighbour's poll. */
-export async function scan(url, jobs, left, mintOf, { fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)), max = BLOCK_MAX, clock = Date.now, used = 0, prio = null, low = BLOCK_LOW } = {}) {
+export async function scan(url, jobs, left, mintOf, { fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)), max = BLOCK_MAX, clock = Date.now, used = 0, prio = null, low = BLOCK_LOW, wal = new Map() } = {}) {
   const open = a => !left.has(a) || left.get(a) !== 0n;
-  const wanted = slot => [...jobs.get(slot)].some(a => open(a) && (!prio || prio.has(a)));
+  const first = a => !wal.has(a) && (!prio || prio.has(a));
+  const wanted = slot => [...jobs.get(slot)].some(a => open(a) && first(a));
+  const walleted = slot => wal.size > 0 && [...jobs.get(slot)].some(a => open(a) && wal.has(a));
   const queue = [...jobs.keys()].sort((a, b) => b - a);
   const hits = [], missed = new Map();
-  let read = 0, asked = 0, last = null;
+  let read = 0, asked = 0, wasked = 0, last = null;      // wasked: asked for because of a followed wallet alone
   while (queue.length && asked < max) {
     const part = [], lanes = asked ? BLOCK_LANES : Math.max(1, BLOCK_LANES - used);    // the balances were asked for in this same second
     while (queue.length && part.length < lanes && asked + part.length < max) {
       let k = queue.findIndex(wanted);
+      const forWallet = k < 0 && (k = queue.findIndex(walleted)) >= 0;
       if (k < 0 && asked + part.length < low) k = queue.findIndex(s => [...jobs.get(s)].some(open));
       if (k < 0) break;
+      if (forWallet) wasked++;
       const slot = queue.splice(k, 1)[0];
       part.push({ slot, accts: [...jobs.get(slot)].filter(open) });      // whatever else is open in it is read too
     }
@@ -136,22 +144,31 @@ export async function scan(url, jobs, left, mintOf, { fetcher = fetch, wait = ms
       const { slot, accts } = part[i];
       if (e) { last = e; if (e.limited) refused = e; missed.set(slot, accts); return; }
       read++;
-      const want = new Set(accts);
+      const want = new Set(accts.filter(a => !wal.has(a))), who = accts.filter(a => wal.has(a));
       ((b && b.transactions) || []).forEach((t, n) => {
-        const mv = moves(t, want);
-        if (!mv.size) return;
+        const mv = moves(t, want), mine = [];
         for (const [a, d] of mv) if (left.has(a)) left.set(a, left.get(a) - d);
-        const tx = asTx(t, b, slot), buys = parseBuys(tx, new Set([...mv.keys()].map(a => mintOf.get(a))));
-        if (buys.length) hits.push({ slot, n, tx, sol: Math.max(...buys.map(x => x.sol)) });
+        for (const w of who) {
+          const d = solMoved(t, wal.get(w));
+          if (d === null) continue;
+          mine.push(w);
+          if (left.has(w)) left.set(w, left.get(w) - d);
+        }
+        if (!mv.size && !mine.length) return;
+        const tx = asTx(t, b, slot), buys = mv.size ? parseBuys(tx, new Set([...mv.keys()].map(a => mintOf.get(a)))) : [];
+        const swaps = mine.length ? parseWalletSwaps(tx, new Set(mine)) : [];
+        /* the size is for choosing the biggest when there are too many: dollars
+           there at a hundred and fifty to the SOL, and printed nowhere */
+        if (buys.length || swaps.length) hits.push({ slot, n, tx, m: buys.length > 0, w: swaps.length > 0, sol: Math.max(0, ...buys.map(x => (x.usd ? x.usd / 150 : x.sol))) });
       });
     });
     if (refused && !read) break;                            // it is not answering at all: the caller tries later
     if (queue.length) await wait(refused ? Math.min(4000, BLOCK_GAP_MS * 2) : Math.max(0, BLOCK_GAP_MS - (clock() - t0)));
   }
   for (const [slot, accts] of missed) { const still = accts.filter(open); if (still.length) missed.set(slot, still); else missed.delete(slot); }
-  if (!read && last) { last.asked = asked; throw last; }
-  const rest = queue.filter(wanted).map(s => [s, [...jobs.get(s)].filter(a => open(a) && (!prio || prio.has(a)))]);
-  return { hits: hits.sort((a, b) => a.slot - b.slot || a.n - b.n), missed, rest, read, asked, unread: rest.length, last };
+  if (!read && last) { last.asked = asked; last.wasked = wasked; throw last; }
+  const rest = queue.filter(s => wanted(s) || walleted(s)).map(s => [s, [...jobs.get(s)].filter(a => open(a) && (first(a) || wal.has(a)))]);
+  return { hits: hits.sort((a, b) => a.slot - b.slot || a.n - b.n), missed, rest, read, asked, wasked, unread: rest.length, last };
 }
 
 /* Which blocks this poll reads: for each moved account, those between its two

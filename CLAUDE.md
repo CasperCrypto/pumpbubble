@@ -265,8 +265,8 @@ was the first symptom anyone saw. The count resets at 00:00 UTC.
 it (AudienceDO ~8,000–20,000 a day, the rest in the hundreds). The same flood also spent the free
 KV reads, so the KV API answered 429 for the rest of the day.
 
-What spends it, in the order to suspect: Helius deliveries (every transaction of every watched
-address is one request, so `SMART_WATCH` is now 10, down from 100; every buy of every token a
+What spends it, in the order to suspect: Helius deliveries (none since 2026-12-23, unless
+`SOL_BUYS = "helius"`: every transaction of every watched address is one request, so `SMART_WATCH` is now 10, down from 100; every buy of every token a
 group tracks is one too, which is the part that grows with the bot and the reason a busy bot needs
 Workers Paid — one hot token can trade 20,000–30,000 times a day); each delivery logs one
 `{ev:'tg-trade'}` line so the Logs split group buys from wallet swaps;
@@ -2971,7 +2971,7 @@ supergroup" moves the group. Also from that reading: `/setup` run again kept onl
 **topics**: answers go to the topic asked in, and buys to the one `/setup` or 📍 in ⚙️ Settings chose
 (`g.thread`); `/status` and `/setup` say when the trade source is down. `/api/tg/status` → `sol.small` /
 `sol.refused` / `sol.refusedWhy` explain a buy that was read and not posted, and `tracker` says whether
-followed wallets are being heard at all (Helius's error, the last delivery).
+followed wallets are being heard at all (`watched`, `trades`, `sent`, the last trade, the error).
 
 **A buy is paid in dollars too.** Two of ten live buys were in USDC: `parseBuys()` counted native SOL only,
 so they were missed, or posted as the 0.002 SOL a new token account costs. It now counts wrapped SOL as SOL
@@ -3075,8 +3075,8 @@ answered "Transaction … not found" to the old `until`, and the watcher failed 
 allowed — so `/api/tg/status` → `sol` (`rpc`, `lastReadS`, `error`) is where Cloudflare's egress
 shows. `SOL_POLL_RPC` (secret) puts a keyed URL first; Helius's own RPC is never polled, its
 credits are the payments'. `SOL_BUYS = "helius"` in wrangler.toml switches back to the webhook —
-exactly one source at a time, or every buy posts twice. In poll mode Helius watches only the
-wallet tracker's wallets and the top traders; `syncHelius()` is the one way the webhook changes,
+exactly one source at a time, or every buy posts twice. In poll mode Helius watches nothing (the
+wallet tracker moved to the watcher on 2026-12-23); `syncHelius()` is the one way the webhook changes,
 only from a complete read (a failed KV read used to look like an empty list, which deletes the
 webhook) and only when the set's hash differs from the one stored with its id — each edit is 100
 credits, and the cron used to re-PUT hourly whatever happened.
@@ -3245,13 +3245,23 @@ they can't copy them inside the pump.fun app"):
   limits, decays like any tap) — a tenth of a free rail slot, so the community taps for the rest.
 - **Wallet tracker** (private chat: 👛 Wallet tracker, 🧠 Follow top traders, `/track WALLET name`,
   `/untrack`, `/wallets`; a pasted address that is no token is offered as a wallet). Followed
-  wallets ride the buybot's Helius webhook (`watchAddresses` with the audience); pump.fun's top 300
-  join it only while somebody follows them or a channel posts them, re-synced hourly as the boards
-  turn over. A swap is read off balances from the wallet's side (`parseWalletSwaps`: it signed, SOL
-  native-or-wrapped one way, exactly one token the other; token-for-token routes are left out
+  wallets are read by the Solana watcher (below); pump.fun's best ten join them only while somebody
+  follows them or a channel posts them, refreshed hourly as the boards turn over. A swap is read off balances from the wallet's side (`parseWalletSwaps`: it signed, SOL
+  native-or-wrapped, USDC or USDT one way, exactly one token the other; token-for-token routes are left out
   rather than guessed). Buys and sells arrive with **⚡ Copy buy**. Follows live in the AudienceDO
   (`w:<user>`, `f:<wallet>`, `sm:<user>`), ten per person; unsubscribing from the mass DM does not
   touch them, `/stop` or blocking the bot does. Twenty alerts a minute per person at most.
+- **Followed wallets are watched by their money** (2026-12-23, `src/solwallets.mjs`). The tracker rode
+  Helius, whose credits had run out ("max usage reached"), and nobody was told: three people and one
+  wallet heard nothing. Now each wallet's SOL, wrapped SOL and USDC balances ride in the watcher's own
+  `getMultipleAccounts` (no extra request), and when the money moves the trade is read out of the
+  blocks between two looks. Money and not transactions, because of eight transactions naming the #1
+  trader none was his: dust and copies, which move nothing. A top trader's move under 0.9 SOL is not
+  looked into. Limits: 24 wallets (`/track` says when it is full), 15,000 blocks a day for all of them
+  and 10,000 before the top traders stop, charged apart from the coins and read after them, so a
+  trader who never stops cannot silence a group. Trades that do not fit in an alarm's fifty requests
+  wait in `wq` for the next. Against Solana's own list from a cloud machine: three ordinary wallets
+  3 of 3, 6–14 s after the trade; twelve bots trading non-stop, 25 of 48.
 - **The public Smart money channel** (console → Smart money channel): top traders' buys of 0.5 SOL
   or more, posted with Copy buy — the free alpha feed that brings people to the bot. The console
   checks the bot is an admin there before saving.

@@ -31,6 +31,7 @@
 
 import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
+import { WALLETS_MAX } from './solwallets.mjs';
 import { resolveAnyToken, pumpCoin, isCA, isMint, isEvmAddr, clean } from './core.mjs';
 import { jupByMint } from './jupfeed.mjs';
 import { CHAINS, isChain, poolsFrom, tokenFacts, ethUsd as evmEthUsd } from './evmbuy.mjs';
@@ -637,11 +638,15 @@ export async function tracked(store, fresh = false) {
 }
 
 /* What Helius should watch, and whether every read behind it worked. The
-   groups' tokens only when Helius delivers the buys (SOL_BUYS=helius) — by
-   default the Solana watcher polls them (src/solwatch.mjs), and Helius
-   delivering them too would post every buy twice and spend credits on the
-   busiest addresses there are. */
+   groups' tokens and the followed wallets, only when Helius delivers
+   (SOL_BUYS=helius) — by default the Solana watcher reads both
+   (src/solwatch.mjs), and Helius delivering them too would say everything
+   twice and spend credits on the busiest addresses there are. */
 async function watchSet(store, audience = null, env = {}) {
+  /* polled (the default): the Solana watcher reads the followed wallets too
+     (src/solwallets.mjs), so Helius has nothing left to deliver and a webhook
+     from before is taken down */
+  if (solPolling(env)) return { addrs: [], partial: false };
   const out = [];
   let partial = false;
   if (!solPolling(env)) {
@@ -1507,7 +1512,9 @@ async function trackerMenu(ctx, chatId, uid, messageId = 0) {
   const [f, s] = await Promise.all([ctx.audience('following', { id: uid }), ctx.audience('isSmart', { id: uid })]);
   const list = (f && f.list) || [];
   const smart = !!(s && s.smart);
+  const feed = solPolling(env) ? await feedState(ctx, { chain: 'solana' }) : null;
   const text = '👛 <b>Wallet tracker</b>\n\n'
+    + (feed && !feed.ok ? '⚠️ Wallet alerts are down right now — my trade source is not answering. They start again by themselves.\n\n' : '')
     + `🧠 Top traders: ${smart ? `✅ following pump.fun\u2019s ${SMART_WATCH} best by profit banked — entries and full exits of 1 SOL or more` : '⬜ off'}\n`
     + (list.length ? list.map(x => `• ${tgEsc(x.label || x.wallet.slice(0, 4) + '…' + x.wallet.slice(-4))} <code>${tgEsc(x.wallet)}</code>`).join('\n') : '• no wallets yet')
     + `\n\nAdd one: <code>/track WALLET name</code> — up to ${MAX_FOLLOWS}. Every buy and sell arrives here with ⚡ Copy buy.`;
@@ -1524,6 +1531,11 @@ async function trackWallet(ctx, chatId, uid, wallet, label) {
   const { env } = ctx;
   if (!ctx.audience) return say(env, chatId, 'The wallet tracker is not switched on in this deployment.');
   if (!isMint(wallet)) return say(env, chatId, 'Send a Solana wallet address: <code>/track WALLET name</code>');
+  if (solPolling(env)) {
+    /* the watcher has room for so many: say so rather than follow in silence */
+    const all = await ctx.audience('wallets').catch(() => null), list = (all && all.list) || [];
+    if (list.length >= WALLETS_MAX && !list.includes(wallet)) return say(env, chatId, '👛 The wallet tracker is full right now. Try again another day — or follow the 🧠 top traders in /wallets, that has no limit.');
+  }
   const r = await ctx.audience('follow', { id: uid, wallet, label: clean(label || '', 24) }).catch(() => null);
   if (!r || !r.ok) return say(env, chatId, '⚠️ ' + tgEsc((r && r.error) || 'Could not save that — try again.'));
   const sync = await resync(ctx);
@@ -1581,13 +1593,16 @@ let routeMem = { at: 0, wallets: new Set(), fans: [] };
 async function trackerRoute(ctx) {
   if (Date.now() - routeMem.at < 60_000) return routeMem;
   const [w, f] = await Promise.all([ctx.audience('wallets').catch(() => null), ctx.audience('smartFans').catch(() => null)]);
+  /* not read is not "nobody follows": the last list stands, asked again soon */
+  if (!w || !w.ok || !f || !f.ok) return (routeMem = { ...routeMem, at: Date.now() - 50_000 });
   routeMem = { at: Date.now(), wallets: new Set((w && w.list) || []), fans: (f && f.list) || [] };
   return routeMem;
 }
 
 export function formatSwap({ s, token, who, smart, env = {}, solUsd = 0 }) {
   const sym = clean(token.sym || '?', 12);
-  const usd = s.sol * num(solUsd);
+  const usd = s.usd != null ? num(s.usd) : s.sol * num(solUsd);
+  const money = s.pay ? `${fmtSol(s.paid)} ${s.pay}` : `${fmtSol(s.sol)} SOL${usd > 0 ? ' (' + fmtUsd(usd) + ')' : ''}`;
   const L = tokenLinks(env, { mint: s.mint, sym }, token);
   const head = s.side === 'buy' ? '🟢 <b>BUY</b>' : '🔴 <b>SELL</b>';
   const name = smart ? `🧠 ${tgEsc(smart.xh && /^\w{1,15}$/.test(smart.xh) ? '@' + smart.xh : clean(smart.name || '', 20))} · #${Math.floor(smart.rank)} on pump.fun ${tgEsc(smart.when || '')}`
@@ -1596,8 +1611,8 @@ export function formatSwap({ s, token, who, smart, env = {}, solUsd = 0 }) {
     `${head} · ${name}`,
     '',
     s.side === 'buy'
-      ? `${fmtSol(s.sol)} SOL${usd > 0 ? ' (' + fmtUsd(usd) + ')' : ''} → ${fmtQty(s.tokens)} <b>$${tgEsc(sym)}</b>${s.newHolder ? ' · 🆕 first buy' : ''}`
-      : `${fmtQty(s.tokens)} <b>$${tgEsc(sym)}</b> → ${fmtSol(s.sol)} SOL${usd > 0 ? ' (' + fmtUsd(usd) + ')' : ''}${s.closed ? ' · sold all' : ''}`,
+      ? `${money} → ${fmtQty(s.tokens)} <b>$${tgEsc(sym)}</b>${s.newHolder ? ' · 🆕 first buy' : ''}`
+      : `${fmtQty(s.tokens)} <b>$${tgEsc(sym)}</b> → ${money}${s.closed ? ' · sold all' : ''}`,
     `${num(token.mcap) > 0 ? 'MCap ' + fmtUsd(token.mcap) + ' · ' : ''}`
       + (/^[1-9A-HJ-NP-Za-km-z]{60,100}$/.test(s.sig || '') ? `<a href="https://solscan.io/tx/${s.sig}">Tx</a> · ` : '')
       + `<a href="https://solscan.io/account/${s.wallet}">Wallet</a>`,
@@ -1615,15 +1630,20 @@ async function onWalletTrades(ctx, payload, solUsd) {
   const route = await trackerRoute(ctx);
   let channel = null;
   try { channel = await store.get(K.channel); } catch {}
-  const smartMap = (route.fans.length || channel) ? topSmart(await smartWallets().catch(() => new Map())) : new Map();
+  /* the watcher hands over the traders it watches, so the name on the alert is
+     the one that was followed, whether or not pump.fun answers right now */
+  const smartMap = (route.fans.length || channel) ? ctx.smartMap || topSmart(await smartWallets().catch(() => new Map())) : new Map();
   const watch = new Set([...route.wallets, ...smartMap.keys()]);
   if (!watch.size) return { swaps: 0, dms: 0 };
   const swaps = walletSwapsFromPayload(payload, watch);
   let dms = 0;
   for (const s of swaps) {
     if (!fresh('w:' + s.sig + ':' + s.wallet)) continue;
-    const token = (await tokenInfo(env, s.mint)) || { mint: s.mint };
     const smart = smartMap.get(s.wallet) || null;
+    /* what it was worth in SOL, for the line between news and a small trade */
+    const news = smart && smartSignal(s.pay && num(solUsd) > 0 ? { ...s, sol: s.usd / num(solUsd) } : s);
+    if (!news && !route.wallets.has(s.wallet)) continue;            // nobody hears about this one: nothing to look up
+    const token = (await tokenInfo(env, s.mint)) || { mint: s.mint };
     /* a wallet someone tracks by name: every trade, to them — a handful of
        people, sent here; capped per person like the groups' feed */
     const named = new Set();
@@ -1644,7 +1664,7 @@ async function onWalletTrades(ctx, payload, solUsd) {
     /* followers of the top traders: entries and full exits only, handed to
        the audience object's paced queue — never a loop over every follower
        inside this request */
-    if (smart && smartSignal(s)) {
+    if (news) {
       const uids = route.fans.filter(u => !named.has(u));
       if (uids.length) {
         const { text, keyboard } = formatSwap({ s, token, smart, env, solUsd });
@@ -1655,7 +1675,7 @@ async function onWalletTrades(ctx, payload, solUsd) {
     }
     /* the public channel: top traders' new positions — the free alpha feed
        that brings people to the bot */
-    if (channel && smart && s.side === 'buy' && smartSignal(s) && allowedUser('ch')) {
+    if (channel && news && s.side === 'buy' && allowedUser('ch')) {
       const { text, keyboard } = formatSwap({ s, token, smart, env, solUsd });
       await tg(env, 'sendMessage', { chat_id: channel.id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: keyboard }).catch(() => null);
     }
@@ -2523,7 +2543,29 @@ async function forgetUser(store, uid) {
 }
 
 async function resync(ctx) {
-  return syncHelius(ctx.env, ctx.store, ctx.audience);
+  if (!solPolling(ctx.env)) return syncHelius(ctx.env, ctx.store, ctx.audience);
+  if (!ctx.sol) return { ok: false, error: 'the watcher is not running here' };
+  await ctx.sol('track').catch(() => null);                       // look at the list again now, not in five minutes
+  const f = await feedState(ctx, { chain: 'solana' });
+  return f && f.ok ? { ok: true } : { ok: false, error: 'my trade source is not answering right now' };
+}
+
+/* Whom the Solana watcher follows for the tracker: wallets people named, and
+   pump.fun's best while anyone follows them or the channel posts them. Throws
+   when the list could not be read, which is not "nobody". */
+export async function followed(ctx, prev = null) {
+  const [w, f] = await Promise.all([ctx.audience('wallets'), ctx.audience('smartFans')]);
+  if (!w || !w.ok || !f || !f.ok) throw new Error('could not read who is followed');
+  const channel = await ctx.store.get(K.channel);
+  let smart = [], smartAt = 0;
+  if (f.list.length || channel) {
+    smart = (prev && prev.smart) || []; smartAt = (prev && prev.smartAt) || 0;
+    if (!smart.length || Date.now() - smartAt > 3600_000) {
+      const now = [...topSmart(await smartWallets().catch(() => new Map())).values()];
+      if (now.length) { smart = now; smartAt = Date.now(); }       // pump.fun did not answer: the last names still trade
+    }
+  }
+  return { named: w.list || [], smart, smartAt };
 }
 
 /* ================================================================= trades */
@@ -2672,12 +2714,12 @@ export async function topCallers(ctx, now = Date.now()) {
   return callerMem.v;
 }
 
-/* `wallets` and `buys` say which half to do: a Helius delivery is the wallet
-   tracker's, plus the buys only when Helius delivers those (SOL_BUYS=helius);
-   the Solana watcher's poll is buys only. */
+/* `wallets` and `buys` say which half to do. The Solana watcher hands the two
+   over apart; a Helius delivery (SOL_BUYS=helius) is both at once. */
 export async function onTrade(ctx, payload, solUsd, { wallets = true, buys: withBuys = true } = {}) {
   const { env, store } = ctx;
-  const w = wallets ? await onWalletTrades(ctx, payload, solUsd).catch(() => ({ swaps: 0, dms: 0 })) : { swaps: 0, dms: 0 };
+  const w = wallets ? await onWalletTrades(ctx, payload, solUsd).catch(e => { console.log(JSON.stringify({ ev: 'wallet-error', err: String(e && e.message || e).slice(0, 160) })); return { swaps: 0, dms: 0 }; }) : { swaps: 0, dms: 0 };
+  if (!withBuys) return { buys: 0, sent: 0, wallets: w };
   const { set } = await tracked(store);
   const buys = withBuys && set.size ? buysFromPayload(payload, set) : [];
   /* Every Helius delivery is a Worker request — 371,067 of them in six hours
@@ -2737,7 +2779,7 @@ export async function status(env, store) {
   out.groups = groups.length; out.subscribers = users.length; out.mints = mints.length;
   try { const info = await tg(env, 'getWebhookInfo'); out.telegram = { url: info.url || '', pending: info.pending_update_count || 0, lastError: info.last_error_message || '', lastErrorAt: info.last_error_date || 0 }; }
   catch (e) { out.telegram = { error: String(e.message).replace(/bot\d+:[\w-]+/g, 'bot…') }; }
-  out.helius = await webhookInfo(env, store);
+  out.helius = solPolling(env) ? null : await webhookInfo(env, store);
   try { const pr = await store.get(K.profile); if (pr) out.profile = { ok: !!pr.ok, photo: pr.photo || '', at: pr.at, errors: pr.errors || [] }; } catch {}
   if (LAT.length) {
     const s = LAT.slice().sort((a, b) => a - b);
