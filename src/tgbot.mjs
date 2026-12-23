@@ -2833,6 +2833,8 @@ const newsKb = (env, botName, kind, sym, key, evm) => {
         : [[tap], [{ text: '𝕏 Share it', url: tapTweet(clean(sym, 12), key, site(env), kind === 'gold' ? 'went gold' : kind === 'crown' ? 'won the round' : 'won a free ad slot') }]] };
 };
 const NEWS_BATCH = 16, HOME_BATCH = 6;
+/* more to list: the next five-minute run takes them, though it starts a few seconds early */
+const HOME_AGAIN = 3600_000 - 200_000;
 
 /* Every five minutes, in the audience's object: the groups' tokens keep their
    place in the arena (whether or not anything is posted); then what happened to
@@ -2858,7 +2860,7 @@ export async function postsTick(env, store, arena, { now = Date.now(), resolve =
       if (t) toks.push({ mint: t.mint || '', addr: t.addr || '', chain: t.chain || 'solana', sym: t.sym, name: t.name, img: t.img || '', mcap: t.mcap || 0 });
     }
     if (toks.length) await arena('home', { toks }).catch(() => null);
-    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - 3300_000 : now };
+    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - HOME_AGAIN : now };
     await store.put(POSTS_KEY, p);
   }
   if (!p.on) return { ok: true, off: true };

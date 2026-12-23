@@ -78,8 +78,9 @@ console.log('\n  the sender');
   const ops = [], s = store(20), a = fake(ST(), ops);
   is('off until it is turned on', [(await go(s, a)).off, log.length], [true, 0]);
   is('but the groups’ tokens get their place, six at a time', [ops[0][1].keys.length, ops[1][1].toks.length], [20, 6]);
-  const n = ops.length; await go(s, a, NOW + 5 * 60_000); await go(s, a, NOW + 11 * 60_000);
-  is('the rest five minutes later, not every tick', ops.length > n, true);
+  const listed = () => ops.filter(o => o[1] && o[1].toks).length;
+  await go(s, a, NOW + 60_000); is('not again a minute later', listed(), 1);
+  await go(s, a, NOW + 5 * 60_000 - 3000); is('six more on the next five-minute run, even one that starts early', listed(), 2);
 }
 {
   const s = store(20, { 1: { news: false }, 2: { at: NOW - H }, 3: { mint: '', token: '0x' + 'ab'.repeat(20), chain: 'base' }, 4: { thread: 9 } }, { [POSTS_KEY]: { on: true, homeAt: NOW, seen: NOW } }), a = fake(ST());
