@@ -32,6 +32,8 @@
 import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
 import { WALLETS_MAX } from './solwallets.mjs';
+import { WARS_KEY, WAR_HOUR, WAR_UNTIL, WAR_COINS, countWars, nextWar, warDay, warText, warTweet } from './buywars.mjs';
+import { boardSpec } from './cardspecs.mjs';
 import { resolveAnyToken, pumpCoin, isCA, isMint, isEvmAddr, clean } from './core.mjs';
 import { jupByMint } from './jupfeed.mjs';
 import { CHAINS, isChain, poolsFrom, tokenFacts, ethUsd as evmEthUsd } from './evmbuy.mjs';
@@ -211,12 +213,14 @@ export const BOT_PROFILE = {
       { command: 'wallets', description: '📋 Your tracked wallets' },
       { command: 'toptraders', description: '🧠 Follow pump.fun’s top traders' },
       { command: 'callers', description: '📣 Top callers — their calls, first' },
+      { command: 'wars', description: '⚔️ Buy wars: which community has the most buyers' },
       { command: 'boost', description: '⚡ Make a token gold on the map' },
       { command: 'ads', description: '📣 Advertise a token' },
       { command: 'help', description: '❓ How everything works' },
       { command: 'stop', description: '🔕 Stop all messages from me' },
     ],
     group: [
+      { command: 'wars', description: '⚔️ Buy wars: where this token stands today' },
       { command: 'tap', description: '👆 Tap for this token — free rewards on the map' },
       { command: 'status', description: '📊 What this group is tracking' },
       { command: 'boost', description: '⚡ Make this token gold on the map' },
@@ -226,6 +230,7 @@ export const BOT_PROFILE = {
     admins: [
       { command: 'setup', description: '🚀 Start buy alerts — or just paste the contract address' },
       { command: 'tap', description: '👆 Invite the group to tap — free rewards on the map' },
+      { command: 'wars', description: '⚔️ Buy wars: where this token stands today' },
       { command: 'settings', description: '⚙️ Picture, emoji, minimum buy, 🛡 guard' },
       { command: 'test', description: '🧪 Post a sample buy alert' },
       { command: 'welcome', description: '👋 Welcome message: /welcome Hi {name}!' },
@@ -613,7 +618,7 @@ export async function moveGroup(store, from, to) {
    were on neither, so running /setup again quietly reset them. */
 export function keptChoices(prev, same) {
   const p = prev || {}, out = { emoji: p.emoji || '🟢', step: p.step || 20, minBuy: p.minBuy || 0, media: (same && p.media) || null };
-  for (const k of ['guard', 'style', 'react', 'card', 'whaleMin', 'thread']) if (p[k] !== undefined) out[k] = p[k];
+  for (const k of ['guard', 'style', 'react', 'card', 'whaleMin', 'thread', 'wars']) if (p[k] !== undefined) out[k] = p[k];
   if (same && p.whaleMedia) out.whaleMedia = p.whaleMedia;
   return out;
 }
@@ -771,6 +776,7 @@ const HELP = [
   '/stop — stop posting here (asks first)',
   '',
   '<b>Everyone</b>',
+  '/wars — Buy wars: which community has the most buyers today',
   '/tap — the token in Tap wars: free taps win an ad slot or a golden bubble on the map',
   '/status — what this group is tracking',
   '/boost, /ads — make the token gold on the map, or advertise it (in a private chat with me)',
@@ -953,6 +959,7 @@ async function onGroup(ctx0, msg) {
      official group — set up, and bound to the token's own /tg link */
   const claim = c.cmd === 'start' && /^launch_([1-9A-HJ-NP-Za-km-z]{12,24})$/.exec(c.arg || '');
   if (claim && await isAdmin(env, msg)) return launchGroup(ctx, msg, claim[1]);
+  if (c.cmd === 'wars' || c.cmd === 'war' || c.cmd === 'buywars') return sendWars(ctx, chatId, await getGroup(store, chatId));
   if (c.cmd === 'help' || c.cmd === 'start') return say(env, chatId, HELP);
   /* anyone may buy for the token; the purchase itself happens in private */
   if (c.cmd === 'boost' || c.cmd === 'ads' || c.cmd === 'ad') {
@@ -1107,6 +1114,7 @@ async function setupToken(ctx, msg, addr, wantChain) {
       `✅ Tracking <b>${tgEsc(cfg.sym)}</b> — ${tgEsc(cfg.name)}\n`
       + `MCap ${fmtUsd(t.mcap)} · ${t.grad === false ? 'bonding curve' : 'graduated'}\n\n`
       + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
+      + `⚔️ Once a day at ${WAR_HOUR}:00 UTC I also post its place in Buy wars; the settings turn that off.\n`
       + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
       settingsMarkup());
     if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
@@ -1823,7 +1831,8 @@ This also switches the 🛡 Guard off. To track a different token instead, just 
       [{ text: '🖼 Media', callback_data: 'cfg:media' }, { text: 'Emoji ' + (g.emoji || '🟢'), callback_data: 'cfg:emoji' }],
       [{ text: '💵 Min buy', callback_data: 'cfg:min' }, { text: '📊 $ per emoji', callback_data: 'cfg:step' }],
       [{ text: '🧪 Test alert', callback_data: 'cfg:test' }, { text: '🔗 Links', callback_data: 'cfg:links' }],
-      [{ text: '🛡 Guard', callback_data: 'cfg:guard' }, { text: '⏹ Stop alerts', callback_data: 'cfg:stop' }],
+      [{ text: '🛡 Guard', callback_data: 'cfg:guard' }, ...(g.token ? [] : [{ text: (g.wars === false ? '⬜' : '✅') + ' ⚔️ Buy wars', callback_data: 'cfg:wars' }])],
+      [{ text: '⏹ Stop alerts', callback_data: 'cfg:stop' }],
       /* only where it would change something: opened in a topic the buys do not go to */
       ...(here !== null && here !== num(g.thread) ? [[{ text: '📍 Post buys in this topic', callback_data: 'cfg:topic' }]] : []),
     ],
@@ -1880,6 +1889,7 @@ async function onSettings(ctx0, q, act) {
     await ack(note);
     return show(settingsView(g, 'guard'));
   }
+  if (what === 'wars') return save({ wars: g.wars === false }, g.wars === false ? 'Buy wars on: your place, once a day at ' + WAR_HOUR + ':00 UTC' : 'Buy wars off');
   if (what === 'topic') return save({ thread: here }, here ? 'Buys post in this topic now' : 'Buys post in the main chat now');
   if (what === 'wmin' && val != null && WHALES[i]) {
     g = { ...g, whaleMin: WHALES[i] };
@@ -2285,6 +2295,7 @@ async function onPrivate(ctx, msg) {
   if (c.cmd === 'help') return sendHelp(ctx, msg.chat.id, 'menu');
   if (c.cmd === 'buybot' || c.cmd === 'setup') return sendHelp(ctx, msg.chat.id, 'group');
   if (c.cmd === 'toptraders' || c.cmd === 'smart') return sendHelp(ctx, msg.chat.id, 'traders');
+  if (c.cmd === 'wars' || c.cmd === 'war' || c.cmd === 'buywars') return sendWars(ctx, msg.chat.id, null);
   if (c.cmd === 'callers' || c.cmd === 'calls') return sendCallers(ctx, msg.chat.id, uid);
   return say(env, msg.chat.id, 'I don\u2019t know that command. Type / to see mine, or:',
     { reply_markup: { inline_keyboard: [[MENU_BTN, { text: '❓ How it works', callback_data: 'help:menu' }]] } });
@@ -2649,22 +2660,25 @@ const NO_MEDIA = /not enough rights to send (photo|animation|gif|video|media|doc
 const DEAD_FILE = /wrong file identifier|wrong remote file|failed to get HTTP URL|file is too big|WEBPAGE_MEDIA_EMPTY/i;
 const NO_TOPIC = /message thread not found|TOPIC_(CLOSED|DELETED|ID_INVALID)/i;
 
-export async function sendAlert(env, store, chatId, g, caption, keyboard, { whale = false, react = '', card = null, note = null } = {}) {
+export async function sendAlert(env, store, chatId, g, caption, keyboard, { whale = false, react = '', card = null, note = null, photo = null } = {}) {
   const at = () => ({ chat_id: chatId, parse_mode: 'HTML', reply_markup: keyboard, ...(g.thread ? { message_thread_id: g.thread } : {}) });
   const text = () => tg(env, 'sendMessage', { ...at(), text: caption, link_preview_options: { is_disabled: true } });
   const useWhale = !!(whale && g.whaleMedia);
-  const m = useWhale ? g.whaleMedia : g.media;
-  const png = card && wantsCard(g, m) ? await buyCardPng(env, card) : null;
+  /* `photo`: this very picture, a file id or the bytes, and never the group's
+     own media: '' when it could not be drawn, which is the words alone */
+  const m = photo !== null ? null : useWhale ? g.whaleMedia : g.media;
+  const png = photo !== null ? (typeof photo === 'string' ? null : photo) : card && wantsCard(g, m) ? await buyCardPng(env, card) : null;
   const words = e => String((e && (e.description || e.message)) || '');
   const post = async () => {
     const base = { ...at(), caption };
+    if (photo && typeof photo === 'string') return tg(env, 'sendPhoto', { ...base, photo });
     if (m && m.kind === 'photo') return tg(env, 'sendPhoto', { ...base, photo: m.id });
     if (m && m.kind === 'animation') return tg(env, 'sendAnimation', { ...base, animation: m.id });
     if (m && m.kind === 'video') return tg(env, 'sendVideo', { ...base, video: m.id });
     if (png) return tgUpload(env, 'sendPhoto', base, 'photo', png, 'buy.png');
     return text();
   };
-  let sent = null, plain = !(m || png);
+  let sent = null, plain = !(m || png || photo);
   /* each refusal is answered once: a moved group, a topic that is gone, and
      then the alert as text — a picture Telegram will not take is never a
      missed buy */
@@ -2712,6 +2726,94 @@ export async function topCallers(ctx, now = Date.now()) {
   if (m.size || !callerMem.v.size) callerMem = { at: now, v: m };
   else callerMem.at = now - 540_000;
   return callerMem.v;
+}
+
+/* ================================================================ Buy wars */
+
+/* The buttons under a ranking. Gold is the map's and does not move a place here,
+   so the button says what it does. */
+export function warButtons(env, war, mint, botName) {
+  const r = mint && (war.rows || []).find(x => x.mint === mint), origin = site(env);
+  const kb = [];
+  if (r) kb.push([{ text: `⚡ Make $${r.sym} gold on the map`, url: botName ? 'https://t.me/' + botName + '?start=boost_' + mint : origin + '/?boost=' + mint }]);
+  else if (botName) kb.push([{ text: '➕ Put your token in — free', url: 'https://t.me/' + botName + '?startgroup=setup' }]);
+  kb.push([...(r && war.day ? [{ text: '𝕏 Share it', url: warTweet(war, mint, origin) }] : []), { text: '🏆 Full ranking', url: origin + '/wars' }]);
+  return { inline_keyboard: kb };
+}
+
+/* /wars: how it stands this minute. Kept five minutes, so a group asking again
+   and again is one request to Jupiter. */
+let warMem = { at: 0, v: null };
+export async function warNow(ctx, now = Date.now()) {
+  if (warMem.v && now - warMem.at < 300_000) return warMem.v;
+  const rows = await countWars(ctx.store);
+  warMem = { at: now, v: { day: warDay(now), at: now, rows } };
+  return warMem.v;
+}
+export function _resetWars() { warMem = { at: 0, v: null }; }
+async function sendWars(ctx, chatId, g) {
+  const { env, store } = ctx;
+  let w = null;
+  try { w = await warNow(ctx); } catch { return say(env, chatId, '⚔️ I could not count the buyers right now. Try /wars again in a minute.'); }
+  if (w.rows.length < WAR_COINS) return say(env, chatId, '⚔️ Not enough coins with buyers to rank right now. Try again later.');
+  const mint = (g && !g.token && g.mint) || '', ranked = w.rows.some(r => r.mint === mint);
+  const note = g && g.token ? 'Solana coins only for now.' : mint && !ranked ? `$${tgEsc(clean(g.sym || '', 12))} has too few buyers today to be ranked.` : '';
+  const bot = await me(env, store).catch(() => null);
+  return say(env, chatId, warText(w, mint, { live: true, note }), { reply_markup: warButtons(env, w, ranked ? mint : '', bot && bot.username) });
+}
+
+/* The daily count and its posts, called every few minutes from WAR_HOUR on and
+   doing a part each time. A group leaves the queue before its post goes out:
+   a tick cut off in the middle costs somebody a post, never gives it twice. */
+export const WAR_BATCH = 18;
+export async function warsTick(env, store, { now = Date.now(), http, png = buyCardPng } = {}) {
+  if (!enabled(env)) return { ok: true, off: true };
+  const day = warDay(now), h = new Date(now).getUTCHours();
+  let w = (await store.get(WARS_KEY)) || {};
+  if (w.off) return { ok: true, off: true };
+  if (w.day !== day) {
+    if (h < WAR_HOUR || h >= WAR_UNTIL) return { ok: true, waiting: true };
+    const rows = await countWars(store, { http });
+    const ids = rows.length >= WAR_COINS ? (await store.get(K.groups)) || [] : [], ranked = new Set(rows.map(r => r.mint));
+    const cfgs = await configs(store, ids);
+    const queue = ids.filter((id, i) => { const g = cfgs[i]; return g && !g.token && g.wars !== false && ranked.has(g.mint); });
+    w = { ...nextWar(w, rows, now), queue, groups: queue.length, sent: 0, failed: 0, why: '', file: '' };
+    await store.put(WARS_KEY, w);
+  }
+  if (!(w.queue || []).length) return { ok: true, done: true, sent: w.sent || 0 };
+  const batch = w.queue.slice(0, WAR_BATCH);
+  w = { ...w, queue: w.queue.slice(WAR_BATCH) };
+  await store.put(WARS_KEY, w);
+  const bot = await me(env, store).catch(() => null), cfgs = await configs(store, batch);
+  let photo = w.file || (await png(env, boardSpec('wars', w.rows.slice(0, 10).map(r => ({ ...r, rawImg: r.img })), 'h24', { at: w.at })));
+  for (const [i, id] of batch.entries()) {
+    const g = cfgs[i];
+    if (!g || g.token || g.wars === false || !w.rows.some(r => r.mint === g.mint)) continue;
+    const note = {};
+    const text = warText(w, g.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.` });
+    const sent = await sendAlert(env, store, id, g, text, warButtons(env, w, g.mint, bot && bot.username), { photo: photo || '', note });
+    if (sent) {
+      w.sent++;
+      /* uploaded once; after that Telegram has it, and an id is enough */
+      const p = Array.isArray(sent.photo) && sent.photo.length ? sent.photo[sent.photo.length - 1].file_id : '';
+      if (p && !w.file) { w.file = p; photo = p; }
+    } else { w.failed++; w.why = note.why || 'no answer'; }
+  }
+  await store.put(WARS_KEY, w);
+  console.log(JSON.stringify({ ev: 'wars', day, sent: w.sent, failed: w.failed, left: w.queue.length }));
+  return { ok: true, sent: w.sent, failed: w.failed, left: w.queue.length };
+}
+const configs = async (store, ids) => (!ids.length ? [] : store.getMany ? store.getMany(ids.map(id => K.group(id))) : Promise.all(ids.map(id => getGroup(store, id))));
+
+/* the same post, to the operator alone, from a count made now */
+export async function warPreview(env, store, chatId, { http, png = buyCardPng } = {}) {
+  const w = nextWar((await store.get(WARS_KEY)) || {}, await countWars(store, { http }));
+  if (w.rows.length < WAR_COINS) return { ok: false, error: 'only ' + w.rows.length + ' coins have enough buyers today, and it takes ' + WAR_COINS };
+  const r = w.rows[Math.min(3, w.rows.length - 1)], bot = await me(env, store).catch(() => null), note = {};
+  const photo = await png(env, boardSpec('wars', w.rows.slice(0, 10).map(x => ({ ...x, rawImg: x.img })), 'h24', { at: w.at }));
+  const sent = await sendAlert(env, { get: async () => null, put: async () => {} }, chatId, {}, warText(w, r.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.` }),
+    warButtons(env, w, r.mint, bot && bot.username), { photo: photo || '', note });
+  return sent ? { ok: true, sym: r.sym, coins: w.rows.length, picture: !!photo } : { ok: false, error: 'Telegram refused it: ' + (note.why || 'no answer') };
 }
 
 /* `wallets` and `buys` say which half to do. The Solana watcher hands the two

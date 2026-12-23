@@ -12,9 +12,10 @@
 import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
-import { guardExpire, onEvmBuys, dmResult, followed, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
+import { guardExpire, onEvmBuys, dmResult, followed, warsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { walletList } from '../src/solwallets.mjs';
+import { WAR_HOUR } from '../src/buywars.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
@@ -719,6 +720,17 @@ export class AudienceDO {
   async fetch(req) {
     let b = {};
     try { b = await req.json(); } catch { b = {}; }
+    /* Buy wars' daily posts: a request of this object has fifty calls of its
+       own, where the cron's are spoken for. One at a time. */
+    if (b.op === 'wars') {
+      if (this.warring) return new Response('{"ok":true,"busy":true}', { headers: { 'content-type': 'application/json' } });
+      this.warring = true;
+      let r;
+      try { r = await warsTick({ ...this.env, IMG_SECRET: await imgSecret(this.env) }, makeStore(this.env)); }
+      catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 160) }; console.log(JSON.stringify({ ev: 'wars-error', error: r.error })); }
+      finally { this.warring = false; }
+      return new Response(JSON.stringify(r), { headers: { 'content-type': 'application/json' } });
+    }
     const out = await audienceOp(this.a, b);
     /* a send or a fan-out just queued: wake the alarm that paces it */
     if (out.wake) {
@@ -1468,6 +1480,8 @@ export default {
           await run('majors-windows', () => hit('/api/majors/windows'));
           break;
         case 3:
+          /* Buy wars: once a day from WAR_HOUR, a batch of groups at a time (the object keeps the place). */
+          if (ctx.audience && new Date(event.scheduledTime || Date.now()).getUTCHours() >= WAR_HOUR) await run('wars', () => ctx.audience('wars'));
           /* One slice of casino hot wallets per tick. */
           await run('casinos', () => hit('/api/casinos/sweep'));
           /* ETF flows: the open Bitcoin file every two hours, and with

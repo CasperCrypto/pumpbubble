@@ -115,6 +115,22 @@ export function boardSpec(srcId, top, tf, { at = Date.now(), title = '' } = {}) 
     +t.vol > 0 ? { label: 'Volume 24h', text: usd(t.vol) } : null].filter(Boolean);
   const tok = t => ({ ...base(t), title: '$' + t.sym, up: up(t.pc && t.pc[tf]), note: t.name && t.name !== t.sym ? decentName(t.name) : '' });
 
+  /* communities, by how many wallets bought (src/buywars.mjs) */
+  if (srcId === 'wars') {
+    return {
+      kind: 'podium', people: false,
+      title: 'Buy wars',
+      sub: 'Which community had the most buyers: wallets that bought more than they sold',
+      when: when('h24', at),
+      hero: 'BUYERS', side: 'BOUGHT',
+      rows: top.map(t => ({
+        ...base(t), title: '$' + t.sym, up: true, v: t.buyers, hero: { text: Math.round(t.buyers).toLocaleString('en-US'), color: C.up },
+        side: { text: usd(t.vol), color: C.soft }, note: t.name && t.name !== t.sym ? decentName(t.name) : '',
+        stats: [{ label: 'Bought', text: usd(t.vol) }, { label: 'Price 24h', text: pct(t.pc), color: tone(has(t.pc) ? +t.pc * 100 : null) }],
+      })),
+    };
+  }
+
   if (srcId.startsWith('smart')) {
     return {
       kind: 'podium', people: false,

@@ -48,6 +48,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (/^send/.test(method)) sent.push({ method, body: String(init.body || '') });
     return new Response(JSON.stringify({ ok: true, result: method === 'getMe' ? { username: 'pumpbubblebot', id: 1 } : { message_id: sent.length } }));
   }
+  if (u.includes('jup.ag')) return new Response(JSON.stringify([1, 2, 3, 4, 5, 6].map(i => ({ id: 'War' + i, symbol: 'W' + i, stats24h: { numNetBuyers: 10 * i, buyVolume: i } }))));
   if (!/solana|alchemy|publicnode|chainstack/.test(u)) return new Response('{}', { status: 404 });
   rpc++; used.push(new URL(u).host);
   if (busy) return new Response('', { status: 429, headers: { 'retry-after': '30' } });
@@ -222,6 +223,22 @@ console.log('\n  a mass DM whose alarm was lost');
   ok('and it goes out, once', sent.length === n0 + 1 && j.status === 'done' && j.sent === 1, JSON.stringify(j));
   at = null; await ask({ op: 'status' });
   ok('a finished one wakes nothing', at === null);
+}
+
+console.log('\n  Buy wars, from the cron through the audience object');
+{
+  const { AudienceDO, default: worker } = await import('../worker/index.js');
+  const kv4 = new Map([['tg:mints', [1, 2, 3, 4, 5, 6].map(i => ({ mint: 'War' + i }))], ['tg:groups', [-1, -2]], ['tg:group:-1', { chatId: -1, mint: 'War6' }], ['tg:group:-2', { chatId: -2, mint: 'War1', wars: false }]]);
+  const env2 = { ...env, BUBBLE_KV: { async get(k, t) { const v = kv4.get(k); return v === undefined ? null : t ? structuredClone(v) : JSON.stringify(v); }, async put(k, v) { try { kv4.set(k, JSON.parse(v)); } catch { kv4.set(k, v); } }, async delete(k) { kv4.delete(k); } } };
+  const o = new AudienceDO({ storage: { get: async () => undefined, put: async () => {}, getAlarm: async () => null, setAlarm: async () => {} } }, env2), ops = [];
+  env2.AUDIENCE = { idFromName: n => n, get: () => ({ fetch: async (u, init) => { ops.push(JSON.parse(init.body).op); return o.fetch(new Request(u, init)); } }) };
+  const cron = async at => { clock = at; const jobs = []; await quiet(async () => { await worker.scheduled({ scheduledTime: at }, env2, { waitUntil: p => jobs.push(p) }); await Promise.all(jobs); }); };
+  const n0 = sent.length, d = Date.UTC(2027, 0, 5);
+  await cron(d + 17 * 3600e3 + 58 * 60e3);
+  ok('before its hour the cron does not even ask', !ops.includes('wars'), ops.join());
+  await cron(d + 18 * 3600e3 + 3 * 60e3); await cron(d + 18 * 3600e3 + 8 * 60e3);
+  const got = sent.slice(n0).filter(s => /BUY WARS/.test(s.body));
+  ok('at its hour the group is told, once, and the one that opted out is not', got.length === 1 && JSON.parse(got[0].body).chat_id === -1 && /W6 wins the day/.test(got[0].body), JSON.stringify([ops, got]).slice(0, 300));
 }
 
 Date.now = realNow;

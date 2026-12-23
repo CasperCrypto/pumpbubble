@@ -73,10 +73,11 @@ import { creds as xCreds, KEY as XBOT_KEY, topMovers, build as buildPost } from 
 import {
   enabled as tgEnabled, webhookSecret as tgWebhookSecret, handleUpdate as tgUpdate,
   onTrade as tgTrade, ensureWebhook as tgEnsure, status as tgStatus, broadcast as tgBroadcast, notifyPaid as tgNotifyPaid, tokenLinks as tgTokenLinks, setChannel as tgSetChannel,
-  syncHelius as tgSyncHelius, groupList as tgGroups, dmResult as tgDmResult, tracked as tgTracked,
+  warPreview as tgWarPreview, syncHelius as tgSyncHelius, groupList as tgGroups, dmResult as tgDmResult, tracked as tgTracked,
 } from './tgbot.mjs';
 import { leads as outreachLeads } from './outreach.mjs';
 import { deliveryAuth as heliusAuth } from './helius.mjs';
+import { WARS_KEY, WAR_HOUR, WAR_COINS } from './buywars.mjs';
 import { solPolling } from './solwatch.mjs';
 import { sweepCasinos, loadHot as loadCasinoHot, totals as casinoTotals } from './casinos.mjs';
 import { discover } from './rhchain.mjs';
@@ -114,7 +115,7 @@ import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
 import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
 import { calendarData } from './calendar.mjs';
-import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, botPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
+import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, botPage, warsPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
 import { resolveReferral, statement, getAffiliate, isCode } from './affiliates.mjs';
@@ -1288,6 +1289,31 @@ async function tgStatusFull(ctx) {
 }
 let doHealthMem = { at: 0, v: null };
 
+/* the last count, less what the operator hid since */
+async function warsShown(ctx, hid) {
+  const w = await ctx.store.get(WARS_KEY).catch(() => null);
+  if (!w || !w.day || !Array.isArray(w.rows)) return null;
+  return { ...w, rows: w.rows.filter(r => !(hid && isHidden(hid, r))).map((r, i) => ({ ...r, rank: i + 1 })) };
+}
+
+/* Whom a console test goes to: an id, or an @username of someone on the DM list
+   (Telegram's apps show nobody their own id). */
+async function dmTarget(ctx, raw) {
+  const who = String(raw || '').trim();
+  let id = /^\d{3,15}$/.test(who) ? +who : 0, name = '';
+  if (ctx.audience && who) {
+    const hit = ((await ctx.audience('search', { q: who, limit: 200 }).catch(() => null)) || {}).rows || [];
+    const u = id ? hit.find(x => x.id === id) : hit.find(x => String(x.user || '').toLowerCase() === who.replace(/^@/, '').toLowerCase());
+    if (u) { id = u.id; name = u.user ? '@' + u.user : u.name || ''; }
+  }
+  if (!id) return { error: who ? who + ' is not on the DM list. Open the bot in Telegram, press Start, then test again.' : 'put your Telegram @username or id in the box first' };
+  return { id, to: name || 'id ' + id };
+}
+const dmWhy = (r, to) => r.r === 'gone' ? (/blocked/i.test(r.why) ? to + ' has blocked the bot. Unblock it in Telegram, press Start, then test again.'
+    : /deactivated/i.test(r.why) ? 'that Telegram account no longer exists' : to + ' has not pressed Start on the bot. Open it in Telegram, press Start, then test again.')
+  : r.r === 'bad' ? 'Telegram cannot read this message, so nobody would get it: ' + r.why
+  : r.r === 'limited' ? 'Telegram asked the bot to slow down — try again in ' + r.after + ' seconds' : 'Telegram refused it: ' + r.why;
+
 /* after a tracker-wide change made from the console */
 async function tgEnsureAudience(ctx) {
   return tgSyncHelius(ctx.env, ctx.store, ctx.audience);
@@ -2219,6 +2245,12 @@ export async function handle(req, ctx) {
 
       /* The leaderboards — people by money or by record, coins by who holds
          them, coins by how far they moved — are one card: a podium and a list. */
+      /* the day's Buy wars, as posted in the groups */
+      if (kind === 'wars') {
+        const w = await warsShown(ctx, await hiddenSet(ctx));
+        if (!w || w.rows.length < 3) return json({ ok: false, error: 'no count yet' }, 404);
+        return cardResponse(ctx, url, ['wars', w.day, w.rows.length], boardSpec('wars', w.rows.slice(0, 10).map(r => ({ ...r, rawImg: r.img })), 'h24', { at: w.at }), 600);
+      }
       if (kind === 'table' || kind === 'board') {
         if (!srcId || (kind === 'table' && !isBoard)) return json({ ok: false, error: 'no such leaderboard' }, 400);
         const movers = !isBoard;
@@ -2312,6 +2344,7 @@ export async function handle(req, ctx) {
       if (path === '/robinhood') return html(robinhoodPage(shown((await feed('robinhood')).filter(t => t.solid !== false)), now));
       if (path === '/gpu-prices') return html(gpuPage(gpuFeed(await gpuBoardCached(ctx), null), now));
       if (path === '/bot') return html(botPage(now));
+      if (path === '/wars') return html(warsPage(await warsShown(ctx, hid), now));
     }
 
     if (path === '/s/top10') {
@@ -3143,26 +3176,26 @@ export async function handle(req, ctx) {
           if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
           const html = String(body.text || '').slice(0, 3500);
           if (!html.trim()) return json({ ok: false, error: 'write the message first' }, 400);
-          /* an id, or an @username of someone on the list: Telegram's apps show
-             nobody their own id, so asking for only that was a dead end */
-          const who = String(body.id || '').trim();
-          let id = /^\d{3,15}$/.test(who) ? +who : 0, name = '';
-          if (ctx.audience && who) {
-            const hit = ((await ctx.audience('search', { q: who, limit: 200 }).catch(() => null)) || {}).rows || [];
-            const u = id ? hit.find(x => x.id === id) : hit.find(x => String(x.user || '').toLowerCase() === who.replace(/^@/, '').toLowerCase());
-            if (u) { id = u.id; name = u.user ? '@' + u.user : u.name || ''; }
-          }
-          if (!id) return json({ ok: false, error: who ? who + ' is not on the DM list. Open the bot in Telegram, press Start, then test again.'
-            : 'put your Telegram @username or id in the box first' }, 400);
+          const t = await dmTarget(ctx, body.id);
+          if (t.error) return json({ ok: false, error: t.error }, 400);
           const bt = String(body.buttonText || '').trim().slice(0, 40), bu = String(body.buttonUrl || '').trim();
           if (bt && !/^https:\/\/[^\s"'<>]{4,300}$/i.test(bu)) return json({ ok: false, error: 'the button needs a full link that starts with https://' }, 400);
-          const r = await tgDmResult(ctx.env, id, html, bt ? [[{ text: bt, url: bu }]] : []);
-          const to = name || 'id ' + id;
-          return r.r === 'ok' ? json({ ok: true, to })
-            : json({ ok: false, error: r.r === 'gone' ? (/blocked/i.test(r.why) ? to + ' has blocked the bot. Unblock it in Telegram, press Start, then test again.'
-              : /deactivated/i.test(r.why) ? 'that Telegram account no longer exists' : to + ' has not pressed Start on the bot. Open it in Telegram, press Start, then test again.')
-              : r.r === 'bad' ? 'Telegram cannot read this message, so nobody would get it: ' + r.why
-              : r.r === 'limited' ? 'Telegram asked the bot to slow down — try again in ' + r.after + ' seconds' : 'Telegram refused it: ' + r.why }, 400);
+          const r = await tgDmResult(ctx.env, t.id, html, bt ? [[{ text: bt, url: bu }]] : []);
+          return r.r === 'ok' ? json({ ok: true, to: t.to }) : json({ ok: false, error: dmWhy(r, t.to) }, 400);
+        }
+        /* Buy wars: today's count and its posts, the switch, and the post itself sent to one person first */
+        if (action === 'wars.status' || action === 'wars.toggle') {
+          let w = (await ctx.store.get(WARS_KEY)) || {};
+          if (action === 'wars.toggle') { w = { ...w, off: !w.off }; await ctx.store.put(WARS_KEY, w); }
+          return json({ ok: true, off: !!w.off, hour: WAR_HOUR, day: w.day || '', coins: (w.rows || []).length, top: (w.rows || []).slice(0, 5), streak: w.streak || 0,
+            groups: w.groups || 0, sent: w.sent || 0, failed: w.failed || 0, why: w.why || '', left: (w.queue || []).length });
+        }
+        if (action === 'wars.preview') {
+          if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
+          const t = await dmTarget(ctx, body.id);
+          if (t.error) return json({ ok: false, error: t.error }, 400);
+          const r = await tgWarPreview(ctx.env, ctx.store, t.id).catch(e => ({ ok: false, error: 'could not count the buyers: ' + String(e.message).slice(0, 80) }));
+          return json(r.ok ? { ...r, to: t.to } : r, r.ok ? 200 : 400);
         }
         /* every group the bot is in, set up or not, and the ones it left */
         /* projects worth inviting to the bot: graduated, alive, linking a

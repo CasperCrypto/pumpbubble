@@ -308,6 +308,15 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   </div>
 
   <div class="card" data-tab="bot">
+    <h2>Buy wars</h2>
+    <div class="dim" style="font-size:12px;margin-bottom:6px">Once a day at 18:00 UTC every group with a ranked coin gets its place by number of buyers, with a picture and a Boost button. Admins can turn it off for their group in /settings. The ranking is at <a href="/wars" target="_blank" rel="noopener">/wars</a>.</div>
+    <div id="wars">loading…</div>
+    <div class="row"><input id="wTo" placeholder="your Telegram @username or id" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px">
+      <button id="wPrev">Send me a preview</button><button id="wOff">…</button></div>
+    <div class="res" id="wMsg" role="status"></div>
+  </div>
+
+  <div class="card" data-tab="bot">
     <h2>Groups — where the bot is, who added it, when</h2>
     <div class="dim" style="font-size:12px;margin-bottom:6px">Every group that added the bot. <b style="color:var(--gold)">Not set up</b> means an admin added it and never ran /setup — those are the ones worth a message.
       <b>On DM list</b> is how many people that group's captcha brought onto your list (only when the captcha verifies in private chat — Telegram lets a bot DM only people who pressed Start).</div>
@@ -655,6 +664,27 @@ $('dmTest').onclick=()=>busy($('dmTest'),'Sending…',async()=>{
   try{const r=await api('dm.test',{id,text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value});testSay('Delivered to '+r.to+'. Check your chat with the bot.',true)}
   catch(e){testSay('Not delivered: '+e.message,false)}
 });
+/* Buy wars: the last count, the switch, and the post itself to the operator first */
+const warsShow=w=>{
+  $('wOff').textContent=w.off?'Turn on':'Turn off';$('wOff').dataset.off=w.off?'1':'';
+  $('wars').innerHTML=(w.off?'<b style="color:#ff9aa4">Off</b>: no group gets a post. ':'')
+    +(w.day?'Last count '+esc(w.day)+': <b>'+w.coins+'</b> coins ranked · <b>'+w.sent+'</b> of '+w.groups+' groups posted'+(w.left?' · '+w.left+' to go':'')+(w.failed?' · <b style="color:#ff9aa4">'+w.failed+' refused</b> ('+esc(w.why)+')':'')
+      +(w.top.length?'<br><span class="dim">'+w.top.map(r=>r.rank+'. $'+esc(r.sym)+' '+r.buyers).join(' · ')+'</span>':'')
+    :'No count yet. The first one is at '+w.hour+':00 UTC.')};
+const warsLoad=()=>api('wars.status').then(warsShow).catch(e=>{$('wars').textContent=e.message});
+const warsSay=(t,ok)=>{const m=$('wMsg');m.textContent=t;m.className='res'+(ok==null?'':ok?' ok':' bad')};
+$('wTo').value=oStore('pb_dm_test')||'';
+$('wPrev').onclick=()=>busy($('wPrev'),'Sending…',async()=>{
+  const id=$('wTo').value.trim();if(!id)return warsSay('Put your Telegram @username or id in the box first.',false);
+  oStore('pb_dm_test',id);warsSay('Counting the buyers…');
+  try{const r=await api('wars.preview',{id});warsSay('Sent to '+r.to+', as $'+r.sym+"'s group would see it ("+r.coins+' coins ranked)'+(r.picture?'.':', without the picture: it could not be drawn just now.'),true)}
+  catch(e){warsSay('Not sent: '+e.message,false)}
+});
+$('wOff').onclick=async()=>{
+  if(!$('wOff').dataset.off&&!confirm('Turn Buy wars off for every group?'))return;
+  let w=null;await busy($('wOff'),'…',async()=>{try{w=await api('wars.toggle')}catch(e){warsSay(e.message,false)}});
+  if(w)warsShow(w);                                  // after busy(), which puts the button's old words back
+};
 $('dmReviews').onclick=async e=>{
   const ok=e.target.dataset.dmok,no=e.target.dataset.dmno;if(!ok&&!no)return;
   if(ok&&!confirm('Send this sponsored DM to '+(DM.count||0)+' people?'))return;
@@ -699,7 +729,7 @@ function attention(d){
   $('attnList').innerHTML=a.map(x=>'<div class="row"><span>'+esc(x[0])+'</span><button data-go="'+x[1]+'">Show</button></div>').join('');
   showTab(TAB);
 }
-$('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load();await dmLoad();say('Up to date')}catch(e){say(e.message,true)}});
+$('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load();await dmLoad();warsLoad();say('Up to date')}catch(e){say(e.message,true)}});
 
 const stat=(u,b,cls)=>'<div class="stat"><u>'+esc(u)+'</u><b class="'+(cls||'')+'">'+esc(b)+'</b></div>';
 
@@ -876,7 +906,7 @@ document.addEventListener('click',async e=>{
 
 $('in').onclick=async()=>{
   PW=$('pw').value;
-  try{ await load(); showTab(TAB); dmLoad().then(()=>attention(D)); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
+  try{ await load(); showTab(TAB); dmLoad().then(()=>attention(D)); warsLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
     /* unlock ready posts on the map, in this browser */
     try{localStorage.setItem('pb_op','1')}catch(_){}
     opState(); }

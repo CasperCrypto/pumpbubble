@@ -57,6 +57,7 @@ export const PAGES = [
   { path: '/trending', nav: 'Trending', src: 'trending' },
   { path: '/robinhood', nav: 'Robinhood Chain', src: 'robinhood' },
   { path: '/gpu-prices', nav: 'GPU prices', src: null },
+  { path: '/wars', nav: 'Buy wars', src: null },
   { path: '/bot', nav: 'Buy bot', src: null },
 ];
 export const isSeoPath = p => PAGES.some(x => x.path === p) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
@@ -84,7 +85,7 @@ th.n,td.n{text-align:left}td.r,th.r{color:var(--dim);width:40px}td.n small{displ
 .faq h3{margin-top:18px}.faq p{margin:4px 0 0;color:#c9d1de}
 footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}`;
 
-export function layout({ path, title, desc, h1, lead, stats = [], body = '', method = '', faq = [], jsonld = [], live, ogImage, now, ctaText, dated = true }) {
+export function layout({ path, title, desc, h1, lead, stats = [], body = '', method = '', faq = [], jsonld = [], live, ogImage, now, ctaText, dated = true, fresh = 'refreshed continuously on the live board' }) {
   const url = ORIGIN + path;
   const ld = [
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
@@ -119,7 +120,7 @@ ${ldText}
 <h1>${esc(h1)}</h1>
 <p class="lede">${lead}</p>
 <a class="cta" href="${esc(live)}">${esc(ctaText || 'Open the live board →')}</a>
-${dated ? `<p class="updated">Updated <time datetime="${new Date(now).toISOString()}">${esc(day(now))}, ${new Date(now).toISOString().slice(11, 16)} UTC</time> · refreshed continuously on the live board</p>` : ''}
+${dated ? `<p class="updated">Updated <time datetime="${new Date(now).toISOString()}">${esc(day(now))}, ${new Date(now).toISOString().slice(11, 16)} UTC</time> · ${esc(fresh)}</p>` : ''}
 ${stats.length ? `<div class="stats">${stats.map(([v, l]) => `<div class="stat"><b>${v}</b><span>${esc(l)}</span></div>`).join('')}</div>` : ''}
 ${body}
 ${method ? `<h2>How this is measured</h2>${method}` : ''}
@@ -323,6 +324,7 @@ export function botPage(now = Date.now()) {
     ['Buy alerts your community already knows', 'The classic format — your emoji per $ bought, your GIF or video, a minimum buy, Chart · Buy · Bubble buttons. A cleaner style is one tap away.'],
     ['🧠 when a top trader buys', 'If the buyer is one of pump.fun\'s top traders by profit actually banked, the alert says so — "#3 on pump.fun this week". Nobody else\'s bot knows who they are.'],
     ['📣 when a top KOL buys', 'The same for the week\'s best callers, ranked by how often their calls reach 2×.'],
+    ['⚔️ Buy wars, every day', 'Your community against every other one on the bot, ranked by how many wallets bought. Your place, the gap to the next one and a picture to share, once a day.'],
     ['Whale buys that land', 'Big buys get a whale headline, your second GIF, and Telegram\'s full-screen animated reaction for everyone in the chat.'],
     ['Captcha, welcome, clean joins', 'New members are muted until they tap the right emoji; raids bounce. Welcome message and join-line cleanup included — no second bot needed.'],
     ['Solana, Base, Ethereum, Robinhood Chain', 'pump.fun coins on the curve and after graduation, and tokens on Base, Ethereum and Robinhood Chain.'],
@@ -345,7 +347,7 @@ ${mock}
     desc: 'Free buy alerts for your token\'s Telegram group: top-trader and KOL tags, whale reactions, captcha. Solana (pump.fun), Base, Ethereum, Robinhood Chain. 30-second setup.',
     h1: 'A free buy bot that knows who is buying',
     lead: 'Buy alerts for your token\'s Telegram group in the format your holders know — plus what no other buy bot can tell them: when one of pump.fun\'s <b>top traders</b> or <b>top KOLs</b> just bought. Free, with a captcha guard built in, for pump.fun, Base, Ethereum and Robinhood Chain tokens.',
-    stats: [['Free', 'one sponsored line under alerts pays for it'], ['30 s', 'to set up'], ['4 chains', 'Solana, Base, Ethereum, Robinhood'], ['1 hour', 'gold on the live map on first setup']],
+    stats: [['Free', 'one sponsored line under alerts pays for it'], ['30 s', 'to set up'], ['4 chains', 'Solana, Base, Ethereum, Robinhood'], ['101 taps', 'free in Tap wars on first setup']],
     body,
     faq: [
       ['Is the buy bot free?', 'Yes. Alerts, the smart-money and KOL tags, whale reactions and the captcha are free. One sponsored line sits under each alert; that is what pays for it.'],
@@ -361,6 +363,28 @@ ${mock}
 }
 
 /* -------------------------------------------------------- sitemap, llms */
+/* Buy wars: the communities that run the bot, by how many wallets bought. */
+export function warsPage(w, now = Date.now()) {
+  const rows = (w && w.rows) || [], top = rows[0], on = w && w.day ? day(Date.parse(w.day + 'T12:00:00Z')) : '';
+  const faq = [
+    ['What are Buy wars?', 'A daily ranking of the Solana communities that run the free pumpbubble buy bot in their Telegram group. The coin with the most buyers in the last 24 hours wins the day.'],
+    ['How are buyers counted?', 'By wallets, not trades: a wallet counts when it bought more of the coin than it sold in the last 24 hours, as published by Jupiter. A bot trading with itself makes many buys and no buyers.'],
+    ['How does a token get in?', 'Add the bot to the token’s Telegram group and paste the contract address. It is free, and the token is in the next count.'],
+    ['When is the count?', 'Every day at 18:00 UTC. Each group gets its place, the gap to the next one and the picture; /wars in the group shows how it stands right now.'],
+  ];
+  return layout({
+    path: '/wars', now: (w && w.at) || now, title: top ? `Buy wars: $${top.sym} leads with ${top.buyers.toLocaleString('en-US')} buyers — pumpbubble.fun` : 'Buy wars: which Solana community has the most buyers — pumpbubble.fun',
+    desc: top ? `$${top.sym} had ${top.buyers.toLocaleString('en-US')} buyers in 24 hours, #1 of ${rows.length} Solana communities on ${on}. The daily Buy wars ranking.` : 'A daily ranking of Solana token communities by how many wallets bought in 24 hours.',
+    h1: 'Buy wars', live: BOT_ADD, ctaText: 'Put your token in — free →', dated: !!top, fresh: 'counted once a day at 18:00 UTC', ogImage: top ? `${ORIGIN}/api/card?kind=wars&d=${w.day}` : undefined,
+    lead: top ? `<b>$${esc(top.sym)}</b> won ${esc(on)} with <b>${top.buyers.toLocaleString('en-US')} buyers</b> in 24 hours${w.streak > 1 ? `, ${w.streak} days in a row` : ''}. ${rows.length} communities were ranked, by how many wallets bought more than they sold.`
+      : 'Every day at 18:00 UTC the communities that run the free pumpbubble buy bot are ranked by how many wallets bought their coin. The first count has not been made yet.',
+    body: rows.length ? table([['#', 'r'], ['Token', 'n'], ['Buyers 24h'], ['Buys'], ['Bought'], ['Price 24h']],
+      rows.slice(0, 100).map(r => `<tr><td class="r">${r.rank}</td><td class="n"><a href="/t/${esc(r.mint)}">$${esc(r.sym)}</a>${r.name ? `<small>${esc(r.name)}</small>` : ''}</td><td>${r.buyers.toLocaleString('en-US')}</td><td>${r.buys == null ? '—' : r.buys.toLocaleString('en-US')}</td><td>${r.vol == null ? '—' : money(r.vol)}</td><td class="${r.pc == null ? '' : r.pc >= 0 ? 'up' : 'dn'}">${r.pc == null ? '—' : (r.pc >= 0 ? '+' : '') + r.pc.toFixed(1) + '%'}</td></tr>`)) : '',
+    method: '<p>Buyers are wallets that bought more of a coin than they sold over the last 24 hours, counted by Jupiter over every trade on Solana. Coins with fewer than three are not ranked, and a coin with no published figure is left out rather than shown as zero. A boost on the map does not change a place here.</p>',
+    faq,
+  });
+}
+
 export function sitemapXml(kols = [], now = Date.now()) {
   const lm = new Date(now).toISOString();
   const urls = [
@@ -392,6 +416,7 @@ ${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${
 - [Top pump.fun traders](${ORIGIN}/traders): ranked by realized profit, not paper gains.
 - [Trending tokens](${ORIGIN}/trending): pump.fun's trending list plus Base, Robinhood Chain and majors by turnover × movement.
 - [Robinhood Chain tokens](${ORIGIN}/robinhood): every token on Robinhood Chain (chain id 4663), one per ticker, unbacked caps filtered.
+- [Buy wars](${ORIGIN}/wars): the Solana communities that run the free buy bot, ranked daily by how many wallets bought in 24 hours.
 - [GPU rental prices](${ORIGIN}/gpu-prices): H100, A100, RTX PRO 6000, RTX 5090, RTX 4090 per hour on Akash's open market.
 - [Launch a token](${ORIGIN}/launch): launch a pump.fun token and get its own page, a Telegram group with the free buy bot already set up, its first X post and 101 free taps in Tap wars. Non-custodial; free apart from Solana's fees and the creator's own first buy.
 - [Compute map](${ORIGIN}/?source=compute&view=map): a world map of Akash's GPU providers (live), AWS / Google Cloud / Azure regions and AI megaprojects, shaded by electricity price in US dollars per kWh (industrial where published, wholesale otherwise) with each grid's carbon intensity; the cheapest GPU hour and the cheapest power.

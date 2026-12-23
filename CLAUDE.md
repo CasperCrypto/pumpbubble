@@ -3290,6 +3290,23 @@ golden bubble, the most taps take the spots and taps fade over a day, and one bu
 **👆 Tap for $SYM — free** → `/?source=taps&pin=<address>`. **/tap** (anyone, any time) posts the
 same invite with the token's current taps and rank, so an admin can rally the group again.
 
+**Buy wars** (2026-12-23, `src/buywars.mjs`, `warsTick()` / `sendWars()` in tgbot.mjs). Every Solana coin
+whose group runs the bot, ranked once a day at 18:00 UTC; each group is told its place, the gap to the
+next one and who won, with one picture and ⚡ Make $SYM gold · 𝕏 Share it · Full ranking.
+- **The score is `numNetBuyers`** (Jupiter, 24 h): wallets that bought more than they sold. Not buys: one
+  coin had 236 buys and one net buyer. Not our own alerts either: they are what one free plan had time to
+  read. No figure or under three buyers is no place; a count Jupiter did not answer whole is not posted,
+  the next tick tries again until 23:00.
+- **Where it runs**: the cron (minute group 3, from 18:00) calls the AudienceDO's `wars` op, which has fifty
+  requests of its own; 18 groups a tick, the queue in the store's `tg:wars`, a group taken off it *before* its
+  post goes out. The picture is uploaded once and reused by file id. It goes through `sendAlert({ photo })`,
+  which never touches the group's own media.
+- On by default, `g.wars === false` turns it off (⚙️ Settings), the post and the setup reply say so. The
+  console's Buy wars card has the last count, one switch for all, and **Send me a preview**.
+- **/wars** (anyone, five-minute memory), `/wars` on the site, `/api/card?kind=wars`. Coins wear green, not
+  medals. A boost does not move a place, and the button does not suggest it.
+- No prize yet: what a winner should get is the operator's call.
+
 **Setting up is pasting the address** (same day, asked as "make it easier and quicker to set up"):
 in a group the bot has not been set up in, an admin who sends a bare contract address sets it up
 (`runSetup`, exactly as `/setup <address>`); once a group is set up a pasted address moves nothing,

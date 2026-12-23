@@ -122,10 +122,12 @@ export async function jupByMint(mints, { http, gap } = {}) {
     const chunk = want.slice(i, i + SEARCH_MAX);
     tasks.push(() => jj(searchPath(chunk), { http }));
   }
+  let failed = 0;
   for (const r of await paced(tasks, { gap })) {
-    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) continue;
+    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) { failed++; continue; }
     for (const t of r.value) if (t && want.includes(t.id)) out.set(t.id, t);
   }
+  out.failed = failed;            // requests that did not answer: a missing coin is then not "unknown to Jupiter"
   return out;
 }
 
