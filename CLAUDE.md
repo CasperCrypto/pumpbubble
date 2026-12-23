@@ -2621,6 +2621,17 @@ while the object held everyone. Now `tgStatusFull()` (api.mjs) reads the object'
 - `audienceOp()` is the one dispatcher (the DO and the dev server); `npm run dev` with `ADMIN_PATH`
   and `ADMIN_PASS` set serves the console locally with an in-memory list.
 
+**The console has tabs and answers where you are looking** (2026-12-23, "idk if DMs work because the test
+doesn't"). Every button's answer was printed at the very bottom of a very long page and cleared after four
+seconds, so a working DM test and a refused one both looked like nothing. Now `say()` is a message fixed on
+screen, and a refusal stays until closed; the page is five tabs (`data-tab` on each card — a new card needs
+one); **Needs attention** (`attention()`) lists what is down or waiting; the outage note is at the top. The
+DM test takes an @username or an id (the bot's `/id`), says "Delivered" or Telegram's reason beside the
+button, and is remembered by the browser. The mass DM waits when Telegram asks (429, four tries a person),
+stops after one batch when the message itself is refused (`status: 'refused'`), and an alarm that was lost
+is set again when the console looks. `TG_BOT_TOKEN` in the dev server's env runs the DM list locally; use a
+test bot's.
+
 **Measured 2026-10-01 from the account's KV analytics**: 933 writes on 2026-09-29, 1,661 on
 2026-09-30 (and 194,000 reads, past the 100,000 free — the Helius flood). Background jobs alone
 spent most of the 1,000: history saved every five minutes by the cron *and* by every isolate, and
@@ -2948,6 +2959,28 @@ three things it must *not* call a buy, each with a test:
 `newHolder` is read from the pre-balance, not from whether we had seen the wallet before. SOL
 spent is net of the network fee when the buyer paid it — the fee is the chain's, not the token's.
 Buys under 0.0005 SOL are rent and wrap round-trips, not purchases.
+
+**What Telegram's refusals mean** (2026-12-23, after reading the whole bot; `sendAlert()`, `dmResult()`,
+`scripts/refusals.test.mjs`). Only "kicked / not a member / chat not found" ends a group's setup. It used to
+be any "not enough rights", so a group that lets nobody but admins post pictures lost its token, emoji and
+captcha on its first alert; now the alert posts as text and `/test` tells the admins why. A 429 is one try;
+a dead file id drops only that file; a deleted topic falls back to the main chat; "upgraded to a
+supergroup" moves the group. Also from that reading: `/setup` run again kept only half of a group's choices
+(`keptChoices()` names every one now — add new settings there); a command addressed to another bot
+(`/stop@OtherBot`) is ignored; `/stop` asks first; a failed admin lookup is never remembered as a no;
+**topics**: answers go to the topic asked in, and buys to the one `/setup` or 📍 in ⚙️ Settings chose
+(`g.thread`); `/status` and `/setup` say when the trade source is down. `/api/tg/status` → `sol.small` /
+`sol.refused` / `sol.refusedWhy` explain a buy that was read and not posted, and `tracker` says whether
+followed wallets are being heard at all (Helius's error, the last delivery).
+
+**A buy is paid in dollars too.** Two of ten live buys were in USDC: `parseBuys()` counted native SOL only,
+so they were missed, or posted as the 0.002 SOL a new token account costs. It now counts wrapped SOL as SOL
+and USDC / USDT as dollars (`pay`, `paid`, `usd`), and leaves out a buy paid with some other token.
+
+**A block there was no room for is read on the next poll** (`todo` / `owe` in solwatch.mjs). It was let go
+as old news, but 28 blocks take eight seconds to read, so the next look spans 48 and a coin that trades
+once an hour could lose its one buy to a busier neighbour. After `CARRY_SLOTS` it is let go and counted
+(`blocksLost`).
 
 **Zero KV writes per buy.** The free tier allows a thousand writes a day; a busy token does that
 many buys before lunch. Config is written at setup, read through a 60s memory cache at alert

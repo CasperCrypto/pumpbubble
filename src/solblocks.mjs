@@ -41,6 +41,8 @@ import { tfetch } from './tfetch.mjs';
 
 export const BLOCK_OPTS = { encoding: 'json', transactionDetails: 'accounts', rewards: false, maxSupportedTransactionVersion: 1, commitment: 'confirmed' };
 export const BLOCK_MAX = 28;             // blocks a poll: the free plan allows fifty requests an alarm, alerts included
+export const BLOCK_SPAN = 100;           // how far back one move is looked for: a poll that ran long leaves a gap wider than BLOCK_MAX
+export const CARRY_SLOTS = 400;          // a block still waiting after about a minute and a half is let go
 export const BLOCK_LOW = 8;               // of them, for moves that do not look like a buy
 export const BLOCK_LANES = 4;            // at once, and that many a second
 export const BLOCK_GAP_MS = 1100;
@@ -103,7 +105,13 @@ export async function readBlock(url, slot, accts, fetcher = fetch, ms = 8000) {
    block carried over from an earlier poll, which is simply read). `mintOf` is
    account → mint; `prio` the accounts whose move looks like a buy (all, when
    not given) — the rest are read only until `low` blocks. Answers the transactions that hold a buy, oldest first; the
-   blocks nobody could give, for next time; and how many were read. */
+   blocks nobody could give and the ones there was no room for (`rest`), both for
+   next time, with `left` changed in place; and how many were read.
+
+   `rest` used to be let go as old news. The first evening on the live site
+   showed why not (2026-12-23): reading 28 blocks takes eight seconds, the next
+   look then spans 48, and a coin that trades once an hour lost its one buy to
+   a busier neighbour's poll. */
 export async function scan(url, jobs, left, mintOf, { fetcher = fetch, wait = ms => new Promise(r => setTimeout(r, ms)), max = BLOCK_MAX, clock = Date.now, used = 0, prio = null, low = BLOCK_LOW } = {}) {
   const open = a => !left.has(a) || left.get(a) !== 0n;
   const wanted = slot => [...jobs.get(slot)].some(a => open(a) && (!prio || prio.has(a)));
@@ -142,10 +150,8 @@ export async function scan(url, jobs, left, mintOf, { fetcher = fetch, wait = ms
   }
   for (const [slot, accts] of missed) { const still = accts.filter(open); if (still.length) missed.set(slot, still); else missed.delete(slot); }
   if (!read && last) { last.asked = asked; throw last; }
-  /* blocks there was no room for: not carried over, because the next poll has
-     its own, and by then these are old news */
-  const unread = queue.filter(wanted).length;
-  return { hits: hits.sort((a, b) => a.slot - b.slot || a.n - b.n), missed, read, asked, unread, last };
+  const rest = queue.filter(wanted).map(s => [s, [...jobs.get(s)].filter(a => open(a) && (!prio || prio.has(a)))]);
+  return { hits: hits.sort((a, b) => a.slot - b.slot || a.n - b.n), missed, rest, read, asked, unread: rest.length, last };
 }
 
 /* Which blocks this poll reads: for each moved account, those between its two
@@ -154,7 +160,7 @@ export async function scan(url, jobs, left, mintOf, { fetcher = fetch, wait = ms
    once the day is spent — is sampled. `unread` is how far back the reading
    falls short of the oldest block a token needed.
    `state` is { day, n, by: mint → blocks, at: mint → when last sampled }. */
-export function plan(moved, state0, { now = Date.now(), slim = false, spent = false, max = BLOCK_MAX } = {}) {
+export function plan(moved, state0, { now = Date.now(), slim = false, spent = false, max = BLOCK_SPAN } = {}) {
   const day = new Date(now).toISOString().slice(0, 10);
   const state = state0 && state0.day === day ? { day, n: state0.n || 0, by: { ...state0.by }, at: { ...state0.at } } : { day, n: 0, by: {}, at: {} };
   const jobs = new Map(), sampled = new Set();

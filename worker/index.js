@@ -12,7 +12,7 @@
 import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
-import { guardExpire, onEvmBuys, sendDm, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
+import { guardExpire, onEvmBuys, dmResult, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
@@ -152,7 +152,7 @@ export class EvmWatch {
     } else if (b.op === 'status') {
       out = { ok: true, chain: this.chain, tokens: Object.keys(this.tokens).length, last: this.last, ethUsd: this.eth.v, backoffMs: this.back, ...this.stat };
     }
-    if (Object.keys(this.tokens).length && !(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(Date.now() + 1000);
+    if (Object.keys(this.tokens).length) await rearm(this.state, 1000);
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }
   async alarm() {
@@ -170,6 +170,8 @@ export class EvmWatch {
         const r = await onEvmBuys({ env: this.env, store: makeStore(this.env) }, this.chain, buys, chats, this.eth.v);
         this.stat.sent += r.sent;
         for (const s of r.stale || []) this.drop(s.token, s.chatId);
+        /* a group that became a supergroup, found out by a refusal */
+        for (const x of r.moved || []) { const t = this.tokens[x.token]; if (t) t.chats = [...new Set([...(t.chats || []).filter(c => c !== x.chatId), x.to])]; }
       }
       /* A poll that posted buys saves its block at once: a restart (every
          deploy restarts this object) resumed from a minute-old block and
@@ -311,7 +313,8 @@ export class SolWatch {
       if (r.txs.length) {
         this.movedAt = now; this.stat.txs += r.txs.length;
         const res = await solTrade({ env, store, callers: callersClient(env) }, r.txs, await this.solUsd(store), { wallets: false });
-        this.stat.buys += res.buys || 0; this.stat.sent += res.sent || 0;
+        this.stat.buys += res.buys || 0; this.stat.sent += res.sent || 0; this.stat.small = (this.stat.small || 0) + (res.small || 0);
+        if (res.refused) { this.stat.refused = (this.stat.refused || 0) + res.refused; this.stat.refusedWhy = res.why; }
         /* a poll that posted or found something moved saves at once, so a
            restart cannot post the same buys again; a quiet one while awake at
            most every two minutes */
@@ -687,19 +690,27 @@ export class AudienceDO {
     const out = await audienceOp(this.a, b);
     /* a send or a fan-out just queued: wake the alarm that paces it */
     if (out.wake) {
-      if (out.ok && (b.op === 'start' || !(await this.state.storage.getAlarm()))) await this.state.storage.setAlarm(Date.now() + out.wake);
+      if (out.ok && b.op === 'start') await this.state.storage.setAlarm(Date.now() + out.wake);
+      else if (out.ok) await rearm(this.state, out.wake);
       delete out.wake;
-    }
+    } else if (out.job && out.job.status === 'sending') await rearm(this.state);   // a send whose alarm was lost goes on when the console looks at it
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }
   async alarm() {
     if (!this.env.TG_BOT_TOKEN) return;
     /* a mass DM first; the fan-out queue (tracker alerts) between sends */
     const j = await this.a.job();
-    const more = j && j.status === 'sending'
-      ? (await this.a.step((id, html, buttons) => sendDm(this.env, id, html, buttons))).more || await this.a.hasQueue()
-      : (await this.a.drain((id, html, buttons) => sendDm(this.env, id, html, buttons, { unsub: false }))).more;
-    if (more) await this.state.storage.setAlarm(Date.now() + TICK_MS);
+    let more = false, wait = 0;
+    if (j && j.status === 'sending') {
+      const r = await this.a.step((id, html, buttons) => dmResult(this.env, id, html, buttons));
+      more = r.more || await this.a.hasQueue(); wait = r.wait;
+      if (r.job && r.job.status !== 'sending') console.log(JSON.stringify({ ev: 'dm-done', status: r.job.status, sent: r.job.sent, gone: r.job.gone, failed: r.job.failed, why: r.job.why || '' }));
+    } else {
+      const r = await this.a.drain((id, html, buttons) => dmResult(this.env, id, html, buttons, { unsub: false }));
+      more = r.more; wait = r.wait;
+    }
+    /* Telegram names its own pause when it wants one */
+    if (more) await this.state.storage.setAlarm(Date.now() + Math.max(TICK_MS, wait || 0));
   }
 }
 

@@ -17,6 +17,8 @@
    configured one.
    ========================================================================== */
 
+import { SMART_WATCH } from './smartset.mjs';
+
 const enc = new TextEncoder();
 
 export function adminEnabled(env = {}) {
@@ -134,7 +136,24 @@ table{width:100%;border-collapse:collapse;font-size:13px}
 th{text-align:left;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);padding:6px 8px;border-bottom:1px solid var(--line)}
 td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-variant-numeric:tabular-nums}
 .up{color:var(--up)}.dn{color:var(--dn)}.dim{color:var(--dim)}
-#msg{min-height:18px;font-size:12px;color:var(--dim);margin-top:8px}
+/* in view wherever the page is scrolled: it was a line at the very bottom,
+   gone after four seconds, so every button looked as if it did nothing */
+#msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20;max-width:min(560px,calc(100vw - 32px));padding:11px 38px 11px 14px;border-radius:12px;
+  background:#1b2431;border:1px solid #2f7a50;color:#d9ffe8;font-weight:600;box-shadow:0 10px 30px rgba(0,0,0,.5);overflow-wrap:anywhere}
+#msg.bad{border-color:#a33a47;color:#ffd1d6;background:#2a161b}
+#msg button{position:absolute;right:4px;top:4px;background:none;border:0;padding:6px 9px;color:inherit}
+#tabs{position:sticky;top:0;z-index:10;display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding:10px 0;background:var(--bg)}
+#tabs button{flex:none;font-weight:600}
+#tabs button[aria-selected=true]{background:#1f6f4a;border-color:#1f6f4a}
+#tabs i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dn);margin-left:6px;vertical-align:middle}
+#attn{border-color:#5b4a1d}
+#attn .row{justify-content:space-between;flex-wrap:nowrap}
+.res{margin-top:8px;font-weight:600;overflow-wrap:anywhere}.res.ok{color:#6fe3a4}.res.bad{color:#ff9aa4}
+#asOf{white-space:nowrap;margin-right:4px}
+#oTpl{background:#0d1117;color:inherit;border:1px solid var(--line,#26303c);border-radius:10px;padding:10px;font:inherit}
+/* a wide table scrolls inside its card, never the page */
+@media (max-width:760px){.card>div>table,.card>div>div>table{display:block;overflow-x:auto}}
+[hidden]{display:none!important}
 #login{max-width:340px;margin:12vh auto}
 .hide{display:none}
 code{background:#0d1117;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
@@ -163,9 +182,13 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 </div>
 
 <div id="app" class="wrap hide">
-  <h1>pumpbubble console</h1>
+  <div style="display:flex;align-items:center;gap:10px;justify-content:space-between"><h1 style="margin:0">pumpbubble console</h1>
+    <span><span class="dim" id="asOf" style="font-size:12px"></span> <button id="reload">Refresh</button></span></div>
+  <div id="tabs" role="tablist"></div>
+  <div id="down" hidden style="margin:0 0 14px;padding:10px 12px;border:1px solid #ff9aa4;border-radius:10px;color:#ffd1d6;background:rgba(255,80,100,.08)"></div>
+  <div class="card" id="attn" hidden><h2>Needs attention</h2><div id="attnList"></div></div>
 
-  <div class="card">
+  <div class="card" data-tab="site">
     <h2>Ready posts</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
       On the map, pick a tab and press <b>Share top 10</b>: this browser gets the full post for the
@@ -175,16 +198,16 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
       <button id="opOff">Turn off in this browser</button></div>
   </div>
 
-  <div class="card"><h2>Money</h2><div class="grid" id="money"></div></div>
-  <div class="card"><h2>Revenue — every place money lands</h2><div id="revenue"></div></div>
-  <div class="card"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
-  <div class="card"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
-  <div class="card"><h2>Feeds</h2><div id="feeds"></div>
+  <div class="card" data-tab="home"><h2>Money</h2><div class="grid" id="money"></div></div>
+  <div class="card" data-tab="home"><h2>Revenue — every place money lands</h2><div id="revenue"></div></div>
+  <div class="card" data-tab="home"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
+  <div class="card" data-tab="home"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
+  <div class="card" data-tab="site"><h2>Feeds</h2><div id="feeds"></div>
     <h2 style="margin-top:16px">Which source each feed reads</h2>
     <div class="dim">Auto uses the main source and moves to the backup when it refuses. Pick one to pin it. A change reaches visitors in a minute or two.</div>
     <div id="switches"></div></div>
 
-  <div class="card"><h2>Solana buy alerts</h2><div id="alerts"></div>
+  <div class="card" data-tab="bot"><h2>Solana buy alerts</h2><div id="alerts"></div>
     <div class="row" style="margin-top:10px">
       <input id="rpcUrl" type="password" autocomplete="off" spellcheck="false" placeholder="paste the https link here" style="flex:2">
       <button id="rpcSave">Test and save</button> <button class="bad hide" id="rpcClear">Remove link</button></div>
@@ -193,7 +216,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
       <a href="https://console.chainstack.com/sign-up" target="_blank" rel="noopener">sign up at Chainstack</a> (free Developer plan), create a project, add a <b>Solana Mainnet</b> node,
       open it, and under <b>Access and credentials</b> copy the <b>HTTPS</b> link. Paste it here. It is tested before it is saved, used for buy alerts only, and never shown again.</div></div>
 
-  <div class="card">
+  <div class="card" data-tab="map">
     <h2>Ad rail</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
       Four slots. Yours come first, then slots won in Tap wars, then trending fills what is left.
@@ -210,7 +233,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="map">
     <h2>Bubbles on the map</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
       Gold bubbles you place, on every tab. Size is what the bubble's face will say. Any chain —
@@ -227,7 +250,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="map">
     <h2>Hidden from the map</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
       Off every tab, the rail and the share cards — for scams, spam, or anything you do not want shown.</p>
@@ -239,7 +262,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="map">
     <h2>Tap wars</h2>
     <div id="arena"></div>
     <div class="row">
@@ -250,7 +273,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="map">
     <h2>Our token</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
       The one contract address the header strip names as official. Ticker and name are read from pump.fun.</p>
@@ -262,7 +285,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="map">
     <h2>Pinned tokens</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
       Forces a token onto a chain map even when discovery has not reached it.</p>
@@ -274,17 +297,17 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="site">
     <h2>X poster</h2>
     <div id="xbot"></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="bot">
     <h2>Telegram bot</h2>
     <div id="tg"></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="bot">
     <h2>Groups — where the bot is, who added it, when</h2>
     <div class="dim" style="font-size:12px;margin-bottom:6px">Every group that added the bot. <b style="color:var(--gold)">Not set up</b> means an admin added it and never ran /setup — those are the ones worth a message.
       <b>On DM list</b> is how many people that group's captcha brought onto your list (only when the captcha verifies in private chat — Telegram lets a bot DM only people who pressed Start).</div>
@@ -300,7 +323,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     <div class="tscroll" style="max-height:320px"><table id="gEvents"></table></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="bot">
     <h2>Outreach — projects to invite to the bot</h2>
     <div class="dim" style="font-size:12px;margin-bottom:6px">Graduated pump.fun coins with a live community (traded in the last 30 minutes, 2 hours to 30 days old, $50K–$50M, backed) that list a Telegram or X link and do not run our bot yet. Telegram first. <b>Best channel: a public reply on their X post or community</b> — an unrequested promotional DM needs prior consent under Polish law (Art. 398 PKE); DM only where a project asks for partnership messages. One message per project; never post into their group. <b>Check the link is the coin's own</b> — copycats paste a real project's Telegram (a pump.fun "NOS" listed Nosana's).</div>
     <div class="row" style="margin-top:0"><button id="oRefresh">Refresh</button><span class="dim" id="oSum"></span>
@@ -310,7 +333,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     <div style="overflow-x:auto;margin-top:8px"><table id="oTable"></table></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="dm">
     <h2>DM list — everyone you can message</h2>
     <div class="dim" style="font-size:12px;margin-bottom:8px">Everyone who pressed Start on the bot: from the menu, a shop or boost link, or by verifying to join a group in private chat.
       Each was told at that Start that pumpbubble sends updates and promotions; every DM carries Unsubscribe. Telegram lets a bot message nobody else.</div>
@@ -324,7 +347,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     <div class="row" style="justify-content:space-between;margin-top:2px"><span class="sub" id="aDay0"></span><span class="sub" id="aDayTip"></span><span class="sub">today</span></div>
   </div>
 
-  <div class="card">
+  <div class="card" data-tab="dm">
     <h2>Mass DM</h2>
     <div class="dim" id="dmCount">—</div>
     <div class="row">
@@ -337,16 +360,19 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
       <input id="dmBtnText" placeholder="button text (optional)" style="flex:1">
       <input id="dmBtnUrl" placeholder="https://… (optional)" style="flex:2">
     </div>
-    <div class="row" style="margin-top:8px">
-      <button class="go" id="bSend">Send</button>
+    <h3>Test it on yourself first</h3>
+    <div class="row" style="margin-top:0">
+      <input id="dmTestId" placeholder="your Telegram @username or id" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px">
+      <button id="dmTest">Send me a test</button>
+    </div>
+    <div class="res" id="dmTestMsg" role="status"></div>
+    <div class="dim" style="font-size:12px;margin-top:4px">Press Start on the bot once, or Telegram will not let it write to you. Send the bot <code>/id</code> to see your id. This browser remembers it.</div>
+    <h3>Send it</h3>
+    <div class="row" style="margin-top:0">
+      <button class="go" id="bSend">Send to everyone chosen</button>
       <button id="dmCancel">Stop the send</button>
     </div>
     <div class="dim" id="bOut" style="margin-top:6px"></div>
-    <div class="row" style="margin-top:10px">
-      <input id="dmTestId" placeholder="your Telegram user id" inputmode="numeric" style="flex:1">
-      <button id="dmTest">Send a test to this id</button>
-    </div>
-    <div class="dim" style="font-size:12px;margin-top:4px">Press Start on the bot yourself, find your id in the list below (the <b>test</b> button fills it in), and see exactly what everyone will get before sending.</div>
     <h2 style="margin-top:16px">Who is on the list</h2>
     <div class="row" style="margin-top:0">
       <button id="uNewest">Newest</button><button id="uAll">Everyone, by id</button>
@@ -357,16 +383,15 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     <div class="tscroll" style="max-height:440px"><table id="uTable"></table></div>
     <div class="row"><button id="uMore" class="hide">Load more</button><span class="dim" id="uSum"></span></div>
     <h2 style="margin-top:16px">Smart money channel</h2>
-    <div class="dim" style="margin-bottom:6px">A public Telegram channel where the bot posts every buy of half a SOL or more by pump.fun's top 300 traders, with ⚡ Copy buy — the free feed that brings people to the bot. Make the bot an admin of the channel, then put its @username here (empty to switch off).</div>
+    <div class="dim" style="margin-bottom:6px">A public Telegram channel where the bot posts new positions of 1 SOL or more by pump.fun's ${SMART_WATCH} best traders by profit banked, with ⚡ Copy buy — the free feed that brings people to the bot. Make the bot an admin of the channel, then put its @username here (empty to switch off).</div>
     <div class="row"><input id="chName" placeholder="@yourchannel" style="flex:1"><button class="go" id="chSave">Save channel</button></div>
     <h2 style="margin-top:16px">Paid DM blasts</h2>
     <div class="dim" style="margin-bottom:6px">Bought in the bot's shop. Nothing goes out until you approve it — decline anything you would not put your name on, and refund the payer.</div>
     <div id="dmReviews"></div>
   </div>
 
-  <div id="msg"></div>
-  <div id="down" hidden style="margin:10px 0;padding:10px 12px;border:1px solid #ff9aa4;border-radius:10px;color:#ffd1d6;background:rgba(255,80,100,.08)"></div>
 </div>
+<div id="msg" role="status" aria-live="polite" hidden></div>
 
 <script>
 const BASE=${JSON.stringify(path)};
@@ -399,14 +424,14 @@ const SRC={start:'pressed Start',chat:'messaged the bot',v:'group captcha',boost
   track:'wallet tracker link',setup:'setup link',launch:'Launch Kit',help:'help link','?':'unknown'};
 const srcName=k=>SRC[k]||k;
 const segLabel=g=>!g?'everyone':[g.src?'from '+srcName(g.src):'',g.via?'via '+titleOf(g.via):'',g.days?'joined in the last '+(g.days===1?'24 hours':g.days+' days'):''].filter(Boolean).join(', ');
-const jobLine=j=>!j?'':(j.status==='sending'?'sending ':j.status+' ')+(j.label||'')+(j.seg?' ('+segLabel(j.seg)+')':'')+': '
+const jobLine=j=>!j?'':(j.status==='sending'?'sending ':j.status==='refused'?'stopped, Telegram refused the message — ':j.status+' ')+(j.label||'')+(j.seg?' ('+segLabel(j.seg)+')':'')+': '
   +j.sent+' sent of '+j.total+(j.gone?' · '+j.gone+' had blocked the bot and were removed':'')+(j.failed?' · '+j.failed+' failed':'')
-  +(j.startedAt?' · started '+when(j.startedAt):'');
+  +((j.again||[]).length?' · '+j.again.length+' waiting for Telegram':'')+(j.why&&(j.failed||j.status==='refused')?' · reason: '+j.why:'')+(j.startedAt?' · started '+when(j.startedAt):'');
 async function dmLoad(){
   try{
     const r=await api('dm.status');DM=r;
     $('dmCount').textContent=(r.count||0).toLocaleString()+' people on the list';
-    $('bOut').textContent=jobLine(r.job);
+    $('bOut').textContent=jobLine(r.job);$('bOut').style.color=r.job&&(r.job.status==='refused'||r.job.failed)?'#ff9aa4':'';
     $('dmReviews').innerHTML=(r.reviews||[]).slice().reverse().map(a=>'<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0">'
       +'<span><b>'+esc(a.title)+'</b> '+esc(a.name||'')+' · $'+esc(a.usd)+' · '+esc((+a.sol||0).toFixed(4))+' SOL from '+esc(String(a.payer||'').slice(0,6))+'… · <a href="'+esc(a.url)+'" target="_blank" rel="noopener">token</a></span>'
       +(a.status==='review'?'<span><button class="go" data-dmok="'+esc(a.id)+'">Approve &amp; send</button> <button class="go" data-dmno="'+esc(a.id)+'">Decline</button></span>':'<span class="dim">'+esc(a.status)+'</span>')
@@ -428,11 +453,11 @@ $('bSend').onclick=async()=>{
   const text=$('bText').value.trim();if(!text){say('write the message first',true);return}
   if(!SEGN){say('nobody in that audience',true);return}
   if(!confirm('Send this to '+SEGN.toLocaleString()+' people ('+segLabel(SEG)+')?'))return;
-  try{ await api('dm.send',{text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value,seg:SEG}); say('sending'); dmLoad(); }
+  try{ await api('dm.send',{text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value,seg:SEG}); say('Sending. Progress shows under the button.'); dmLoad(); }
   catch(e){say(e.message,true)}
 };
 $('chSave').onclick=async()=>{try{const r=await api('tg.channel',{channel:$('chName').value});say(r.channel?'posting to '+(r.channel.username?'@'+r.channel.username:r.channel.title):'channel off')}catch(e){say(e.message,true)}};
-$('dmCancel').onclick=async()=>{try{await api('dm.cancel');say('stopped');dmLoad()}catch(e){say(e.message,true)}};
+$('dmCancel').onclick=async()=>{try{await api('dm.cancel');say('Send stopped');dmLoad()}catch(e){say(e.message,true)}};
 
 /* Groups: the ones tracking a token, the ones that added the bot and never
    set it up, and the ones that removed it — who added each one and when, how
@@ -440,7 +465,7 @@ $('dmCancel').onclick=async()=>{try{await api('dm.cancel');say('stopped');dmLoad
    add and removal. Names and member counts are Telegram's own, read live. */
 const ago=t=>{if(!t)return '—';const s=(Date.now()-t)/1000;
   return s<3600?Math.max(1,Math.round(s/60))+'m ago':s<86400?Math.round(s/3600)+'h ago':Math.round(s/86400)+'d ago'};
-const when=t=>t?new Date(t).toLocaleString(undefined,{day:'numeric',month:'short',year:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const when=t=>{if(!t)return '—';const d=new Date(t);return d.toLocaleString(undefined,{day:'numeric',month:'short',...(d.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'}),hour:'2-digit',minute:'2-digit'})};
 const whenCell=t=>t?esc(when(t))+'<div class="sub">'+esc(ago(t))+'</div>':'<span class="dim">—</span>';
 let GR={groups:[],events:[]};
 const first=(...a)=>{a=a.filter(Boolean);return a.length?Math.min(...a):0};
@@ -448,7 +473,7 @@ const titleOf=id=>{const g=GR.groups.find(x=>String(x.id)===String(id))||GR.even
   return g&&g.title?g.title:'group '+id};
 const tgLink=(u,label)=>u?'<a href="https://t.me/'+esc(u)+'" target="_blank" rel="noopener">'+label+'</a>':label;
 const byCell=b=>!b?'<span class="dim">—</span>':(b.user?tgLink(b.user,'@'+esc(b.user)):esc(b.name||'—'))
-  +'<div class="sub">'+(b.user&&b.name?esc(b.name)+' · ':'')+'id '+esc(b.id)+(b.id?' <button data-uid="'+esc(b.id)+'" style="padding:1px 6px;font-size:10px">test</button>':'')+'</div>';
+  +'<div class="sub">'+(b.user&&b.name?esc(b.name)+' · ':'')+'id '+esc(b.id)+(b.id?' <button data-uid="'+esc(b.id)+'" style="padding:1px 6px;font-size:10px">use for test</button>':'')+'</div>';
 function grpRows(){
   const st=$('gStatus').value,f=$('gFind').value.trim().toLowerCase().replace(/^[@$]/,'');
   return GR.groups.filter(x=>(!st||x.status===st)&&(!f||[x.title,x.username,String(x.id),x.token&&x.token.sym,x.by&&x.by.user,x.by&&x.by.name].some(v=>String(v||'').toLowerCase().includes(f))));
@@ -458,7 +483,7 @@ function grpRender(){
   const members=g.filter(x=>x.status!=='removed').reduce((t,x)=>t+(x.members||0),0);
   const brought=g.reduce((t,x)=>t+(x.brought||0),0);
   $('gSum').textContent=g.length+' groups ever · '+n('tracking')+' tracking · '+n('not set up')+' not set up · '+n('removed')+' removed · '
-    +members.toLocaleString()+' members in the live ones (first 20 read) · '+brought.toLocaleString()+' people on the DM list via their captchas';
+    +members.toLocaleString()+' members in the ones read (20 more on each Refresh) · '+brought.toLocaleString()+' people on the DM list via their captchas';
   $('gTable').innerHTML=rows.length?'<tr><th>Group</th><th>Status</th><th>Token</th><th>Members</th><th>Captcha</th><th>On DM list</th><th>Added</th><th>Added by</th></tr>'+rows.map(x=>{
     const nm=esc(x.title||'(no title)');
     const name=(x.username?tgLink(x.username,nm):nm)+'<div class="sub">'+(x.username?'@'+esc(x.username)+' · ':'')+esc(x.type||'group')+' · <code>'+esc(x.id)+'</code></div>';
@@ -584,7 +609,7 @@ function uRender(){
   const rows=U.rows.filter(u=>(!sf||u.src===sf)&&(!f||(u.name||'').toLowerCase().includes(f)||(u.user||'').toLowerCase().includes(f)||String(u.id).includes(f)));
   $('uTable').innerHTML='<tr><th>Name</th><th>Username</th><th>Telegram id</th><th>Joined</th><th>Came from</th><th>Group</th></tr>'+rows.map(u=>
     '<tr><td>'+esc(u.name||'—')+'</td><td>'+(u.user?tgLink(u.user,'@'+esc(u.user)):'<span class="dim">—</span>')+'</td>'
-    +'<td><code>'+esc(u.id)+'</code> <button data-uid="'+esc(u.id)+'" style="padding:2px 8px;font-size:11px">test</button></td>'
+    +'<td><code>'+esc(u.id)+'</code> <button data-uid="'+esc(u.id)+'" style="padding:2px 8px;font-size:11px">use for test</button></td>'
     +'<td>'+whenCell(u.at)+'</td><td class="dim">'+esc(srcName(u.src||'?'))+'</td><td class="dim">'+(u.via?esc(titleOf(u.via)):'—')+'</td></tr>').join('')
     +(rows.length?'':'<tr><td colspan="6" class="dim">'+(U.mode==='search'?'nobody on the list matches':'nobody here')+'</td></tr>');
   $('uSum').textContent=rows.length.toLocaleString()+' shown'+(U.mode==='newest'?' (the newest)':U.mode==='search'?' (searched the whole list)':'')+(DM.count?' · '+DM.count.toLocaleString()+' on the list':'')
@@ -619,11 +644,17 @@ $('uCsv').onclick=async()=>{
   }catch(e){say(e.message,true)}
   b.disabled=false;b.textContent='Export CSV';
 };
-$('dmTest').onclick=async()=>{
-  const text=$('bText').value.trim();if(!text){say('write the message first',true);return}
-  try{await api('dm.test',{id:$('dmTestId').value.trim(),text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value});say('test sent — check Telegram')}
-  catch(e){say(e.message,true)}
-};
+const testId=v=>{$('dmTestId').value=v;oStore('pb_dm_test',v)};
+$('dmTestId').value=oStore('pb_dm_test')||'';
+const testSay=(t,ok)=>{const m=$('dmTestMsg');m.textContent=t;m.className='res'+(ok==null?'':ok?' ok':' bad');m.scrollIntoView({block:'nearest'})};
+$('dmTest').onclick=()=>busy($('dmTest'),'Sending…',async()=>{
+  const text=$('bText').value.trim(),id=$('dmTestId').value.trim();
+  if(!text)return testSay('Write the message first.',false);
+  if(!id)return testSay('Put your Telegram @username or id in the box first.',false);
+  oStore('pb_dm_test',id);testSay('Sending…');
+  try{const r=await api('dm.test',{id,text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value});testSay('Delivered to '+r.to+'. Check your chat with the bot.',true)}
+  catch(e){testSay('Not delivered: '+e.message,false)}
+});
 $('dmReviews').onclick=async e=>{
   const ok=e.target.dataset.dmok,no=e.target.dataset.dmno;if(!ok&&!no)return;
   if(ok&&!confirm('Send this sponsored DM to '+(DM.count||0)+' people?'))return;
@@ -631,13 +662,50 @@ $('dmReviews').onclick=async e=>{
   catch(err){say(err.message,true)}
 };
 
-function say(t,bad){const m=$('msg');m.textContent=t;m.style.color=bad?'#ff9aa4':'#8b98a8';
-  if(t)setTimeout(()=>{if(m.textContent===t)m.textContent=''},4000)}
+/* good news leaves by itself; a refusal stays until it is closed or replaced */
+let sayT=0;
+function say(t,bad){const m=$('msg');clearTimeout(sayT);m.hidden=!t;if(!t)return;
+  m.className=bad?'bad':'';m.textContent=t;
+  const x=document.createElement('button');x.type='button';x.textContent='✕';x.setAttribute('aria-label','close');x.onclick=()=>say('');m.append(x);
+  if(!bad)sayT=setTimeout(()=>say(''),6000)}
+/* one button at a time, and it says it is working */
+async function busy(b,word,fn){const t=b.textContent;b.disabled=true;b.textContent=word;try{return await fn()}finally{b.disabled=false;b.textContent=t}}
+
+const TABS=[['home','Money'],['bot','Bot & groups'],['dm','Messages'],['map','Map & ads'],['site','Feeds & posts']];
+let TAB='home';try{TAB=localStorage.getItem('pb_tab')||'home'}catch(_){}
+let ATT=[];
+function showTab(t){
+  if(!TABS.some(x=>x[0]===t))t='home';
+  if(t!==TAB)scrollTo(0,0);
+  TAB=t;try{localStorage.setItem('pb_tab',t)}catch(_){}
+  document.querySelectorAll('[data-tab]').forEach(c=>{c.hidden=c.dataset.tab!==t});
+  $('tabs').innerHTML=TABS.map(([k,l])=>'<button role="tab" data-go="'+k+'" aria-selected="'+(k===t)+'">'+esc(l)+(ATT.some(a=>a[1]===k)?'<i></i>':'')+'</button>').join('');
+}
+/* what is broken or waiting for the operator, in words, each with the tab it is on */
+function attention(d){
+  const a=[],A=d.alerts,t=d.tg||{},O=d.orders||{},T=t.tracker,min=60e3;
+  if(!A)a.push(['The Solana buy alerts are not answering.','bot']);
+  else if(A.tokens&&!(A.okAt&&Date.now()-A.okAt<5*min))a.push(['Solana buy alerts are down for '+A.tokens+' token'+(A.tokens===1?'':'s')+'.','bot']);
+  if(t.enabled&&t.telegram&&(t.telegram.error||!t.telegram.url))a.push(['Telegram cannot reach the bot'+(t.telegram.error?': '+t.telegram.error:'.'),'bot']);
+  if(T&&(T.wallets||T.traders)&&!(t.helius&&t.helius.exists))a.push(['Wallet tracking is down: '+((t.helius&&t.helius.error)||'Helius holds no webhook for it')+'.','bot']);
+  if(O.scan&&O.scan.error)a.push(['Payments cannot be read: '+O.scan.error,'home']);
+  const w=(O.payments||[]).filter(p=>p.matched&&p.matched.pending).length;
+  if(w)a.push([w+' payment'+(w===1?' is':'s are')+' in but not active yet.','home']);
+  const rv=(DM.reviews||[]).filter(r=>r.status==='review').length;
+  if(rv)a.push([rv+' paid DM'+(rv===1?' waits':'s wait')+' for your approval.','dm']);
+  const f=(d.feeds||[]).filter(x=>x.age>2*3600e3||(x.error&&!x.tokens));
+  if(f.length)a.push(['Old or empty: '+f.map(x=>x.id).join(', ')+'.','site']);
+  ATT=a;$('attn').hidden=!a.length;
+  $('attnList').innerHTML=a.map(x=>'<div class="row"><span>'+esc(x[0])+'</span><button data-go="'+x[1]+'">Show</button></div>').join('');
+  showTab(TAB);
+}
+$('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load();await dmLoad();say('Up to date')}catch(e){say(e.message,true)}});
 
 const stat=(u,b,cls)=>'<div class="stat"><u>'+esc(u)+'</u><b class="'+(cls||'')+'">'+esc(b)+'</b></div>';
 
 async function load(){
   const d=await api('overview');
+  $('asOf').textContent=new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   const sd=d.storeDown&&d.storeDown.agoS<600?d.storeDown:null;
   $('down').hidden=!sd;
   if(sd)$('down').innerHTML='<b>Figures below are not current.</b> Cloudflare refused the objects that hold payments, the DM list, groups and ads'
@@ -709,7 +777,8 @@ async function load(){
   $('rpcClear').classList.toggle('hide',!(A&&A.own));
   $('alerts').innerHTML=!A?'<div class="dim">the watcher is not answering</div>':!A.tokens?'<div class="dim">no group follows a Solana token</div>':
     (A.okAt&&Date.now()-A.okAt<3e5
-      ?'<div><b class="up">Working</b> · last read '+old(Date.now()-A.okAt)+' ago via '+esc(A.rpc)+' · '+(A.found!=null?A.found+' of ':'')+A.tokens+' tokens followed · '+A.sent+' alerts sent</div>'
+      ?'<div><b class="up">Working</b> · last read '+old(Date.now()-A.okAt)+' ago via '+esc(A.rpc)+' · '+(A.found!=null?A.found+' of ':'')+A.tokens+' tokens followed · '+A.sent+' alerts sent'+(A.small?' · '+A.small+' under a group\u2019s minimum':'')
+        +(A.refused?' · <b style="color:#ff9aa4">'+A.refused+' refused by Telegram</b> ('+esc(A.refusedWhy)+')':'')+'</div>'
       :'<div><b style="color:#ff9aa4">Not working</b> · '+(A.okAt?'last read '+old(Date.now()-A.okAt)+' ago':'nothing read yet')+' · '+A.tokens+' tokens waiting</div>')+
     (A.own?'<div class="dim">your link is saved: '+esc(A.own)+(A.blocks?' · reading trades out of whole blocks':'')+'</div>':'')+
     Object.keys(A.endpoints).map(h=>'<div class="dim">'+esc(h)+' refused '+(A.endpoints[h].agoS==null?'':old(A.endpoints[h].agoS*1000)+' ago')+': '+esc(A.endpoints[h].err.split(h).join('').trim())+'</div>').join('');
@@ -720,7 +789,7 @@ async function load(){
       '<div class="dim">'+esc(o.note)+'</div></div>'}).join('')+
     Object.keys(W.paused||{}).filter(k=>W.paused[k].paused).map(k=>'<div class="dim" style="color:#ff9aa4">'+esc(k)+' refused: '+esc(W.paused[k].err)+' · asked again in '+old(W.paused[k].until-Date.now())+'</div>').join('');
 
-  D=d;
+  D=d;attention(d);
   $('ads').innerHTML=d.ads.length
     ? '<table><tr><th>title</th><th>subtitle</th><th>link</th><th>shows</th><th></th></tr>'+d.ads.map(a=>
         '<tr><td>'+esc(a.title)+'</td><td class="dim">'+esc(a.sub||'')+'</td><td class="dim">'+esc((a.url||'').slice(0,40))+'</td>'+
@@ -768,7 +837,10 @@ async function load(){
      +(au?stat('Joined today',au.today.toLocaleString())+stat('Joined this week',au.d7.toLocaleString())+stat('Via group captcha',au.captcha.toLocaleString()):'')
      +stat('Tokens watched',t.mints||0)+'</div>'
      +'<div class="dim" style="margin-top:8px">telegram webhook: '+(t.telegram&&t.telegram.url?'set'+(t.telegram.pending?' · '+t.telegram.pending+' waiting':'')+(t.telegram.lastError?' · last error: '+esc(t.telegram.lastError):''):'not set')
-     +' · helius: '+(t.helius&&t.helius.exists?(t.helius.addresses+' addresses'):(t.helius&&t.helius.configured?'no webhook yet (created on first /setup)':'no key'))
+     +(t.telegram&&t.telegram.error?' · <b style="color:#ff9aa4">'+esc(t.telegram.error)+'</b>':'')
+     +(t.tracker?'<br>wallet tracker: '+t.tracker.wallets+' wallets followed · '+t.tracker.traders+' people follow the top traders · '+t.tracker.calls+' follow the top callers · '
+       +(t.helius&&t.helius.exists?'Helius delivers for '+t.helius.addresses+' addresses':t.helius&&t.helius.error?'<b style="color:#ff9aa4">Helius: '+esc(t.helius.error)+'</b>':t.helius&&t.helius.configured?'no webhook yet, made when somebody follows a wallet':'no Helius key')
+       +(t.tracker.heardAt?' · last trade '+old(Date.now()-t.tracker.heardAt)+' ago':''):'')
      +(t.latency?' · alert delay median '+t.latency.medianS+'s, p90 '+t.latency.p90S+'s':'')+'</div>';
   $('xbot').innerHTML='<div class="dim">'+(d.xbot.configured?'configured':'not configured — no credentials set')+
     ' · posted today '+d.xbot.postedToday+'</div>'+
@@ -777,11 +849,12 @@ async function load(){
 
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button'); if(!b)return;
+  if(b.dataset.go){showTab(b.dataset.go);return}
   try{
     if(b.dataset.segvia){const v=JSON.stringify({via:+b.dataset.segvia});
       if(![...$('dmSeg').options].some(o=>o.value===v))$('dmSeg').insertAdjacentHTML('beforeend','<option value="'+esc(v)+'">Verified in: '+esc(titleOf(b.dataset.segvia))+'</option>');
-      $('dmSeg').value=v;segCount();$('dmSeg').scrollIntoView({block:'center'});say('audience set — write the message, then Send');return}
-    if(b.dataset.uid){$('dmTestId').value=b.dataset.uid;$('dmTestId').scrollIntoView({block:'center'});say('test id set — write the message, then Send a test');return}
+      showTab('dm');$('dmSeg').value=v;segCount();$('dmSeg').scrollIntoView({block:'center'});say('audience set — write the message, then Send');return}
+    if(b.dataset.uid){showTab('dm');testId(b.dataset.uid);$('dmTestId').scrollIntoView({block:'center'});say('Test goes to '+b.dataset.uid+' — write the message, then Send me a test');return}
     if(b.dataset.delAd){await api('ad.remove',{title:b.dataset.delAd});say('removed');return load()}
     if(b.dataset.delBoost){await api('boost.remove',{mint:b.dataset.delBoost});say('removed');return load()}
     if(b.dataset.feed){await api('feed.switch',{feed:b.dataset.feed,value:b.dataset.val});say('source set — on the site in a minute or two');return load()}
@@ -803,7 +876,7 @@ document.addEventListener('click',async e=>{
 
 $('in').onclick=async()=>{
   PW=$('pw').value;
-  try{ await load(); dmLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
+  try{ await load(); showTab(TAB); dmLoad().then(()=>attention(D)); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
     /* unlock ready posts on the map, in this browser */
     try{localStorage.setItem('pb_op','1')}catch(_){}
     opState(); }

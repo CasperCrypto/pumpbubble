@@ -41,7 +41,7 @@ import { solPolling } from './solwatch.mjs';
 import { TTLS, KICK_S } from './guard.mjs';
 import { TIERS as BOOST_TIERS, AD_TIERS } from './boosts.mjs';
 import { UNSUB, MAX_FOLLOWS } from './audience.mjs';
-import { smartWallets, topSmart, smartSignal } from './smartset.mjs';
+import { smartWallets, topSmart, smartSignal, SMART_WATCH } from './smartset.mjs';
 import { buyCardSpec } from './buycard.mjs';
 import { BOT_BONUS, AD_MIN, GOLD_MIN } from './taps.mjs';
 import { TOP_N as CALL_TOP_N } from './callers.mjs';
@@ -92,6 +92,7 @@ export async function tg(env, method, body) {
     const e = new Error('tg ' + method + ': ' + (j && j.description || r.status));
     e.code = j && j.error_code;
     e.description = (j && j.description) || '';
+    e.params = (j && j.parameters) || {};
     throw e;
   }
   return j.result;
@@ -427,7 +428,8 @@ export function formatBuy({ buy, token, group, solUsd, botName, env = {}, test =
   const usd = buy.usd != null ? num(buy.usd) : num(buy.sol) * num(solUsd);
   const sym = clean(token.sym || group.sym || '?', 12);
   const net = CHAINS[group.chain];
-  const native = net ? net.native : 'SOL';
+  /* what it was paid in: the chain's own coin, or the dollars a buyer used */
+  const native = buy.pay || (net ? net.native : 'SOL'), paidAmt = buy.pay ? num(buy.paid) : num(buy.sol);
   const links = tokenLinks(env, group, token);
   const bubble = group.style === 'bubble';
 
@@ -468,11 +470,11 @@ export function formatBuy({ buy, token, group, solUsd, botName, env = {}, test =
        it matters, the receipt in a quote block, and the map. No "by @bot"
        line — Telegram already shows who posted it. */
     const [, te, tn] = buyTier(usd);
-    const amount = usd > 0 ? fmtUsd(usd) : solShort(buy.sol) + ' ' + native;
+    const amount = usd > 0 ? fmtUsd(usd) : solShort(paidAmt) + ' ' + native;
     lines.push(`${te} <b>${tgEsc(sym)} BUY</b> · <b>${amount}</b>${test ? ' · <i>test</i>' : ''}`);
     lines.push(`<b>${buyMeter(usd)}</b> ${tn}`);
     lines.push(...short);
-    const facts = [`${solShort(buy.sol)} ${native} → <b>${qtyShort(buy.tokens)} ${tgEsc(sym)}</b>`];
+    const facts = [`${solShort(paidAmt)} ${native} → <b>${qtyShort(buy.tokens)} ${tgEsc(sym)}</b>`];
     const more = [num(token.mcap) > 0 && `MCap <b>${fmtUsd(token.mcap)}</b>`, buy.newHolder && '🆕 New holder'].filter(Boolean);
     if (more.length) facts.push(more.join(' · '));
     const refs = [txUrl && `<a href="${txUrl}">Tx</a>`, walletUrl && `<a href="${walletUrl}">Buyer</a>`, ...socials];
@@ -492,7 +494,7 @@ export function formatBuy({ buy, token, group, solUsd, botName, env = {}, test =
     lines.push('');
     lines.push(emojiRow(usd, group.emoji, group.step));
     lines.push('');
-    lines.push(`🔷 <b>${native}</b> ${fmtSol(buy.sol)}${usd > 0 ? ` (${fmtUsd(usd)})` : ''}`);
+    lines.push(`🔷 <b>${native}</b> ${fmtSol(paidAmt)}${usd > 0 && !buy.pay ? ` (${fmtUsd(usd)})` : ''}`);
     const tx = txUrl ? ` (<a href="${txUrl}">Tx</a>)` : '';
     lines.push(`🪙 <b>${tgEsc(sym)}</b> ${fmtQty(buy.tokens)}${tx}`);
     const wallet = walletUrl ? ` (<a href="${walletUrl}">Wallet</a>)` : '';
@@ -588,6 +590,31 @@ export async function removeGroup(store, chatId) {
   try { ids = (await store.get(K.groups)) || []; } catch {}
   const next = ids.filter(id => id !== chatId);
   if (next.length !== ids.length) await store.put(K.groups, next);
+}
+
+/* A group that became a supergroup has a new id. Telegram says so once, in an
+   update; if that update was lost, every alert is refused with the new id in
+   the refusal, and the group moves then (sendAlert). */
+export async function moveGroup(store, from, to) {
+  const g = await getGroup(store, from);
+  if (!g || !(num(to) < 0) || from === to) return null;
+  const v = { ...g, chatId: to };
+  await putGroup(store, to, v);
+  await removeGroup(store, from);
+  if (g.mint) await addTracking(store, g.mint, g.pool, to);
+  return v;
+}
+
+/* What a group chose for itself, kept when /setup runs again — its links and
+   pictures only on the same token, or the new token's buys would carry the old
+   one's. Every choice is named here once: the two setups each had a list of
+   their own, and the style, the reactions, the buy card and the whale settings
+   were on neither, so running /setup again quietly reset them. */
+export function keptChoices(prev, same) {
+  const p = prev || {}, out = { emoji: p.emoji || '🟢', step: p.step || 20, minBuy: p.minBuy || 0, media: (same && p.media) || null };
+  for (const k of ['guard', 'style', 'react', 'card', 'whaleMin', 'thread']) if (p[k] !== undefined) out[k] = p[k];
+  if (same && p.whaleMedia) out.whaleMedia = p.whaleMedia;
+  return out;
 }
 
 /* The tokens groups follow ([{mint, pool}]), kept half a minute per isolate.
@@ -736,7 +763,7 @@ const HELP = [
   '/settings — buttons for the picture or GIF on buys, emoji, minimum buy, links, and 🛡 Guard: join captcha, welcome, clean joins',
   '/test — post a sample alert',
   '/welcome <code>text</code> — the welcome message; {name}, {group}, {sym} fill in',
-  '/stop — stop posting here',
+  '/stop — stop posting here (asks first)',
   '',
   '<b>Everyone</b>',
   '/tap — the token in Tap wars: free taps win an ad slot or a golden bubble on the map',
@@ -756,24 +783,42 @@ async function isAdmin(env, msg) {
   const key = chat.id + ':' + from.id;
   const hit = adminMem.get(key);
   if (hit && Date.now() - hit.at < 300_000) return hit.ok;
-  let ok = false;
-  try {
-    const m = await tg(env, 'getChatMember', { chat_id: chat.id, user_id: from.id });
-    ok = m && (m.status === 'creator' || m.status === 'administrator');
-  } catch {}
-  adminMem.set(key, { at: Date.now(), ok });
-  return ok;
+  /* a lookup that failed says nothing about the person: asked once more, and
+     never remembered — it used to lock a real admin out for five minutes */
+  for (let i = 0; i < 2; i++) {
+    try {
+      const m = await tg(env, 'getChatMember', { chat_id: chat.id, user_id: from.id });
+      const ok = !!m && (m.status === 'creator' || m.status === 'administrator');
+      adminMem.set(key, { at: Date.now(), ok });
+      if (adminMem.size > 5000) adminMem.delete(adminMem.keys().next().value);
+      return ok;
+    } catch { /* once more */ }
+  }
+  return false;
 }
 
+/* `env.TG_THREAD` is set for one update only (inTopic): in a group with
+   topics, the answer belongs in the topic the command came from. */
 const say = (env, chatId, text, extra = {}) => tg(env, 'sendMessage', {
   chat_id: chatId, text, parse_mode: 'HTML',
-  link_preview_options: { is_disabled: true }, ...extra,
+  link_preview_options: { is_disabled: true }, ...(env.TG_THREAD ? { message_thread_id: env.TG_THREAD } : {}), ...extra,
 }).catch(() => null);
+const topicOf = msg => (msg && msg.is_topic_message && num(msg.message_thread_id) > 0 ? num(msg.message_thread_id) : 0);
+const inTopic = (ctx, msg) => (topicOf(msg) ? { ...ctx, env: { ...ctx.env, TG_THREAD: topicOf(msg) } } : ctx);
 
-/* Commands arrive as "/setup", "/setup@botname", or "/setup arg". */
+/* Commands arrive as "/setup", "/setup@botname", or "/setup arg". `to` is the
+   bot it was addressed to, when it was. */
 export function command(text) {
-  const m = String(text || '').match(/^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
-  return m ? { cmd: m[1].toLowerCase(), arg: (m[2] || '').trim() } : null;
+  const m = String(text || '').match(/^\/([a-z_]+)(?:@(\w+))?(?:\s+([\s\S]*))?$/i);
+  return m ? { cmd: m[1].toLowerCase(), arg: (m[3] || '').trim(), to: m[2] || '' } : null;
+}
+/* An admin bot receives every message, commands for other bots included:
+   "/stop@OtherBot" from an admin used to stop our alerts, and "/help@OtherBot"
+   got our help. */
+async function forAnother(ctx, c) {
+  if (!c || !c.to) return false;
+  const bot = await me(ctx.env, ctx.store).catch(() => null);
+  return !!(bot && bot.username) && c.to.toLowerCase() !== bot.username.toLowerCase();
 }
 
 export async function handleUpdate(ctx, update) {
@@ -787,14 +832,10 @@ export async function handleUpdate(ctx, update) {
   /* A group that became a supergroup gets a new id; carry the config over. */
   if (msg.migrate_to_chat_id) {
     const g = await getGroup(store, msg.chat.id);
-    if (g) {
-      await putGroup(store, msg.migrate_to_chat_id, { ...g, chatId: msg.migrate_to_chat_id });
-      await removeGroup(store, msg.chat.id);
-      if (g.mint) await addTracking(store, g.mint, g.pool, msg.migrate_to_chat_id);
-      if (isChain(g.chain) && g.token && ctx.evm) {
-        await ctx.evm(g.chain, 'untrack', { token: g.token, chatId: msg.chat.id }).catch(() => null);
-        await ctx.evm(g.chain, 'track', { token: g.token, chatId: msg.migrate_to_chat_id }).catch(() => null);
-      }
+    await moveGroup(store, msg.chat.id, msg.migrate_to_chat_id);
+    if (g && isChain(g.chain) && g.token && ctx.evm) {
+      await ctx.evm(g.chain, 'untrack', { token: g.token, chatId: msg.chat.id }).catch(() => null);
+      await ctx.evm(g.chain, 'track', { token: g.token, chatId: msg.migrate_to_chat_id }).catch(() => null);
     }
     return;
   }
@@ -841,12 +882,14 @@ async function onMembership(ctx, m) {
   }
 }
 
-async function onGroup(ctx, msg) {
+async function onGroup(ctx0, msg) {
+  if (msg.new_chat_members || msg.left_chat_member) return onJoinLeave(ctx0, msg);
+  const ctx = inTopic(ctx0, msg);
   const { env, store } = ctx;
   const chatId = msg.chat.id;
-  if (msg.new_chat_members || msg.left_chat_member) return onJoinLeave(ctx, msg);
   const text = msg.text || msg.caption || '';
   const c = command(text);
+  if (await forAnother(ctx, c)) return;
 
   /* Media becomes the group's buy picture two ways: sent with "/media" as its
      caption, or sent as a reply to the bot's upload prompt (the ⚙️ menu's
@@ -921,8 +964,10 @@ async function onGroup(ctx, msg) {
   if (c.cmd === 'status') {
     const g = await getGroup(store, chatId);
     if (!g) return say(env, chatId, 'Not tracking anything here yet. /setup <code>&lt;contract address&gt;</code>');
+    const feed = await feedState(ctx, g);
     return say(env, chatId,
       `Tracking <b>${tgEsc(g.sym)}</b> on ${tgEsc((CHAINS[g.chain] && CHAINS[g.chain].name) || 'Solana')}\n<code>${tgEsc(g.token || g.mint)}</code>\n`
+      + (feed ? (feed.ok ? '🟢 Buy alerts are running\n' : FEED_DOWN + '\n') : '')
       + `emoji ${tgEsc(g.emoji)} · step $${num(g.step)} · min buy $${num(g.minBuy)} · media ${g.media ? g.media.kind : 'none'}`,
       settingsMarkup());
   }
@@ -938,6 +983,17 @@ async function onGroup(ctx, msg) {
   const g = await getGroup(store, chatId);
   if (!g) return say(env, chatId, 'Run /setup <code>&lt;contract address&gt;</code> first.');
   return groupCommand(ctx, msg, c, g);
+}
+
+/* Is the thing that reads this group's trades reading? Null when it cannot be
+   asked. A quiet token and a dead feed look the same from inside a group, and
+   for days in December they were the second. */
+const FEED_DOWN = '⚠️ Buy alerts are down right now — my trade source is not answering. They start again by themselves.';
+async function feedState(ctx, g) {
+  let s = null;
+  try { s = CHAINS[g.chain] ? (ctx.evm ? await ctx.evm(g.chain, 'status') : null) : (ctx.sol && solPolling(ctx.env) ? await ctx.sol('status') : null); } catch { /* not answering */ }
+  if (!s) return null;
+  return { ok: !!s.okAt && Date.now() - s.okAt < 300_000 };
 }
 
 /* The Launch Kit's group: the one-time code becomes the token, the group is
@@ -1023,12 +1079,10 @@ async function setupToken(ctx, msg, addr, wantChain) {
     const cfg = {
       chatId, mint: addr, pool, chain: 'solana', token: '',
       sym: clean(t.sym, 12), name: clean(t.name, 48),
-      socials: { ...(same && prev.socials || {}), ...socials },
-      emoji: (prev && prev.emoji) || '🟢',
-      step: (prev && prev.step) || 20,
-      minBuy: (prev && prev.minBuy) || 0,
-      media: (same && prev.media) || null,
-      ...(prev && prev.guard ? { guard: prev.guard } : {}),
+      /* a link the admins set themselves wins over the token's own */
+      socials: { ...socials, ...(same && prev.socials || {}) },
+      ...keptChoices(prev, same),
+      ...(topicOf(msg) ? { thread: topicOf(msg) } : {}),
       by: msg.from && msg.from.id, at: Date.now(),
     };
     await putGroup(store, chatId, cfg);
@@ -1040,7 +1094,8 @@ async function setupToken(ctx, msg, addr, wantChain) {
     const sync = polled ? { ok: true } : await resync(ctx);
     const tapTok = { mint: addr, chain: 'solana', sym: cfg.sym, name: cfg.name, img: t.img || '', mcap: t.mcap || 0 };
     const gift = await tapHeadStart(ctx, tapTok);
-    const warn = sync && sync.ok ? '' : `\n\n⚠️ Saved, but the buy feed could not be registered: ${tgEsc(sync && sync.error || 'unknown')}`;
+    const feed = polled ? await feedState(ctx, cfg) : null;
+    const warn = sync && sync.ok ? (feed && !feed.ok ? '\n\n' + FEED_DOWN : '') : `\n\n⚠️ Saved, but the buy feed could not be registered: ${tgEsc(sync && sync.error || 'unknown')}`;
     /* graduation comes from pump.fun's own flag, not from whether a pool
        lookup happened to answer */
     const out = await say(env, chatId,
@@ -1058,11 +1113,11 @@ async function setupToken(ctx, msg, addr, wantChain) {
 async function groupCommand(ctx, msg, c, g) {
   const { env, store } = ctx;
   const chatId = msg.chat.id;
+  /* groups run several bots, and a bare /stop is seen by all of them: one tap
+     more, so stopping another bot does not wipe this one's setup */
   if (c.cmd === 'stop') {
-    await untrackOld(ctx, chatId, g, '');
-    await removeGroup(store, chatId);
-    await resync(ctx);
-    return say(env, chatId, 'Stopped — no more buy alerts here, and the guard is off. /setup <code>&lt;contract address&gt;</code> to start again.');
+    const v = settingsView(g, 'stop');
+    return say(env, chatId, v.text, { reply_markup: { inline_keyboard: v.kb } });
   }
   if (c.cmd === 'welcome') {
     /* Plain text: escaped when sent, so an admin cannot break the caption,
@@ -1075,7 +1130,7 @@ async function groupCommand(ctx, msg, c, g) {
       : 'Welcome message reset to the default.', settingsMarkup());
   }
   if (c.cmd === 'settings') {
-    const v = settingsView(g);
+    const v = settingsView(g, 'main', topicOf(msg));
     return say(env, chatId, v.text, { reply_markup: { inline_keyboard: v.kb } });
   }
   if (c.cmd === 'media') {
@@ -1104,12 +1159,22 @@ async function groupCommand(ctx, msg, c, g) {
   if (c.cmd === 'test') return sendTest(ctx, chatId, g);
 }
 
-async function sendTest(ctx, chatId, g, { whale = false } = {}) {
+/* A test that does not arrive has to say why: the group's own permissions are
+   the usual reason, and only its admins can change them. */
+async function sendTest(ctx, chatId, g, opts = {}) {
+  const note = {};
+  const sent = await sendTestAlert(ctx, chatId, g, { ...opts, note });
+  if (!sent) await say(ctx.env, chatId, '⚠️ Telegram refused the test alert: <code>' + tgEsc(note.why || 'no answer') + '</code>\nCheck what this group lets me send, then try /test again.');
+  else if (note.noMedia) await say(ctx.env, chatId, 'ℹ️ This group does not let me send ' + (note.noMedia === 'photo' ? 'photos' : note.noMedia === 'video' ? 'videos' : 'GIFs')
+    + ', so buys post as text. Make me an admin, or allow media in the group\u2019s permissions, to get the picture back.');
+  return sent;
+}
+async function sendTestAlert(ctx, chatId, g, { whale = false, note = null } = {}) {
   const { env, store } = ctx;
   /* a whale test is a buy a fifth over the group's whale line, so the
      headline, the whale media and the 🐳 reaction all show */
   const wantUsd = whale ? whaleAt(g) * 1.2 : 0;
-  const opts = usd => ({ whale: usd >= whaleAt(g), react: buyReaction({ usd, group: g }) });
+  const opts = usd => ({ whale: usd >= whaleAt(g), react: buyReaction({ usd, group: g }), note });
   if (isChain(g.chain)) {
     const eth = await evmEthUsd();
     const t = await tokenInfo(env, g.token);
@@ -1182,12 +1247,9 @@ async function setupEvm(ctx, msg, addr, want) {
   const cfg = {
     chatId, chain, token: addr, mint: '', pool: '',
     sym: clean(me_ && me_.symbol, 12) || '?', name: clean(me_ && (me_.name || me_.symbol), 48) || 'unknown',
-    socials: { ...(same && prev.socials || {}), ...socials },
-    emoji: (prev && prev.emoji) || '🟢',
-    step: (prev && prev.step) || 20,
-    minBuy: (prev && prev.minBuy) || 0,
-    media: (same && prev.media) || null,
-    ...(prev && prev.guard ? { guard: prev.guard } : {}),
+    socials: { ...socials, ...(same && prev.socials || {}) },
+    ...keptChoices(prev, same),
+    ...(topicOf(msg) ? { thread: topicOf(msg) } : {}),
     by: msg.from && msg.from.id, at: Date.now(),
   };
   await putGroup(store, chatId, cfg);
@@ -1259,7 +1321,7 @@ async function untrackOld(ctx, chatId, prev, key) {
 export async function onEvmBuys(ctx, chain, buys, chatsByToken, ethPrice) {
   const { env, store } = ctx;
   let sent = 0;
-  const stale = [];
+  const stale = [], moved = [];
   const bot = await me(env, store).catch(() => ({ username: '' }));
   for (const b of buys || []) {
     for (const chatId of (chatsByToken && chatsByToken[b.token]) || []) {
@@ -1271,9 +1333,11 @@ export async function onEvmBuys(ctx, chain, buys, chatsByToken, ethPrice) {
       const token = { sym: g.sym, mcap: b.mcap, addr: b.token };
       const { caption, keyboard } = formatBuy({ buy, token, group: g, solUsd: ethPrice, botName: bot.username, env, ad: await alertAd(store) });
       const art = await tokenInfo(env, b.token).catch(() => null);
-      if (await sendAlert(env, store, chatId, g, caption, keyboard,
-        { whale: num(b.usd) >= whaleAt(g), react: buyReaction({ usd: b.usd, group: g }),
-          card: buyCardSpec({ buy, token: { ...token, img: (art && art.img) || '' }, usd: num(b.usd), payWith: 'ETH', whale: num(b.usd) >= whaleAt(g) }) })) {
+      const note = {}, posted = await sendAlert(env, store, chatId, g, caption, keyboard,
+        { note, whale: num(b.usd) >= whaleAt(g), react: buyReaction({ usd: b.usd, group: g }),
+          card: buyCardSpec({ buy, token: { ...token, img: (art && art.img) || '' }, usd: num(b.usd), payWith: 'ETH', whale: num(b.usd) >= whaleAt(g) }) });
+      if (note.movedTo) moved.push({ token: b.token, chatId, to: note.movedTo });
+      if (posted) {
         sent++;
         if (b.ts) {
           const lat = Date.now() / 1000 - b.ts;
@@ -1283,7 +1347,7 @@ export async function onEvmBuys(ctx, chain, buys, chatsByToken, ethPrice) {
       }
     }
   }
-  return { sent, stale };
+  return { sent, stale, moved };
 }
 
 /* ================================================================== shop */
@@ -1444,7 +1508,7 @@ async function trackerMenu(ctx, chatId, uid, messageId = 0) {
   const list = (f && f.list) || [];
   const smart = !!(s && s.smart);
   const text = '👛 <b>Wallet tracker</b>\n\n'
-    + `🧠 Top traders: ${smart ? '✅ following pump.fun\u2019s top 300 by realized profit' : '⬜ off'}\n`
+    + `🧠 Top traders: ${smart ? `✅ following pump.fun\u2019s ${SMART_WATCH} best by profit banked — entries and full exits of 1 SOL or more` : '⬜ off'}\n`
     + (list.length ? list.map(x => `• ${tgEsc(x.label || x.wallet.slice(0, 4) + '…' + x.wallet.slice(-4))} <code>${tgEsc(x.wallet)}</code>`).join('\n') : '• no wallets yet')
     + `\n\nAdd one: <code>/track WALLET name</code> — up to ${MAX_FOLLOWS}. Every buy and sell arrives here with ⚡ Copy buy.`;
   const kb = [
@@ -1467,7 +1531,7 @@ async function trackWallet(ctx, chatId, uid, wallet, label) {
   return say(env, chatId,
     `👛 Tracking <code>${tgEsc(wallet)}</code>${label ? ' as <b>' + tgEsc(clean(label, 24)) + '</b>' : ''}.`
     + (smart ? `\n🧠 That is ${tgEsc(smart.name)}, #${smart.rank} on pump.fun ${tgEsc(smart.when)} by profit banked.` : '')
-    + '\n\nEvery buy and sell arrives here.' + (sync && sync.ok ? '' : '\n\n⚠️ Saved, but the feed did not update yet: ' + tgEsc(sync && sync.error || '')),
+    + (sync && sync.ok ? '\n\nEvery buy and sell arrives here.' : '\n\n⚠️ Saved, but its trades are not reaching me yet: ' + tgEsc(sync && sync.error || 'the feed did not answer')),
     { reply_markup: { inline_keyboard: [[{ text: '👛 My wallets', callback_data: 'trk:menu' }]] } });
 }
 
@@ -1641,7 +1705,7 @@ function mediaOf(msg) {
 const back = [{ text: '« Back', callback_data: 'cfg:main' }];
 const rows = (items, per) => items.reduce((a, x, i) => (i % per ? a[a.length - 1].push(x) : a.push([x]), a), []);
 
-export function settingsView(g, page = 'main') {
+export function settingsView(g, page = 'main', here = null) {
   const sym = tgEsc(g.sym || '?');
   const step = num(g.step) || 20, minBuy = num(g.minBuy);
   const links = ['web', 'x', 'tg'].filter(k => g.socials && okUrl(g.socials[k]))
@@ -1740,11 +1804,14 @@ This also switches the 🛡 Guard off. To track a different token instead, just 
       [{ text: '💵 Min buy', callback_data: 'cfg:min' }, { text: '📊 $ per emoji', callback_data: 'cfg:step' }],
       [{ text: '🧪 Test alert', callback_data: 'cfg:test' }, { text: '🔗 Links', callback_data: 'cfg:links' }],
       [{ text: '🛡 Guard', callback_data: 'cfg:guard' }, { text: '⏹ Stop alerts', callback_data: 'cfg:stop' }],
+      /* only where it would change something: opened in a topic the buys do not go to */
+      ...(here !== null && here !== num(g.thread) ? [[{ text: '📍 Post buys in this topic', callback_data: 'cfg:topic' }]] : []),
     ],
   };
 }
 
-async function onSettings(ctx, q, act) {
+async function onSettings(ctx0, q, act) {
+  const ctx = inTopic(ctx0, q.message), here = topicOf(q.message);
   const { env, store } = ctx;
   const ack = (text, alert = false) => tg(env, 'answerCallbackQuery',
     { callback_query_id: q.id, ...(text ? { text, show_alert: alert } : {}) }).catch(() => {});
@@ -1762,7 +1829,7 @@ async function onSettings(ctx, q, act) {
     g = { ...g, ...patch };
     await putGroup(store, chat.id, g);
     await ack(note);
-    return show(settingsView(g));
+    return show(settingsView(g, 'main', here));
   };
 
   const [what, val] = act.split(':');
@@ -1793,6 +1860,7 @@ async function onSettings(ctx, q, act) {
     await ack(note);
     return show(settingsView(g, 'guard'));
   }
+  if (what === 'topic') return save({ thread: here }, here ? 'Buys post in this topic now' : 'Buys post in the main chat now');
   if (what === 'wmin' && val != null && WHALES[i]) {
     g = { ...g, whaleMin: WHALES[i] };
     await putGroup(store, chat.id, g);
@@ -1852,7 +1920,7 @@ async function onSettings(ctx, q, act) {
       text: 'Stopped — no more buy alerts here, and the guard is off. /setup <code>&lt;contract address&gt;</code> to start again.', parse_mode: 'HTML' }).catch(() => null);
   }
   await ack();
-  return show(settingsView(g, ['emoji', 'min', 'step', 'media', 'links', 'stop', 'guard', 'style', 'whale'].includes(what) ? what : 'main'));
+  return show(settingsView(g, ['emoji', 'min', 'step', 'media', 'links', 'stop', 'guard', 'style', 'whale'].includes(what) ? what : 'main', here));
 }
 
 /* ================================================================= guard */
@@ -2049,17 +2117,20 @@ async function onVerifyAnswer(ctx, q, rest) {
 
 /* One DM from the list (the AudienceDO's sender). Every message carries the
    way out; 'gone' means blocked or deleted, and the list forgets them. */
-export async function sendDm(env, id, html, buttons = [], { unsub = true } = {}) {
+export async function dmResult(env, id, html, buttons = [], { unsub = true } = {}) {
   try {
     await tg(env, 'sendMessage', {
       chat_id: id, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: !unsub },
       /* a mass DM carries Unsubscribe; a tracker alert carries its own way out */
       reply_markup: { inline_keyboard: [...(Array.isArray(buttons) ? buttons : []), ...(unsub ? [[UNSUB]] : [])] },
     });
-    return 'ok';
+    return { r: 'ok' };
   } catch (e) {
-    const d = String(e.description || e.message || '');
-    return /blocked|deactivated|chat not found|user not found|PEER_ID_INVALID/i.test(d) ? 'gone' : 'fail';
+    const why = String(e.description || e.message || '').replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 200);
+    if (/blocked|deactivated|chat not found|user not found|PEER_ID_INVALID|initiate conversation/i.test(why)) return { r: 'gone', why };
+    if (e.code === 429 || /too many requests/i.test(why)) return { r: 'limited', why, after: num(e.params && e.params.retry_after) || 5 };
+    if (/can.t parse|message (text )?is (empty|too long)|BUTTON_|unsupported|URL host|URL is invalid|wrong HTTP URL/i.test(why)) return { r: 'bad', why };
+    return { r: 'fail', why };
   }
 }
 
@@ -2068,7 +2139,7 @@ export async function sendDm(env, id, html, buttons = [], { unsub = true } = {})
    up or not), and Telegram's own title, @username and member count, read
    live — for the first 20, since the free plan allows a Worker invocation 50
    subrequests and each group costs two — and kept for five minutes. */
-let groupListMem = { at: 0, v: null };
+let groupListMem = { at: 0, v: null }, groupLive = new Map();   // id → { at, title, username, type, members, lost }
 export async function groupList(ctx, { fresh = false } = {}) {
   if (!fresh && groupListMem.v && Date.now() - groupListMem.at < 300_000) return groupListMem.v;
   const { env, store } = ctx;
@@ -2078,9 +2149,14 @@ export async function groupList(ctx, { fresh = false } = {}) {
   for (const s of seen) by.set(String(s.id), { id: s.id, seen: s });
   for (const id of ids) by.set(String(id), { ...(by.get(String(id)) || { id: +id }), configured: true });
   const rows = [...by.values()];
-  for (const r of rows) if (r.configured) r.cfg = await getGroup(store, r.id).catch(() => null);
+  const conf = rows.filter(r => r.configured);
+  const cfgs = store.getMany ? await store.getMany(conf.map(r => K.group(r.id))).catch(() => null) : null;
+  for (const [i, r] of conf.entries()) r.cfg = cfgs ? cfgs[i] : await getGroup(store, r.id).catch(() => null);
   const gone = r => !r.configured && r.seen && (r.seen.status === 'left' || r.seen.status === 'kicked');
-  const live = rows.filter(r => !gone(r)).sort((a, b) => (b.configured ? 1 : 0) - (a.configured ? 1 : 0)).slice(0, 20);
+  /* twenty a call, the ones never read or read longest ago first: each press
+     of Refresh reads twenty more, and what was read stays */
+  const seenAt = r => (groupLive.get(String(r.id)) || {}).at || 0;
+  const live = rows.filter(r => !gone(r)).sort((a, b) => seenAt(a) - seenAt(b) || (b.configured ? 1 : 0) - (a.configured ? 1 : 0)).slice(0, 20);
   for (let i = 0; i < live.length; i += 5) {
     await Promise.all(live.slice(i, i + 5).map(async r => {
       try {
@@ -2088,8 +2164,10 @@ export async function groupList(ctx, { fresh = false } = {}) {
         r.title = c.title || ''; r.username = c.username || ''; r.type = c.type || '';
       } catch (e) { if (/not found|kicked|forbidden|bot is not a member/i.test(String(e.description || e.message || ''))) r.lost = true; }
       if (!r.lost) { try { r.members = await tg(env, 'getChatMemberCount', { chat_id: r.id }); } catch { /* unknown */ } }
+      groupLive.set(String(r.id), { at: Date.now(), title: r.title, username: r.username, type: r.type, members: r.members, lost: r.lost });
     }));
   }
+  for (const r of rows) { const m = groupLive.get(String(r.id)); if (m && r.members === undefined && !r.title) Object.assign(r, { title: m.title, username: m.username, type: m.type, members: m.members, lost: m.lost }); }
   const rank = s => (s === 'tracking' ? 0 : s === 'not set up' ? 1 : 2);
   const out = rows.map(r => {
     const s = r.seen || {}, c = r.cfg || null;
@@ -2180,6 +2258,8 @@ async function onPrivate(ctx, msg) {
     await resync(ctx);
     return say(env, msg.chat.id, 'Stopped tracking <code>' + tgEsc(wallet) + '</code>.');
   }
+  /* the operator's console tests a DM by id, and Telegram's apps show nobody theirs */
+  if (c.cmd === 'id') return say(env, msg.chat.id, 'Your Telegram ID: <code>' + num(uid) + '</code>');
   if (c.cmd === 'wallets' || c.cmd === 'tracker') return trackerMenu(ctx, msg.chat.id, uid);
   if (c.cmd === 'start' || c.cmd === 'menu') return sendMenu(ctx, msg.chat.id);
   if (c.cmd === 'help') return sendHelp(ctx, msg.chat.id, 'menu');
@@ -2508,6 +2588,7 @@ export async function tgUpload(env, method, fields, fileField, bytes, filename) 
   if (!j || !j.ok) {
     const e = new Error(method + ': ' + ((j && j.description) || res.status));
     e.description = (j && j.description) || '';
+    e.params = (j && j.parameters) || {};
     throw e;
   }
   return j.result;
@@ -2517,37 +2598,49 @@ export async function tgUpload(env, method, fields, fileField, bytes, filename) 
    and any group can switch it off (⚙️ Settings → 🎨 Style). */
 const wantsCard = (g, m) => !m && g.card !== false;
 
-export async function sendAlert(env, store, chatId, g, caption, keyboard, { whale = false, react = '', card = null } = {}) {
-  const base = { chat_id: chatId, caption, parse_mode: 'HTML', reply_markup: keyboard };
+/* Why Telegram refused an alert decides what happens next, and only one kind of
+   refusal ends a group's setup: the bot is not in the group any more. It used
+   to be any "not enough rights", so a group that lets nobody but admins post
+   pictures lost its token, emoji and captcha on its first alert. */
+const LEFT_GROUP = /kicked|not a member|chat not found|was deleted|deactivated/i;
+const NO_MEDIA = /not enough rights to send (photo|animation|gif|video|media|document)|CHAT_SEND_\w+_FORBIDDEN/i;
+const DEAD_FILE = /wrong file identifier|wrong remote file|failed to get HTTP URL|file is too big|WEBPAGE_MEDIA_EMPTY/i;
+const NO_TOPIC = /message thread not found|TOPIC_(CLOSED|DELETED|ID_INVALID)/i;
+
+export async function sendAlert(env, store, chatId, g, caption, keyboard, { whale = false, react = '', card = null, note = null } = {}) {
+  const at = () => ({ chat_id: chatId, parse_mode: 'HTML', reply_markup: keyboard, ...(g.thread ? { message_thread_id: g.thread } : {}) });
+  const text = () => tg(env, 'sendMessage', { ...at(), text: caption, link_preview_options: { is_disabled: true } });
   const useWhale = !!(whale && g.whaleMedia);
   const m = useWhale ? g.whaleMedia : g.media;
   const png = card && wantsCard(g, m) ? await buyCardPng(env, card) : null;
-  let sent = null;
-  try {
-    if (m && m.kind === 'photo') sent = await tg(env, 'sendPhoto', { ...base, photo: m.id });
-    else if (m && m.kind === 'animation') sent = await tg(env, 'sendAnimation', { ...base, animation: m.id });
-    else if (m && m.kind === 'video') sent = await tg(env, 'sendVideo', { ...base, video: m.id });
-    else if (png) {
-      /* a card that Telegram refuses is the text alert, never a missed buy */
-      sent = await tgUpload(env, 'sendPhoto', base, 'photo', png, 'buy.png').catch(e => {
-        if (/kicked|not a member|chat not found|CHAT_WRITE_FORBIDDEN|deactivated|not enough rights/i.test(String(e.description || e.message || ''))) throw e;
-        return null;
-      });
-      if (!sent) sent = await tg(env, 'sendMessage', { chat_id: chatId, text: caption, parse_mode: 'HTML', reply_markup: keyboard, link_preview_options: { is_disabled: true } });
+  const words = e => String((e && (e.description || e.message)) || '');
+  const post = async () => {
+    const base = { ...at(), caption };
+    if (m && m.kind === 'photo') return tg(env, 'sendPhoto', { ...base, photo: m.id });
+    if (m && m.kind === 'animation') return tg(env, 'sendAnimation', { ...base, animation: m.id });
+    if (m && m.kind === 'video') return tg(env, 'sendVideo', { ...base, video: m.id });
+    if (png) return tgUpload(env, 'sendPhoto', base, 'photo', png, 'buy.png');
+    return text();
+  };
+  let sent = null, plain = !(m || png);
+  /* each refusal is answered once: a moved group, a topic that is gone, and
+     then the alert as text — a picture Telegram will not take is never a
+     missed buy */
+  for (let i = 0; i < 4 && !sent; i++) {
+    try { sent = plain ? await text() : await post(); break; }
+    catch (e) {
+      const d = words(e), to = num(e.params && e.params.migrate_to_chat_id);
+      if (note) note.why = d.replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 200);
+      if (to < 0 && to !== chatId) { g = (await moveGroup(store, chatId, to).catch(() => null)) || g; chatId = to; if (note) note.movedTo = to; continue; }
+      if (LEFT_GROUP.test(d)) { await removeGroup(store, chatId).catch(() => {}); return null; }
+      if (NO_TOPIC.test(d) && g.thread) { g = { ...g, thread: 0 }; await putGroup(store, chatId, g).catch(() => {}); continue; }
+      /* no answer at all may still have been posted: only a drawn card is tried
+         again as text, as before */
+      if (plain || e.code === 429 || (!e.description && !png)) return null;
+      if (m && DEAD_FILE.test(d)) { g = { ...g, ...(useWhale ? { whaleMedia: null } : { media: null }) }; await putGroup(store, chatId, g).catch(() => {}); }
+      if (NO_MEDIA.test(d) && note) note.noMedia = m ? m.kind : 'photo';
+      plain = true;
     }
-    else sent = await tg(env, 'sendMessage', { chat_id: chatId, text: caption, parse_mode: 'HTML', reply_markup: keyboard, link_preview_options: { is_disabled: true } });
-  } catch (e) {
-    const d = String(e.description || e.message || '');
-    /* The group is gone or we were removed: stop trying. */
-    if (/kicked|not a member|chat not found|CHAT_WRITE_FORBIDDEN|deactivated|not enough rights/i.test(d)) {
-      await removeGroup(store, chatId).catch(() => {});
-      return null;
-    }
-    /* A media file id that stopped working: post the text and drop that media. */
-    if (m && /wrong file identifier|failed to get HTTP URL|file is too big|WEBPAGE_MEDIA_EMPTY/i.test(d)) {
-      await putGroup(store, chatId, { ...g, ...(useWhale ? { whaleMedia: null } : { media: null }) }).catch(() => {});
-      sent = await tg(env, 'sendMessage', { chat_id: chatId, text: caption, parse_mode: 'HTML', reply_markup: keyboard, link_preview_options: { is_disabled: true } }).catch(() => null);
-    } else return null;
   }
   /* the big animated reaction, on the buys that earn one; a group that
      limits its reactions simply refuses it, which costs nothing */
@@ -2594,7 +2687,9 @@ export async function onTrade(ctx, payload, solUsd, { wallets = true, buys: with
      [observability]. */
   console.log(JSON.stringify({ ev: wallets ? 'tg-trade' : 'sol-poll', txs: Array.isArray(payload) ? payload.length : 1, buys: buys.length, swaps: w.swaps || 0 }));
   if (!set.size) return { buys: 0, sent: 0, wallets: w };
-  let sent = 0, skipped = 0;
+  /* small: under what the group asked to see; refused: Telegram would not take
+     it, with its last words, so "seven buys, four alerts" explains itself */
+  let sent = 0, skipped = 0, small = 0, refused = 0, why = '';
   const bot = await me(env, store).catch(() => ({ username: '' }));
   for (const buy of buys) {
     if (!fresh(buy.sig)) continue;
@@ -2602,19 +2697,20 @@ export async function onTrade(ctx, payload, solUsd, { wallets = true, buys: with
     try { chats = (await store.get(K.mint(buy.mint))) || []; } catch {}
     if (!chats.length) continue;
     const token = (await tokenInfo(env, buy.mint)) || { mint: buy.mint };
-    const usd = buy.sol * num(solUsd);
+    const usd = buy.usd != null ? num(buy.usd) : buy.sol * num(solUsd);
     const smart = (await smartWallets().catch(() => null))?.get(buy.buyer) || null;
     const caller = (await topCallers(ctx).catch(() => null))?.get(buy.buyer) || null;
     for (const chatId of chats) {
       const g = await getGroup(store, chatId);
       if (!g || g.mint !== buy.mint) continue;
-      if (num(g.minBuy) > 0 && usd < num(g.minBuy)) { skipped++; continue; }
+      if (num(g.minBuy) > 0 && usd < num(g.minBuy)) { small++; continue; }
       if (!allowed(chatId)) { skipped++; continue; }
       const { caption, keyboard } = formatBuy({ buy, token, group: g, solUsd, botName: bot.username, env, ad: await alertAd(store), smart, caller,
         rank: ctx.mapRank ? ctx.mapRank(buy.mint) : null });
+      const note = {};
       if (await sendAlert(env, store, chatId, g, caption, keyboard,
-        { whale: usd >= whaleAt(g), react: buyReaction({ usd, smart, caller, group: g }),
-          card: buyCardSpec({ buy, token, usd, payWith: 'SOL', smart, caller, rank: ctx.mapRank ? ctx.mapRank(buy.mint) : null, whale: usd >= whaleAt(g) }) })) {
+        { note, whale: usd >= whaleAt(g), react: buyReaction({ usd, smart, caller, group: g }),
+          card: buyCardSpec({ buy, token, usd, payWith: buy.pay || 'SOL', smart, caller, rank: ctx.mapRank ? ctx.mapRank(buy.mint) : null, whale: usd >= whaleAt(g) }) })) {
         sent++;
         /* block time to alert posted, in seconds — the number that decides
            whether this feels live next to Bobby; read with wrangler tail */
@@ -2623,10 +2719,10 @@ export async function onTrade(ctx, payload, solUsd, { wallets = true, buys: with
           LAT.push(lat); if (LAT.length > 100) LAT.shift();
           console.log(JSON.stringify({ ev: 'buy-alert', sym: g.sym, latencyS: +lat.toFixed(1) }));
         }
-      }
+      } else { refused++; why = note.why || 'no answer'; }
     }
   }
-  return { buys: buys.length, sent, skipped };
+  return { buys: buys.length, sent, skipped, small, refused, why };
 }
 
 /* ================================================================ status */

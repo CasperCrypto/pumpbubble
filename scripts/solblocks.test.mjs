@@ -8,7 +8,7 @@
    an address's trades no.
    ========================================================================== */
 
-import { asTx, moves, readBlock, scan, plan, charge, BLOCK_MAX, SHARE, SAMPLE_BLOCKS, SAMPLE_EVERY, DAY_REQ } from '../src/solblocks.mjs';
+import { asTx, moves, readBlock, scan, plan, charge, BLOCK_MAX, BLOCK_SPAN, CARRY_SLOTS, SHARE, SAMPLE_BLOCKS, SAMPLE_EVERY, DAY_REQ } from '../src/solblocks.mjs';
 import { Endpoints, watch, units, pace, CU, DAY_BLOCK_CU, BLOCK_BEHIND, BLOCK_IDLE, SLIM_EVERY } from '../src/solwatch.mjs';
 import { parseBuys } from '../src/solbuy.mjs';
 
@@ -54,7 +54,7 @@ console.log('\n  which blocks');
   const two = plan([m(1, 100, 104), m(2, 102, 104)], null, { now: NOW });
   is('two coins share the ones they share', [slots(two), [...two.jobs.get(104)], [...two.jobs.get(101)]], [[101, 102, 103, 104], [vault(1), vault(2)], [vault(1)]]);
   const long = plan([m(1, 100, 400)], null, { now: NOW });
-  is('a long gap: the newest, and what was left is said', [long.jobs.size, slots(long)[0], long.unread], [BLOCK_MAX, 401 - BLOCK_MAX, 300 - BLOCK_MAX]);
+  is('a long gap: the newest, and what was left is said', [long.jobs.size, slots(long)[0], long.unread], [BLOCK_SPAN, 401 - BLOCK_SPAN, 300 - BLOCK_SPAN]);
   const today = '2026-12-22', heavy = { day: today, n: SHARE + 1, by: { [mint(1)]: SHARE + 1 }, at: {} };
   const hot = plan([m(1, 100, 130), m(2, 126, 130)], heavy, { now: NOW });
   is('past its share a coin is sampled, the others are not', [hot.jobs.size, [...hot.sampled], [...hot.jobs.keys()].filter(s => hot.jobs.get(s).has(vault(1))).length], [4, [vault(1)], SAMPLE_BLOCKS]);
@@ -145,6 +145,24 @@ console.log('\n  the watcher on a link like that');
   w.slot += 25; for (let k = 0; k < 15; k++) trade(5, 'b' + k, 2, 1 + (k % 3), k + 1);
   const got = await poll();
   is('a burst: the ten biggest, in order, and the rest counted', [got.length, w.r.skipped, got.includes('b14'), got.includes('b0')], [10, 5, true, false]);
+  /* a neighbour's long poll left a gap wider than one poll can read (live, 2026-12-23) */
+  w.slot += 70; trade(11, 'far', 6, 55);
+  is('further back than one poll reads: not yet, and said', [await poll(), w.r.diag.blocks, w.r.diag.blocksLeft > 0, st.owe[vault(11)]], [[], BLOCK_MAX, true, '-6']);
+  w.slot += 5;
+  const found = await poll();
+  is('the next one carries on from there and finds it', [found, st.todo.length, Object.keys(st.owe).length], [['far'], 0, 0]);
+  w.slot += 5; is('once', [await poll(), n('getBlock')], [[], 0]);
+  w.slot += 70; trade(12, 'first', 6, 60); await poll();
+  w.slot += 10; trade(12, 'second', 4, 2);
+  const both = await poll(); w.slot += 5; both.push(...await poll());
+  is('a second buy while the first is still owed: both, in two looks', both, ['second', 'first']);
+  w.slot += 70; trade(13, 'round', 6, 60); await poll();
+  w.slot += 10; w.bal[13] += 6; w.chain.set(w.slot - 2, [swap(13, 'back', -6, -1)]);
+  const back = await poll(); w.slot += 5; back.push(...await poll());
+  is('sold straight back: the buy is still found', back, ['round']);
+  w.slot += 90; trade(14, 'lost', 6, 80); await poll();
+  w.slot += CARRY_SLOTS + 50; await poll();
+  is('too long ago to be news: let go, and counted', [w.r.txs.length, st.todo.length, w.r.diag.blocksLost > 0], [0, 0, true]);
   is('what it cost is counted, by coin', [st.blk.n > 0, st.blk.by[mint(7)] > 0, st.cu.n % CU.getMultipleAccounts], [true, true, 0]);
   is('the link is in nothing that is stored', /SECRETKEY/.test(JSON.stringify([st, disk])), false);
 }

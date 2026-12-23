@@ -26,6 +26,12 @@ const LAMPORTS = 1e9;
    ten cents at any price SOL has traded at. */
 export const MIN_SOL = 0.0005;
 
+/* The other money a buy is paid in: wrapped SOL is SOL, and a dollar
+   stablecoin is dollars. */
+const WSOL = 'So11111111111111111111111111111111111111112';
+const STABLES = { EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'USDC', Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'USDT' };
+const MIN_USD = 0.05;
+
 const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 
 /* Account keys come in two shapes depending on encoding — plain strings, or
@@ -60,6 +66,11 @@ export function signers(tx) {
   return out;
 }
 
+const uiAmount = e => {
+  const ui = e.uiTokenAmount || {};
+  return ui.uiAmount != null ? num(ui.uiAmount) : num(ui.amount) / Math.pow(10, num(ui.decimals));
+};
+
 /* Per-owner token balance for one mint, before and after, in UI units. An
    owner can hold the same mint in several token accounts (an ATA and a
    leftover), so balances are summed per owner rather than read per account. */
@@ -67,10 +78,7 @@ function ownerBalances(entries, mint) {
   const out = new Map();
   for (const e of entries || []) {
     if (!e || e.mint !== mint || !e.owner) continue;
-    const ui = e.uiTokenAmount || {};
-    const amt = ui.uiAmount != null ? num(ui.uiAmount)
-      : num(ui.amount) / Math.pow(10, num(ui.decimals));
-    out.set(e.owner, (out.get(e.owner) || 0) + amt);
+    out.set(e.owner, (out.get(e.owner) || 0) + uiAmount(e));
   }
   return out;
 }
@@ -89,6 +97,13 @@ function decimalsOf(entries, mint) {
    a purchase. Each buy:
 
      { mint, buyer, sol, tokens, decimals, newHolder, sig, slot, blockTime }
+
+   and, when it was paid in dollars, `pay` ('USDC' / 'USDT'), `paid` and `usd`.
+   Counting the native SOL alone read those wrong in two ways (found 2026-12-23
+   against live trades): a buy with USDC was missed, or — by a new holder, whose
+   token account costs 0.002 SOL to open — posted as a twenty-cent buy; and a
+   wallet that keeps wrapped SOL was missed the same way. A buy paid with some
+   other token is left out: nothing in the balances says what it was worth.
 
    `sol` is what left the buyer's wallet net of the network fee when the buyer
    also paid it — the fee is the chain's, not the token's. `newHolder` means the
@@ -140,15 +155,27 @@ export function parseBuys(tx, tracked) {
     const preL = num((meta.preBalances || [])[idx]);
     const postL = num((meta.postBalances || [])[idx]);
     let lamports = preL - postL - (paidFee ? fee : 0);
-    const sol = lamports / LAMPORTS;
+    /* every other token of the buyer's this transaction moved */
+    const spent = new Map();
+    for (const [list, k] of [[meta.preTokenBalances, 1], [meta.postTokenBalances, -1]]) {
+      for (const e of list || []) {
+        if (!e || e.owner !== buyer || e.mint === mint) continue;
+        spent.set(e.mint, (spent.get(e.mint) || 0) + k * uiAmount(e));
+      }
+    }
+    const sol = lamports / LAMPORTS + (spent.get(WSOL) || 0);
+    const stable = Object.keys(STABLES).find(m => (spent.get(m) || 0) >= MIN_USD) || '';
 
-    /* No SOL out means no purchase — a transfer in, an airdrop, a claim. */
-    if (!(sol >= MIN_SOL)) continue;
+    /* Nothing paid means no purchase — a transfer in, an airdrop, a claim. */
+    if (!stable && !(sol >= MIN_SOL)) continue;
+    if (!stable && [...spent].some(([m, d]) => m !== WSOL && !STABLES[m] && d > 0)) continue;
+    const dollars = stable ? spent.get(stable) : 0;
 
     out.push({
       mint,
       buyer,
-      sol,
+      sol: stable ? 0 : sol,
+      ...(stable ? { pay: STABLES[stable], paid: dollars, usd: dollars } : {}),
       tokens: gained,
       decimals: decimalsOf(meta.postTokenBalances, mint) || decimalsOf(meta.preTokenBalances, mint),
       newHolder: !(pre.get(buyer) > 0),
@@ -168,7 +195,6 @@ export function parseBuys(tx, tracked) {
    while SOL goes up is a sell. A transaction that moved more than one token
    for the wallet (a multi-hop, a token-for-token swap) is left out rather than
    guessed at: the alert would have to invent which leg the SOL paid for. */
-const WSOL = 'So11111111111111111111111111111111111111112';
 export function parseWalletSwaps(tx, wallets) {
   if (!tx || !tx.meta || tx.meta.err) return [];
   const meta = tx.meta;

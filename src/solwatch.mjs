@@ -59,7 +59,7 @@
 
 import { tfetch } from './tfetch.mjs';
 import { poolAccounts, holds, raydiumVault } from './solata.mjs';
-import { NOT_IN_PLAN, BLOCK_MAX, BLOCK_LOW, BLOCK_TRIES, DAY_REQ, readBlock, scan, plan, charge } from './solblocks.mjs';
+import { NOT_IN_PLAN, BLOCK_MAX, BLOCK_LOW, BLOCK_TRIES, CARRY_SLOTS, DAY_REQ, readBlock, scan, plan, charge } from './solblocks.mjs';
 
 export const RPCS = [
   'https://api.mainnet-beta.solana.com',
@@ -619,7 +619,7 @@ export function units(b64) {
    Answers like poll(), plus the next `st` and `failed`, the error when the
    balances were read but what moved was not; a throw carries `st` too. */
 export async function watch(list, st0, eps, { now = Date.now(), seen = null, retry = [], fetcher = fetch } = {}) {
-  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, sl: {}, todo: [], blk: null, cu: null, ...(st0 || {}) };
+  const st = { cur: {}, bal: {}, first: {}, vaults: {}, due: {}, lane: {}, sl: {}, todo: [], owe: {}, blk: null, cu: null, ...(st0 || {}) };
   const tokens = [...new Map((list || []).filter(t => t && t.mint).map(t => [String(t.mint), { mint: String(t.mint), pool: String(t.pool || '') }])).values()];
   const viaBlocks = eps.byBlocks(now);
   const slim = overPace(st.cu, now, viaBlocks ? DAY_BLOCK_CU : DAY_CU);
@@ -722,42 +722,59 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
   };
   /* An endpoint that lists no trades: the blocks between an account's two
      balance reads hold whatever moved it (src/solblocks.mjs). */
-  let todo = viaBlocks ? [] : st.todo, blk = st.blk;
+  let todo = viaBlocks ? [] : st.todo, owe = viaBlocks ? {} : st.owe, blk = st.blk;
   if (viaBlocks) {
     out.diag.mode = 'blocks';
     const mintOf = new Map(tokens.flatMap(t => (vaults[t.mint] ? vaults[t.mint].a : []).map(a => [a, t.mint])));
     const p = plan(moved.map(a => ({ acct: a, mint: mintOf.get(a), from: sl[a] || at[a] - BLOCK_MAX, to: at[a] })), blk, { now, slim, spent: blocksSpent(st.cu, now) });
-    const tries = new Map();
-    for (const x of st.todo) { const mine = x.a.filter(a => mintOf.has(a)); if (mine.length) { tries.set(x.s, x.n); p.jobs.set(x.s, new Set([...(p.jobs.get(x.s) || []), ...mine])); } }
+    /* what an earlier poll had no room for, or could not get, with the part of
+       the move it still has to explain */
+    const tries = new Map(), carried = new Set(), newest = Math.max(0, ...Object.values(at));
+    let lost = p.unread;
+    for (const x of st.todo) {
+      const mine = x.a.filter(a => mintOf.has(a) && !p.sampled.has(a));
+      if (!mine.length) continue;
+      if (newest && x.s < newest - CARRY_SLOTS) { lost++; continue; }
+      tries.set(x.s, x.n); mine.forEach(a => carried.add(a));
+      p.jobs.set(x.s, new Set([...(p.jobs.get(x.s) || []), ...mine]));
+    }
     blk = p.state;
     if (p.jobs.size) {
-      const left = new Map(moved.filter(a => !p.sampled.has(a)).map(a => [a, units(fresh[a]) - units(bal[a])]));
+      const delta = a => (moved.includes(a) ? units(fresh[a]) - units(bal[a]) : 0n);
+      const left = new Map(moved.filter(a => !p.sampled.has(a)).map(a => [a, delta(a)]));
+      for (const a of carried) {
+        const sum = delta(a) + (st.owe[a] === undefined ? 0n : BigInt(st.owe[a]));
+        /* nothing to add up to (a buy then a sale of the same size): simply read */
+        if (sum === 0n) left.delete(a); else left.set(a, sum);
+      }
       /* a coin whose pools hold fewer tokens than before was bought */
       const net = new Map();
-      for (const a of moved) net.set(mintOf.get(a), (net.get(mintOf.get(a)) || 0n) + units(fresh[a]) - units(bal[a]));
+      for (const a of moved) net.set(mintOf.get(a), (net.get(mintOf.get(a)) || 0n) + delta(a));
       /* accounts found by asking may be big holders' own: there a buy can come
          to nothing in the sum, so any that fell counts */
-      const prio = new Set([...p.jobs.values()].flatMap(x => [...x]).filter(a => !left.has(a) || (vaults[mintOf.get(a)].held ? left.get(a) < 0n : net.get(mintOf.get(a)) < 0n)));
+      const prio = new Set([...p.jobs.values()].flatMap(x => [...x]).filter(a => carried.has(a) || !left.has(a) || (vaults[mintOf.get(a)].held ? left.get(a) < 0n : net.get(mintOf.get(a)) < 0n)));
       try {
         const r = await scan(viaBlocks, p.jobs, left, mintOf, { fetcher, wait: eps.wait, used: Math.round(cu / CU.getMultipleAccounts), prio, low: slim ? 0 : BLOCK_LOW });
         cu += CU.getMultipleAccounts * r.asked;
         const who = [...new Set([...p.jobs.values()].flatMap(x => [...x]).map(a => mintOf.get(a)))];
         blk = charge(blk, r.asked, who);
-        for (const [s, a] of r.missed) { const n = (tries.get(s) || 0) + 1; if (n < BLOCK_TRIES) todo.push({ s, a, n }); }
+        for (const [s, a] of r.missed) { const n = (tries.get(s) || 0) + 1; if (n < BLOCK_TRIES) todo.push({ s, a, n }); else lost++; }
+        for (const [s, a] of r.rest) todo.push({ s, a, n: tries.get(s) || 0 });
+        for (const a of new Set(todo.flatMap(x => x.a))) if (left.get(a)) owe[a] = String(left.get(a));
         const hits = r.hits.filter(h => !(seen && seen.has(h.tx.transaction.signatures[0])));
         /* the alerts are requests of this same alarm: the biggest buys, in order */
         const room = Math.min(max, Math.max(3, Math.floor((44 - r.asked) / 2)));
         const kept = new Set(hits.slice().sort((a, b) => b.sol - a.sol).slice(0, room));
         out.txs = hits.filter(h => kept.has(h)).map(h => h.tx);
         out.skipped += hits.length - out.txs.length;
-        Object.assign(out.diag, { blocks: r.read, blocksLeft: r.unread + p.unread, sampled: p.sampled.size });
+        Object.assign(out.diag, { blocks: r.read, blocksLeft: r.unread, blocksLost: lost, sampled: p.sampled.size });
         if (r.last) out.diag.warn = String(r.last.message || r.last).slice(0, 120);
       } catch (e) {
         cu += CU.getMultipleAccounts * (e.asked || 0);
         if (NOT_IN_PLAN.test(e.message)) eps.refuse(viaBlocks, 'getBlock'); else eps.errs.set(viaBlocks, { err: String(e.message || e).slice(0, 120), at: now, lim: !!e.limited });
-        out.failed = e; todo = st.todo;
+        out.failed = e; todo = st.todo; owe = st.owe;
       }
-    } else out.diag.blocksLeft = p.unread;
+    } else Object.assign(out.diag, { blocksLeft: 0, blocksLost: lost });
     /* read, sampled or passed over: this move is dealt with. The other way of
        reading starts from here if it is ever used again. */
     if (!out.failed) for (const a of moved) { bal[a] = fresh[a]; sl[a] = at[a]; first[a] = Math.floor(now / 1000); delete cur[a]; delete due[a]; }
@@ -790,5 +807,5 @@ export async function watch(list, st0, eps, { now = Date.now(), seen = null, ret
     }
     for (const t of slow) lane[t.mint] = now;
   }
-  return { ...out, st: { cur, bal, first, vaults, due, lane, sl, todo, blk, unread, cu: spend(st.cu, cu, now) } };
+  return { ...out, st: { cur, bal, first, vaults, due, lane, sl, todo, owe, blk, unread, cu: spend(st.cu, cu, now) } };
 }

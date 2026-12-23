@@ -28,6 +28,7 @@
 export const BATCH = 25;           // messages per tick, under Telegram's ~30/s
 export const MAX_FOLLOWS = 10;     // wallets one person can track
 export const TICK_MS = 1100;
+export const TRIES_DM = 4;         // how often one person is tried again after Telegram said "too many requests"
 
 export const UNSUB = { text: '🔕 Unsubscribe', callback_data: 'unsub' };
 export const RECENT = 300;         // the newest subscribers, kept in order for the console
@@ -56,6 +57,16 @@ export function cleanSeg(seg) {
   if (seg.days && +seg.days > 0) out.days = Math.min(3650, Math.floor(+seg.days));
   return Object.keys(out).length ? out : null;
 }
+
+/* What sending one message came to. A sender may answer with the bare word or
+   with { r, why, after }:
+     ok       delivered
+     gone     blocked the bot, deleted the account, never pressed Start: forgotten
+     limited  Telegram asked for a pause of `after` seconds: tried again later
+     bad      the message itself is refused (its formatting, its button), so it
+              would be refused for everybody
+     fail     anything else, for this person alone */
+const result = x => (typeof x === 'string' ? { r: x } : x && x.r ? x : { r: 'fail' });
 
 /* Telegram names are typed by their owners: no control characters, no
    direction overrides, nothing long. The console escapes them as well. */
@@ -279,6 +290,10 @@ export class Audience {
   /* for one delivery: who to tell about which wallet */
   async route(wallets) {
     const by = {};
+    /* when a delivery about a followed wallet last arrived, for the console:
+       a tracker whose feed has stopped looks exactly like quiet wallets.
+       Noted at most every ten minutes. */
+    if ((wallets || []).length && Date.now() - (this.heard || 0) > 600_000) { this.heard = Date.now(); await this.s.put('heard', this.heard); }
     for (const w of [...new Set(wallets || [])]) {
       const fans = (await this.s.get('f:' + w)) || [];
       if (!fans.length) continue;
@@ -302,6 +317,12 @@ export class Audience {
   }
 
   async job() { return (await this.s.get('job')) || null; }
+
+  /* What the wallet tracker and the call alerts are doing, in counts. */
+  async tracker() {
+    const n = async prefix => (await this.s.list({ prefix, limit: 1000 })).size;
+    return { ok: true, wallets: await n('f:'), traders: await n('sm:'), calls: await n('cf:'), heardAt: (await this.s.get('heard')) || 0 };
+  }
 
   /* One send at a time; the DO's alarm drives it. */
   /* how many a segment reaches, read off the records themselves */
@@ -339,37 +360,50 @@ export class Audience {
     return { ok: true, job: j };
   }
 
-  /* One tick: the next batch. `send(id, html, buttons)` resolves 'ok',
-     'gone' (blocked the bot, deleted their account — forgotten, which is what
-     they asked for) or 'fail'. Returns whether there is more to do. */
+  /* One tick: the next batch. Whoever Telegram asked us to wait for goes first,
+     then the list. Returns whether there is more to do, and how long to wait
+     before it (0: the usual tick). A message Telegram refuses for what it says
+     stops the send there and then: it would be refused for everybody, and a job
+     that ran on to "0 sent of 106" told the operator nothing. */
   async step(send) {
     const j = await this.job();
     if (!j || j.status !== 'sending') return { more: false };
+    const again = Array.isArray(j.again) ? j.again : [];
+    const due = again.splice(0, BATCH).map(([id, n]) => ({ id, n }));
     /* a segment skips the people it does not name: read on until a batch of
        the ones it does, or the end of the list (a bounded number of pages a
        tick, so one tick never reads a huge list whole) */
-    const keys = [];
-    let end = false;
-    for (let pages = 0; keys.length < BATCH && pages < 40; pages++) {
+    for (let pages = 0; !j.end && due.length < BATCH && pages < 40; pages++) {
       const opt = { prefix: 'u:', limit: BATCH };
       if (j.cursor) opt.startAfter = j.cursor;
       const page = await this.s.list(opt);
+      let took = 0;
       for (const [k, r] of page) {
-        if (keys.length >= BATCH) break;
+        if (due.length >= BATCH) break;
+        took++;
         j.cursor = k;
-        if (segMatch(j.seg, r || {}, j.at0 || Date.now())) keys.push(k);
+        if (segMatch(j.seg, r || {}, j.at0 || Date.now())) due.push({ id: +k.slice(2), n: 0 });
       }
-      if (page.size < BATCH) { end = true; break; }
+      if (page.size < BATCH && took === page.size) { j.end = true; break; }
     }
-    const res = await Promise.all(keys.map(k => send(+k.slice(2), j.html, j.buttons).catch(() => 'fail')));
-    for (let i = 0; i < keys.length; i++) {
-      if (res[i] === 'ok') j.sent++;
-      else if (res[i] === 'gone') { j.gone++; await this.purge(+keys[i].slice(2)); }
+    const res = await Promise.all(due.map(d => Promise.resolve().then(() => send(d.id, j.html, j.buttons)).then(result, e => ({ r: 'fail', why: String((e && e.message) || e) }))));
+    let after = 0;
+    const tried = [];
+    for (let i = 0; i < due.length; i++) {
+      const { r, why, after: a } = res[i], { id, n } = due[i];
+      if (r === 'ok') j.sent++;
+      else if (r === 'gone') { j.gone++; await this.purge(id); }
+      else if (r === 'limited' && n + 1 < TRIES_DM) { tried.push([id, n + 1]); after = Math.max(after, +a || 5); }
       else j.failed++;
+      if (why && r !== 'ok' && r !== 'gone') j.why = String(why).slice(0, 200);
+      if (r === 'bad') j.bad = (j.bad || 0) + 1;
     }
-    if (end && keys.length < BATCH) { j.status = 'done'; j.doneAt = Date.now(); }
+    j.again = tried.concat(again);
+    /* refused for what it says, and nobody has had it: stop */
+    if (j.bad && !j.sent) { j.status = 'refused'; j.doneAt = Date.now(); j.again = []; }
+    else if (j.end && !j.again.length) { j.status = 'done'; j.doneAt = Date.now(); }
     await this.s.put('job', j);
-    return { more: j.status === 'sending', job: j };
+    return { more: j.status === 'sending', wait: after ? Math.min(60, after) * 1000 : 0, job: j };
   }
 
   /* ------------------------------------------------------- the fan-out queue */
@@ -393,11 +427,16 @@ export class Audience {
     if (!entry) return { more: false };
     const [k, q] = entry;
     const batch = q.uids.slice(q.i, q.i + BATCH);
-    const res = await Promise.all(batch.map(id => send(id, q.html, q.buttons).catch(() => 'fail')));
-    for (let n = 0; n < batch.length; n++) if (res[n] === 'gone') await this.purge(batch[n]);
+    const res = await Promise.all(batch.map(id => Promise.resolve().then(() => send(id, q.html, q.buttons)).then(result, () => ({ r: 'fail' }))));
+    let after = 0;
     q.i += batch.length;
+    for (let n = 0; n < batch.length; n++) {
+      if (res[n].r === 'gone') await this.purge(batch[n]);
+      /* asked to wait: at the end of this alert's own line, once */
+      if (res[n].r === 'limited') { after = Math.max(after, +res[n].after || 5); if (!(q.late || []).includes(batch[n])) { (q.late = q.late || []).push(batch[n]); q.uids.push(batch[n]); } }
+    }
     if (q.i >= q.uids.length) await this.s.delete(k); else await this.s.put(k, q);
-    return { more: await this.hasQueue() };
+    return { more: await this.hasQueue(), wait: after ? Math.min(60, after) * 1000 : 0 };
   }
 }
 
@@ -440,6 +479,7 @@ export async function audienceOp(a, b = {}) {
     case 'callFans': return { ok: true, list: await a.callFans() };
     case 'wallets': return { ok: true, list: await a.wallets() };
     case 'route': return a.route(b.wallets);
+    case 'tracker': return a.tracker();
     case 'fanout': return { ...(await a.enqueue({ uids: b.uids, html: b.html, buttons: b.buttons })), wake: 200 };
     default: return { ok: true, count: await a.count(), job: await a.job() };
   }

@@ -73,7 +73,7 @@ import { creds as xCreds, KEY as XBOT_KEY, topMovers, build as buildPost } from 
 import {
   enabled as tgEnabled, webhookSecret as tgWebhookSecret, handleUpdate as tgUpdate,
   onTrade as tgTrade, ensureWebhook as tgEnsure, status as tgStatus, broadcast as tgBroadcast, notifyPaid as tgNotifyPaid, tokenLinks as tgTokenLinks, setChannel as tgSetChannel,
-  syncHelius as tgSyncHelius, groupList as tgGroups, sendDm as tgSendDm, tracked as tgTracked,
+  syncHelius as tgSyncHelius, groupList as tgGroups, dmResult as tgDmResult, tracked as tgTracked,
 } from './tgbot.mjs';
 import { leads as outreachLeads } from './outreach.mjs';
 import { deliveryAuth as heliusAuth } from './helius.mjs';
@@ -1268,6 +1268,8 @@ async function tgStatusFull(ctx) {
       st.audience = { count: a.count || 0, today: byDay[today] || 0, d7: since(6), d30: since(29),
         captcha: (sx.bySrc || {}).v || 0, groupsBrought: Object.keys(sx.byVia || {}).length };
     }
+    const t = await ctx.audience('tracker').catch(() => null);
+    if (t && t.ok) st.tracker = { wallets: t.wallets || 0, traders: t.traders || 0, calls: t.calls || 0, heardAt: t.heardAt || 0 };
   }
   return st;
 }
@@ -2861,7 +2863,7 @@ export async function handle(req, ctx) {
               treasury: ctx.env.TREASURY_WALLET || '',
             },
             traffic, feeds,
-            alerts: ctx.sol ? await ctx.sol('status').then(s => ({ tokens: s.tokens || 0, okAt: s.okAt || 0, own: s.own || '', rpc: s.rpc || '', err: s.errAt > (s.okAt || 0) ? s.err : '',
+            alerts: ctx.sol ? await ctx.sol('status').then(s => ({ tokens: s.tokens || 0, small: s.small || 0, refused: s.refused || 0, refusedWhy: String(s.refusedWhy || '').slice(0, 160), okAt: s.okAt || 0, own: s.own || '', rpc: s.rpc || '', err: s.errAt > (s.okAt || 0) ? s.err : '',
               found: s.last && s.last.found, sent: s.sent || 0, blocks: !!(s.last && s.last.mode === 'blocks'), endpoints: s.eps || {} })).catch(() => null) : null,
             switches: { now: await loadSwitches(ctx.store), options: SWITCHES,
               paused: Object.fromEntries(['nasdaq-screener', 'nasdaq-calendar', 'coinpaprika'].map(g => [g, gateState(g)])) },
@@ -3126,15 +3128,28 @@ export async function handle(req, ctx) {
            button and Unsubscribe the send would carry */
         if (action === 'dm.test') {
           if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
-          const id = Math.floor(+body.id);
-          if (!(id > 0)) return json({ ok: false, error: 'put a Telegram user id — the number in the list — in the test box' }, 400);
           const html = String(body.text || '').slice(0, 3500);
           if (!html.trim()) return json({ ok: false, error: 'write the message first' }, 400);
+          /* an id, or an @username of someone on the list: Telegram's apps show
+             nobody their own id, so asking for only that was a dead end */
+          const who = String(body.id || '').trim();
+          let id = /^\d{3,15}$/.test(who) ? +who : 0, name = '';
+          if (ctx.audience && who) {
+            const hit = ((await ctx.audience('search', { q: who, limit: 200 }).catch(() => null)) || {}).rows || [];
+            const u = id ? hit.find(x => x.id === id) : hit.find(x => String(x.user || '').toLowerCase() === who.replace(/^@/, '').toLowerCase());
+            if (u) { id = u.id; name = u.user ? '@' + u.user : u.name || ''; }
+          }
+          if (!id) return json({ ok: false, error: who ? who + ' is not on the DM list. Open the bot in Telegram, press Start, then test again.'
+            : 'put your Telegram @username or id in the box first' }, 400);
           const bt = String(body.buttonText || '').trim().slice(0, 40), bu = String(body.buttonUrl || '').trim();
-          const buttons = bt && /^https:\/\/[^\s"'<>]{4,300}$/i.test(bu) ? [[{ text: bt, url: bu }]] : [];
-          const r = await tgSendDm(ctx.env, id, html, buttons);
-          return r === 'ok' ? json({ ok: true })
-            : json({ ok: false, error: r === 'gone' ? 'that person has not pressed Start or has blocked the bot' : 'Telegram refused the message — check the HTML tags' }, 400);
+          if (bt && !/^https:\/\/[^\s"'<>]{4,300}$/i.test(bu)) return json({ ok: false, error: 'the button needs a full link that starts with https://' }, 400);
+          const r = await tgDmResult(ctx.env, id, html, bt ? [[{ text: bt, url: bu }]] : []);
+          const to = name || 'id ' + id;
+          return r.r === 'ok' ? json({ ok: true, to })
+            : json({ ok: false, error: r.r === 'gone' ? (/blocked/i.test(r.why) ? to + ' has blocked the bot. Unblock it in Telegram, press Start, then test again.'
+              : /deactivated/i.test(r.why) ? 'that Telegram account no longer exists' : to + ' has not pressed Start on the bot. Open it in Telegram, press Start, then test again.')
+              : r.r === 'bad' ? 'Telegram cannot read this message, so nobody would get it: ' + r.why
+              : r.r === 'limited' ? 'Telegram asked the bot to slow down — try again in ' + r.after + ' seconds' : 'Telegram refused it: ' + r.why }, 400);
         }
         /* every group the bot is in, set up or not, and the ones it left */
         /* projects worth inviting to the bot: graduated, alive, linking a
@@ -3162,7 +3177,8 @@ export async function handle(req, ctx) {
           if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
           const html = String(body.text || '').slice(0, 3500);
           const bt = String(body.buttonText || '').trim().slice(0, 40), bu = String(body.buttonUrl || '').trim();
-          const buttons = bt && /^https:\/\/[^\s"'<>]{4,300}$/i.test(bu) ? [[{ text: bt, url: bu }]] : [];
+          if (bt && !/^https:\/\/[^\s"'<>]{4,300}$/i.test(bu)) return json({ ok: false, error: 'the button needs a full link that starts with https://' }, 400);
+          const buttons = bt ? [[{ text: bt, url: bu }]] : [];
           return json(await ctx.audience('start', { html, buttons, label: 'console', seg: body.seg || null }));
         }
         /* the public smart-money channel the tracker posts top traders' buys to */
@@ -3429,12 +3445,20 @@ export async function handle(req, ctx) {
       if (ctx.sol && st.enabled && solPolling(ctx.env)) {
         const s = await ctx.sol('status').catch(() => null);
         if (s && s.ok) sol = { tokens: s.tokens || 0, lastReadS: s.okAt ? Math.round((Date.now() - s.okAt) / 1000) : null,
-          rpc: s.rpc || '', polls: s.polls, txs: s.txs, buys: s.buys, sent: s.sent, skipped: s.skipped, listReadS: s.listAt ? Math.round((Date.now() - s.listAt) / 1000) : null,
+          rpc: s.rpc || '', polls: s.polls, txs: s.txs, buys: s.buys, sent: s.sent, skipped: s.skipped, small: s.small || 0, refused: s.refused || 0, refusedWhy: s.refusedWhy || '', listReadS: s.listAt ? Math.round((Date.now() - s.listAt) / 1000) : null,
           error: s.errAt && s.errAt > (s.okAt || 0) ? s.err : '',
           last: s.last || null, cursors: s.cursors || 0, cuToday: s.cuToday || 0, endpoints: s.eps || {},
           warn: s.warnAt && Date.now() - s.warnAt < 600_000 ? s.warn : '' };
       }
-      tgStatusMem = { at: Date.now(), v: { ok: true, enabled: !!st.enabled, groups: st.groups || 0, subscribers: st.subscribers || 0, mints: st.mints || 0, sol, evm,
+      /* the wallet tracker: how many wallets, who follows the top traders and
+         callers, whether Helius still holds its webhook, and when it last
+         delivered — a feed that stopped looks like quiet wallets otherwise */
+      const hx = st.helius || {};
+      const tracker = st.tracker ? { wallets: st.tracker.wallets, traders: st.tracker.traders, calls: st.tracker.calls,
+        lastTradeS: st.tracker.heardAt ? Math.round((Date.now() - st.tracker.heardAt) / 1000) : null,
+        feed: hx.exists ? 'ok' : hx.error ? 'error' : hx.configured ? 'none' : 'no key', addresses: hx.addresses || 0,
+        error: String(hx.error || '').replace(/api-key=[\w-]+/g, 'api-key=…').slice(0, 160) } : null;
+      tgStatusMem = { at: Date.now(), v: { ok: true, enabled: !!st.enabled, groups: st.groups || 0, subscribers: st.subscribers || 0, mints: st.mints || 0, sol, evm, tracker,
         profile: st.profile ? { ok: st.profile.ok, photo: st.profile.photo } : null,
         /* whether Telegram can reach us — never the URL's secret or the token */
         webhook: st.telegram ? (st.telegram.error ? { ok: false, error: String(st.telegram.error).slice(0, 160) }

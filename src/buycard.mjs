@@ -54,7 +54,7 @@ export function buyCardSpec({ buy, token, usd, payWith = 'SOL', smart = null, ca
   else if (caller) { tag = 'TOP KOL BUY'; line = '#' + num(caller.rank) + ' caller on pump.fun this week' + (caller.hit2 != null ? ' · ' + Math.round(num(caller.hit2) * 100) + '% of calls hit 2×' : ''); }
   return {
     sym: String((token && token.sym) || '').slice(0, 16), img: (token && (token.img || token.rawImg)) || '',
-    usd: num(usd), paid: num(buy && buy.sol), payWith, tokens: num(buy && buy.tokens),
+    usd: num(usd), paid: num(buy && (buy.pay ? buy.paid : buy.sol)), payWith, tokens: num(buy && buy.tokens),
     mcap: num(token && token.mcap), pos, tag, line, rank: num(rank) || 0, whale: !!whale,
   };
 }

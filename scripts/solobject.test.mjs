@@ -29,7 +29,7 @@ const MINT = 'So1MintAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', POOL = 'So1PooqBBBB
 const BUYER = 'So1BuyerDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD';
 let clock = Date.now();
 const realNow = Date.now; Date.now = () => clock;
-let bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0; const used = [];
+let muted = '', bal = 1000, sigs = [], refuse = false, busy = false, sent = [], rpc = 0; const used = [];
 /* a free plan that lists no trades and serves blocks (Chainstack, 2026-12-22) */
 let blocksOnly = false, slot = 1000; const blocks = new Map(), asked = [];
 const b64 = n => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
@@ -43,6 +43,7 @@ globalThis.fetch = async (url, init = {}) => {
   const u = String(url && url.url || url);
   if (u.includes('api.telegram.org')) {
     const method = u.split('/').pop();
+    if (/^send/.test(method) && muted) return new Response(JSON.stringify({ ok: false, error_code: 400, description: muted }), { status: 400 });
     if (/^send/.test(method)) sent.push({ method, body: String(init.body || '') });
     return new Response(JSON.stringify({ ok: true, result: method === 'getMe' ? { username: 'pumpbubblebot', id: 1 } : { message_id: sent.length } }));
   }
@@ -152,6 +153,34 @@ console.log('\n  the operator\'s own link');
   blocksOnly = false;
   await ask({ op: 'setRpc', url: '' });
   ok('and it can be removed', !(await ask({ op: 'status' })).own);
+}
+
+console.log('\n  why a buy was not posted');
+{
+  const ask = async b => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: JSON.stringify(b) }))).json();
+  const s0 = await ask({ op: 'status' }); await poll(); await poll();
+  muted = 'Bad Request: not enough rights to send text messages to the chat'; buy('sigMuted'); await poll(); await poll(); muted = '';
+  const s1 = await ask({ op: 'status' });
+  ok('Telegram refused it: counted, in its words', (s1.refused || 0) === (s0.refused || 0) + 1 && /not enough rights/.test(s1.refusedWhy) && s1.sent === s0.sent, JSON.stringify([s0.refused, s1.refused, s1.refusedWhy, s0.sent, s1.sent]));
+}
+
+console.log('\n  a mass DM whose alarm was lost');
+{
+  const { AudienceDO } = await import('../worker/index.js');
+  const kv2 = new Map(); let at = null;
+  const st = { get: async k => structuredClone(kv2.get(k)), put: async (k, v) => { kv2.set(k, structuredClone(v)); }, delete: async k => kv2.delete(k), getAlarm: async () => at, setAlarm: async t => { at = t; },
+    list: async ({ prefix = '', limit = 1e9, startAfter = '' } = {}) => new Map([...kv2].filter(([k]) => k.startsWith(prefix) && k > startAfter).sort(([a], [b]) => (a < b ? -1 : 1)).slice(0, limit)) };
+  const A = () => new AudienceDO({ storage: st }, env);
+  const ask = async b => (await A().fetch(new Request('https://a/', { method: 'POST', body: JSON.stringify(b) }))).json();
+  await ask({ op: 'add', id: 7, src: 'start' }); await ask({ op: 'start', html: 'hi' });
+  ok('a send sets the alarm', at > clock, at);
+  at = clock - 3600_000; await ask({ op: 'status' });
+  ok('an hour overdue: looking at it starts it again', at > clock, at - clock);
+  const n0 = sent.length; await quiet(() => A().alarm());
+  const j = (await ask({ op: 'status' })).job;
+  ok('and it goes out, once', sent.length === n0 + 1 && j.status === 'done' && j.sent === 1, JSON.stringify(j));
+  at = null; await ask({ op: 'status' });
+  ok('a finished one wakes nothing', at === null);
 }
 
 Date.now = realNow;

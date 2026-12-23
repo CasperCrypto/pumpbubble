@@ -71,6 +71,24 @@ console.log('\nparser — what counts as a buy');
   const [b] = parseBuys(buyTx({ held: 500 }), new Set([MINT]));
   is('existing holder when some were held before', b && b.newHolder, false);
 }
+/* what it was paid in (live trades, 2026-12-23) */
+{
+  const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', WSOL = 'So11111111111111111111111111111111111111112';
+  const other = (tx, mint, pre, post) => { const e = v => ({ ...bal(BUYER, v), mint }); if (pre) tx.meta.preTokenBalances.push(e(pre)); if (post) tx.meta.postTokenBalances.push(e(post)); return tx; };
+  const one = tx => parseBuys(tx, new Set([MINT]))[0];
+  let b = one(other(buyTx({ spent: 0 }), USDC, 620, 120));
+  is('a buy paid in USDC is a buy', b && [b.pay, b.paid, b.usd, b.sol].join(), 'USDC,500,500,0');
+  b = one(other(buyTx({ spent: 0.00204 }), USDC, 500, 0));
+  is('and not the twenty cents a new token account costs', b && [b.pay, b.usd].join(), 'USDC,500');
+  const c = formatBuy({ buy: b, token: { sym: 'BP', mint: MINT }, group: { mint: MINT, sym: 'BP' }, solUsd: 120, botName: 'x' }).caption;
+  is('the alert says USDC, once', /USDC<\/b> 500/.test(c) && !/\$0|SOL/.test(c), true);
+  b = one(other(buyTx({ spent: 0 }), WSOL, 3, 1.5));
+  near('wrapped SOL is SOL', b && b.sol, 1.5, 1e-9);
+  b = one(other(buyTx({ spent: 5 }), WSOL, 0, 4));
+  near('SOL wrapped and left over was not spent', b && b.sol, 1, 1e-6);
+  is('paid with another token: left out, not priced at the rent', parseBuys(other(buyTx({ spent: 0.00204 }), OTHER, 900, 100), new Set([MINT])).length, 0);
+  is('receiving USDC as well is no payment', parseBuys(other(buyTx({ spent: 0 }), USDC, 0, 50), new Set([MINT])).length, 0);
+}
 is('a failed transaction is not a buy', parseBuys(buyTx({ err: { InstructionError: [0, 'Custom'] } }), new Set([MINT])).length, 0);
 is('an untracked mint is ignored', parseBuys(buyTx(), new Set([OTHER])).length, 0);
 is('no tracked mints, no work', parseBuys(buyTx(), new Set()).length, 0);
@@ -341,8 +359,8 @@ is('fmtQty big', fmtQty(11453237.88), '11,453,237.88');
 is('fmtQty small', fmtQty(0.00001234), '0.00001234');
 is('fmtUsd', fmtUsd(3917), '$3,917');
 is('fmtUsd M', fmtUsd(2_450_000), '$2.45M');
-is('command bare', JSON.stringify(command('/setup')), JSON.stringify({ cmd: 'setup', arg: '' }));
-is('command with bot suffix and arg', JSON.stringify(command('/setup@pumpbubblebot ' + MINT)), JSON.stringify({ cmd: 'setup', arg: MINT }));
+is('command bare', JSON.stringify(command('/setup')), JSON.stringify({ cmd: 'setup', arg: '', to: '' }));
+is('command with bot suffix and arg', JSON.stringify(command('/setup@pumpbubblebot ' + MINT)), JSON.stringify({ cmd: 'setup', arg: MINT, to: 'pumpbubblebot' }));
 is('command case-insensitive', command('/SETUP x').cmd, 'setup');
 is('not a command', command('hello /setup'), null);
 is('helius key from HELIUS_KEY', heliusKey({ HELIUS_KEY: 'k1' }), 'k1');

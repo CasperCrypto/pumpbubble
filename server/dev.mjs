@@ -25,7 +25,8 @@ import { LiqBook } from '../src/liqmap.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { altGateways } from '../src/core.mjs';
 import { etfTick } from '../src/etfflows.mjs';
-import { Audience, memoryStorage as audienceStorage, audienceOp } from '../src/audience.mjs';
+import { Audience, memoryStorage as audienceStorage, audienceOp, TICK_MS } from '../src/audience.mjs';
+import { dmResult } from '../src/tgbot.mjs';
 
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = +(process.env.PORT || 8787);
@@ -72,6 +73,10 @@ const env = {
   /* the console, at ADMIN_PATH with ADMIN_PASS — off unless both are set */
   ADMIN_PATH: real(process.env.ADMIN_PATH) || '',
   ADMIN_PASS: real(process.env.ADMIN_PASS) || '',
+  /* the bot. Nothing here sets a webhook, so a token of a test bot is safe;
+     never the live one's, or its groups hear from this machine */
+  TG_BOT_TOKEN: real(process.env.TG_BOT_TOKEN) || '',
+  PUBLIC_ORIGIN: 'https://pumpbubble.fun',
 };
 const usingPublicRpc = !real(process.env.SOLANA_RPC);
 
@@ -83,10 +88,15 @@ const ctx = {
   /* the group guard, in memory — production keeps one Durable Object per group */
   guard: memoryGuard(),
   /* the bot's DM list and group history, in memory — production keeps them in
-     the AudienceDO. A send is not paced here: there is no bot to send with. */
+     the AudienceDO, whose alarm is a timer here. */
   audience: (() => {
     const a = new Audience(audienceStorage());
-    return async (op, b = {}) => { const r = await audienceOp(a, { ...b, op }); delete r.wake; return r; };
+    const tick = async () => {
+      const j = await a.job(), sending = j && j.status === 'sending';
+      const r = await (sending ? a.step((id, h, b) => dmResult(env, id, h, b)) : a.drain((id, h, b) => dmResult(env, id, h, b, { unsub: false })));
+      if (r.more || await a.hasQueue()) setTimeout(tick, Math.max(TICK_MS, r.wait || 0));
+    };
+    return async (op, b = {}) => { const r = await audienceOp(a, { ...b, op }); if (r.wake != null && env.TG_BOT_TOKEN) setTimeout(tick, r.wake); delete r.wake; return r; };
   })(),
   /* the callers' watcher, in memory — production keeps it in a Durable Object */
   callers: withKols(memoryCallers(), callersHttp()),

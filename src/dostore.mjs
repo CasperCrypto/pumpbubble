@@ -62,6 +62,29 @@ export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = (
       mem.set(key, { at: now(), v: clone(v) });
       return clone(v);
     },
+    /* Several of the object's keys in one request: every read is a request of
+       the invocation's fifty, and the console lists every group there is. While
+       the object is out of reach they come from KV's older copy, marked as such,
+       without asking it again for each one. */
+    async getMany(keys) {
+      const need = keys.filter(k => inObject(k) && !(mem.get(k) && now() - mem.get(k).at < ttl));
+      if (need.length > 1) {
+        try {
+          const r = await call({ op: 'many', keys: need });
+          need.forEach((k, i) => { if (r.rows[i] && r.rows[i].has) { stale.delete(k); mem.set(k, { at: now(), v: clone(r.rows[i].v ?? null) }); } });
+        } catch (e) {
+          down.at = now(); down.err = String(e && e.message || e).slice(0, 160);
+          const old = new Map();
+          for (const k of need) { stale.set(k, now()); old.set(k, clone(await base.get(k))); }
+          const out = [];
+          for (const k of keys) out.push(old.has(k) ? old.get(k) : await this.get(k));
+          return out;
+        }
+      }
+      const out = [];
+      for (const k of keys) out.push(await this.get(k));
+      return out;
+    },
     async put(key, value, opts = {}) {
       if (!inObject(key)) return base.put(key, value, opts);
       const st = stale.get(key);
@@ -88,6 +111,14 @@ export class StoreDO {
       const e = await s.get(b.key);
       if (e === undefined) return Response.json({ has: false });
       return Response.json({ has: true, v: e.exp && e.exp < Date.now() ? null : e.v });
+    }
+    if (b && b.op === 'many' && Array.isArray(b.keys)) {
+      const rows = [];
+      for (const k of b.keys.slice(0, 500)) {
+        const e = await s.get(String(k));
+        rows.push(e === undefined ? { has: false } : { has: true, v: e.exp && e.exp < Date.now() ? null : e.v });
+      }
+      return Response.json({ rows });
     }
     if (b && b.op === 'put' && typeof b.key === 'string') {
       await s.put(b.key, { v: b.v ?? null, exp: +b.exp || 0 });

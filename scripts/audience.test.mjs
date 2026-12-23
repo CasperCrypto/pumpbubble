@@ -9,7 +9,7 @@
    The sponsored DM carries only the token and is marked as sponsored.
    ========================================================================== */
 
-import { Audience, memoryStorage, BATCH, sponsoredDm, audienceOp, segMatch, cleanSeg } from '../src/audience.mjs';
+import { Audience, memoryStorage, BATCH, TRIES_DM, sponsoredDm, audienceOp, segMatch, cleanSeg } from '../src/audience.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -53,6 +53,48 @@ console.log('\nthe send');
   await a.cancel();
   is('cancel stops it', (await a.job()).status, 'cancelled');
   is('a cancelled send does no more', (await a.step(send)).more, false);
+}
+
+console.log('\nwhen Telegram says no');
+{
+  const list = async n => { const a = new Audience(memoryStorage()); for (let i = 1; i <= n; i++) await a.add(i); await a.start({ html: 'hi' }); return a; };
+  let a = await list(60), tries = 0;
+  let r = await a.step(async () => { tries++; return { r: 'bad', why: "Bad Request: can't parse entities" }; });
+  is('a message it cannot read stops after one batch', [r.more, tries, r.job.status].join(), [false, BATCH, 'refused'].join());
+  is('and the reason is kept for the console', /parse entities/.test(r.job.why), true);
+  is('nobody is forgotten for it', await a.count(), 60);
+
+  a = await list(3); const got = []; let first = true;
+  const slow = async id => { if (id === 2 && first) { first = false; return { r: 'limited', why: 'Too Many Requests: retry after 7', after: 7 }; } got.push(id); return { r: 'ok' }; };
+  r = await a.step(slow);
+  is('asked to slow down: the next tick waits as long as it said', [r.more, r.wait, r.job.sent].join(), [true, 7000, 2].join());
+  r = await a.step(slow);
+  is('then that person gets it, once', [got.join(''), r.job.status, r.job.sent, r.job.failed].join(), ['132', 'done', 3, 0].join());
+
+  a = await list(1); let n = 0;
+  do { r = await a.step(async () => ({ r: 'limited', after: 1 })); n++; } while (r.more && n < 20);
+  is('not for ever', [n, r.job.failed, r.job.status].join(), [TRIES_DM, 1, 'done'].join());
+
+  a = await list(2);
+  r = await a.step(async id => (id === 1 ? { r: 'ok' } : { r: 'fail', why: 'Bad Request: something' }));
+  is('one refusal among deliveries is one failure', [r.job.sent, r.job.failed, r.job.status, r.job.why].join(), [1, 1, 'done', 'Bad Request: something'].join());
+
+  a = new Audience(memoryStorage()); await a.add(9); await a.enqueue({ uids: [9], html: 'x' });
+  let m = 0; const once = async () => (m++ ? { r: 'ok' } : { r: 'limited', after: 3 });
+  r = await a.drain(once); is('an alert waits as well', [r.more, r.wait].join(), [true, 3000].join());
+  r = await a.drain(once); is('and is sent', [r.more, m].join(), [false, 2].join());
+}
+
+console.log('\nwhat the tracker is doing');
+{
+  const a = new Audience(memoryStorage());
+  const W = 'So11111111111111111111111111111111111111112';
+  await a.follow(1, W, 'x').catch(() => null);
+  const t0 = await a.tracker();
+  is('nothing heard yet is zero, not a time', t0.heardAt, 0);
+  await a.route([W]);
+  const t = await a.tracker();
+  is('a delivery is noted', t.heardAt > 0 && t.wallets === t0.wallets, true);
 }
 
 console.log('\nthe fan-out queue');

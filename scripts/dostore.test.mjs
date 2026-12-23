@@ -143,5 +143,23 @@ console.log('\nwhen the object comes back');
   ok('the refusal lasts a couple of minutes, not forever', ok2);
 }
 
+console.log('\nseveral at once');
+{
+  let t = 0;
+  const base = kv({ 'tg:group:-1': { sym: 'KV1' }, 'tg:group:-2': { sym: 'KV2' }, 'tg:group:-3': { sym: 'KV3' } });
+  const ob = object();
+  ob.data.set('tg:group:-1', { v: { sym: 'A' }, exp: 0 }); ob.data.set('tg:group:-2', { v: null, exp: 0 });
+  const s = objectStore(base, ob.call, { now: () => t });
+  const r = await s.getMany(['tg:group:-1', 'tg:group:-2', 'tg:group:-3', 'tg:group:-4']);
+  ok('each as a read of its own would answer: the object, a deletion, KV, nothing', JSON.stringify(r) === JSON.stringify([{ sym: 'A' }, null, { sym: 'KV3' }, null]), JSON.stringify(r));
+  const c = ob.calls; await s.getMany(['tg:group:-1', 'tg:group:-2', 'tg:group:-3', 'tg:group:-4']);
+  ok('and kept like one', ob.calls === c);
+  t = 60_000; ob.down(); const c2 = ob.calls;
+  const old = await s.getMany(['tg:group:-1', 'tg:group:-3']);
+  ok('out of reach: KV\'s copies, after asking once', old[0].sym === 'KV1' && ob.calls === c2 + 1 && !!s.outage(), ob.calls - c2);
+  ob.up(); let threw = false; try { await s.put('tg:group:-1', { sym: 'KV1', x: 1 }); } catch { threw = true; }
+  ok('and nothing is saved over the real one from them', threw && ob.data.get('tg:group:-1').v.sym === 'A');
+}
+
 console.log(`\n  ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
