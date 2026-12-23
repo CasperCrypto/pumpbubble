@@ -50,6 +50,7 @@ console.log('\nadd');
   is('adds a resolved token', r.ok && r.row.sym, 'T1');
   is('starts at zero taps', r.row.taps, 0);
   is('adding it again returns the row, not an error', a.add(tok(1), '2.2.2.2', T0).existed, true);
+  is('a ticker with its own dollar sign does not get two', a.add(tok(50, { sym: '$JOBLESS' }), '4.4.4.4', T0).row.sym, 'JOBLESS');
   is('refuses junk', a.add({ mint: 'nope' }, '1.1.1.1', T0).ok, false);
   is('refuses nothing', a.add(null, '1.1.1.1', T0).ok, false);
   for (let i = 2; i <= ADD_PER_IP_DAY; i++) a.add(tok(i), '1.1.1.1', T0);

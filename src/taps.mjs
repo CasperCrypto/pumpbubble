@@ -101,6 +101,8 @@ export const levelOf = n => { let l = 1; while (l < LEVELS.length && n >= LEVELS
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const ADJ = ['Shiny', 'Fuzzy', 'Turbo', 'Sleepy', 'Cosmic', 'Salty', 'Neon', 'Lucky', 'Bouncy', 'Frosty', 'Golden', 'Sneaky', 'Jolly', 'Mighty', 'Fizzy', 'Swift', 'Brave', 'Cheeky', 'Electric', 'Velvet', 'Rapid', 'Sunny', 'Spicy', 'Wavy'];
 const WHO = ['Otter', 'Panda', 'Fox', 'Koala', 'Shark', 'Goose', 'Frog', 'Tiger', 'Whale', 'Penguin', 'Falcon', 'Hamster', 'Lynx', 'Octopus', 'Badger', 'Moose', 'Rabbit', 'Turtle', 'Puffin', 'Raccoon', 'Gecko', 'Dolphin', 'Bison', 'Corgi'];
+/* some tickers carry their own dollar sign, and the page writes one in front */
+const symOf = v => String(v || '').replace(/^\$+/, '').slice(0, 12) || '?';
 export const nameOf = pid => { const h = hash('n' + pid); return ADJ[h % ADJ.length] + ' ' + WHO[(h >>> 8) % WHO.length] + ' ' + (10 + (h >>> 16) % 90); };
 
 /* What a score written at `since` is worth at `now`. */
@@ -177,7 +179,7 @@ export class Arena {
       mint: String(tok.mint || ''),
       addr: String(tok.addr || ''),
       chain: String(tok.chain || (tok.mint ? 'solana' : '')),
-      sym: String(tok.sym || '?').slice(0, 12),
+      sym: symOf(tok.sym),
       name: String(tok.name || tok.sym || '').slice(0, 48),
       img: typeof tok.img === 'string' ? tok.img.slice(0, 400) : '',
       mcap: +tok.mcap || 0,
@@ -201,7 +203,7 @@ export class Arena {
       this.tokens[key] = {
         key, mint: String(tok.mint || ''), addr: String(tok.addr || ''),
         chain: String(tok.chain || (tok.mint ? 'solana' : '')),
-        sym: String(tok.sym || '?').slice(0, 12), name: String(tok.name || tok.sym || '').slice(0, 48),
+        sym: symOf(tok.sym), name: String(tok.name || tok.sym || '').slice(0, 48),
         img: typeof tok.img === 'string' ? tok.img.slice(0, 400) : '', mcap: +tok.mcap || 0,
         added: now, score: 0, since: now, total: 0, lastTap: 0, goldSince: 0, adSince: 0,
       };
@@ -228,7 +230,7 @@ export class Arena {
       if (Object.keys(this.tokens).length >= MAX_TOKENS) break;
       this.tokens[key] = {
         key, mint: String(tok.mint || ''), addr: String(tok.addr || ''), chain: String(tok.chain || (tok.mint ? 'solana' : '')),
-        sym: String(tok.sym || '?').slice(0, 12), name: String(tok.name || tok.sym || '').slice(0, 48),
+        sym: symOf(tok.sym), name: String(tok.name || tok.sym || '').slice(0, 48),
         img: typeof tok.img === 'string' ? tok.img.slice(0, 400) : '', mcap: +tok.mcap || 0,
         added: now, score: 0, since: now, total: 0, lastTap: 0, goldSince: 0, adSince: 0, home: now,
       };
@@ -261,10 +263,10 @@ export class Arena {
     const rows = Object.values(this.tokens).filter(t => t.rd === was && t.rn > 0).sort((a, b) => b.rn - a.rn || a.added - b.added);
     const top = rows.find(t => t.rn >= CROWN_TAPS && (t.rp || []).length >= CROWN_PEOPLE) || null;
     if (top) {
-      this.crown = { key: top.key, sym: top.sym, taps: Math.round(top.rn), people: top.rp.length, until: roundEnds(now) };
+      this.crown = { key: top.key, sym: symOf(top.sym), taps: Math.round(top.rn), people: top.rp.length, until: roundEnds(now) };
       this._event(now, 'crown', top.key);
     }
-    this.last = { round: was, rows: rows.slice(0, 10).map(t => ({ key: t.key, sym: t.sym, n: Math.round(t.rn), people: (t.rp || []).length })), crown: this.crown };
+    this.last = { round: was, rows: rows.slice(0, 10).map(t => ({ key: t.key, sym: symOf(t.sym), n: Math.round(t.rn), people: (t.rp || []).length })), crown: this.crown };
   }
   _seat(t) { if (t.rd !== this.round) { t.rd = this.round; t.rn = 0; t.rp = []; t.who = {}; } }
   _luck(p, first) { return first ? 6 + Math.floor(this.rnd() * 10) : 20 + Math.floor(this.rnd() * 41); }
@@ -374,7 +376,7 @@ export class Arena {
   _row(t, now) {
     const on = t.rd === this.round;
     return {
-      key: t.key, mint: t.mint, addr: t.addr, chain: t.chain, sym: t.sym, name: t.name, img: t.img,
+      key: t.key, mint: t.mint, addr: t.addr, chain: t.chain, sym: symOf(t.sym), name: t.name, img: t.img,
       mcap: t.mcap, added: t.added, lastTap: t.lastTap,
       taps: Math.round(decayed(t.score, t.since, now)),
       tapsTotal: t.total,
@@ -459,9 +461,9 @@ export class Arena {
     const t = this.tokens[key], f = fromKey ? this.tokens[fromKey] : null;
     if (!t) return;
     this.events.push({
-      at, kind, key, sym: t.sym,
+      at, kind, key, sym: symOf(t.sym),
       taps: Math.round(decayed(t.score, t.since, at)),
-      ...(f ? { from: f.sym, fromKey: f.key } : {}), ...more,
+      ...(f ? { from: symOf(f.sym), fromKey: f.key } : {}), ...more,
     });
     if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
   }

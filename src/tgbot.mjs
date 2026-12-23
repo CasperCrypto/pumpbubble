@@ -2824,7 +2824,7 @@ const configs = async (store, ids) => (!ids.length ? [] : store.getMany ? store.
 
 /* ---------------------------------------------- Tap wars and offers, to groups */
 const newsKb = (env, botName, kind, sym, key, evm) => {
-  const S = '$' + clean(sym, 12), bot = p => (botName ? 'https://t.me/' + botName + '?start=' + p : site(env) + '/');
+  const S = '$' + clean(String(sym || '').replace(/^\$+/, ''), 12), bot = p => (botName ? 'https://t.me/' + botName + '?start=' + p : site(env) + '/');
   const tap = { text: `👆 Tap for ${S} — free`, url: tapUrl(env, evm ? { addr: key } : { mint: key }) };
   const gold = { text: `⚡ Make ${S} gold — from $${BOOST_TIERS.spark.usd}`, url: bot('boost_' + key) };
   return { inline_keyboard: kind === 'boost' ? [[gold], [tap]] : kind === 'ad' ? [[{ text: '📣 Get a map ad', url: bot('ads') }], [tap]]

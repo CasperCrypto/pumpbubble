@@ -27,6 +27,7 @@ console.log('\n  the words');
   is('the daily line: taps, place, gap, prize', tapLine(ST(), M(2)), '👆 <b>Tap wars:</b> 126 taps, #2, 14 behind $C1. The most taps by 18:00 UTC tomorrow wins a free ad slot for a day.');
   ok('no taps yet: only the prize', /^👆 <b>Tap wars:<\/b> The most taps/.test(tapLine(ST(), M(3))));
   ok('the winner is told so', /you won the round with 340 taps/.test(tapLine(ST({ round: { crown: { key: M(2), sym: 'C2', taps: 340 } } }), M(2))));
+  ok('one dollar sign, not two', /Make \$JOBLESS gold/.test(remindText('boost', '$JOBLESS')));
   is('no arena, no line', tapLine(null, M(1)), '');
   for (const k of ['taps', 'boost', 'ad']) ok('a reminder says how to switch it off: ' + k, /\/settings/.test(remindText(k, 'C1', ST(), M(1))));
   ok('prices are the shop’s', /from \$9/.test(remindText('boost', 'C1')) && /\$49/.test(remindText('ad', 'C1')));

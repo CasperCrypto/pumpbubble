@@ -30,7 +30,7 @@ const clean = (s, max = 12) => String(s == null ? '' : s).replace(/[<>&"'`\u0000
 const n0 = v => Math.round(+v || 0).toLocaleString('en-US');
 const people = n => n0(n) + (n === 1 ? ' person' : ' people');
 const taps = n => n0(n) + (Math.round(n) === 1 ? ' tap' : ' taps');
-const said = s => { const c = clean(s); return c && !offensive(c) ? '$' + c : ''; };     // a name we would not print is not printed
+const said = s => { const c = clean(String(s || '').replace(/^\$+/, '')); return c && !offensive(c) ? '$' + c : ''; };     // a name we would not print is not printed
 const OFF = '\n\n<i>One post every few days at most. Admins can turn these off in /settings.</i>';
 const PRIZE = `The most taps by ${ROUND_HOUR}:00 UTC tomorrow wins a free ad slot for a day`;
 
@@ -94,7 +94,7 @@ export function planAlerts(events, st, groups, last, now) {
 
 /* the post a member can put on X after a win */
 export function tapTweet(sym, key, origin, won = '') {
-  const c = clean(sym), tag = /^[A-Za-z][A-Za-z0-9]{0,9}$/.test(c) ? '$' + c : c;
+  const c = clean(String(sym || '').replace(/^\$+/, '')), tag = /^[A-Za-z][A-Za-z0-9]{0,9}$/.test(c) ? '$' + c : c;
   return 'https://x.com/intent/post?text=' + encodeURIComponent(won ? `${tag} ${won} in Tap wars on @pumpbubblefun. Keep it there:` : `Tap for ${tag} in Tap wars on @pumpbubblefun, it's free:`)
     + '&url=' + encodeURIComponent(origin + '/?source=taps&pin=' + key);
 }

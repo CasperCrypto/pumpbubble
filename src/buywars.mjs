@@ -42,7 +42,7 @@ export function rankWars(coins, by, { hidden = new Set() } = {}) {
     const t = c && by.get(c.mint), s = t && t.stats24h;
     if (!s || seen.has(c.mint) || hidden.has(c.mint)) continue;
     seen.add(c.mint);
-    const sym = clean(t.symbol || c.sym, 12);
+    const sym = clean(String(t.symbol || c.sym || '').replace(/^\$+/, ''), 12);
     if (!sym || offensive(sym) || !has(s.numNetBuyers) || +s.numNetBuyers < WAR_BUYERS) continue;
     rows.push({ mint: c.mint, sym, name: offensive(t.name) ? '' : clean(t.name, 40), img: /^https:\/\/[^\s"'<>]{4,400}$/.test(t.icon || '') ? t.icon : '',
       buyers: Math.round(+s.numNetBuyers), buys: has(s.numBuys) ? Math.round(+s.numBuys) : null, vol: has(s.buyVolume) ? Math.round(+s.buyVolume) : null,
