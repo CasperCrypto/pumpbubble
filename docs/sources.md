@@ -10,12 +10,13 @@ free terms require an on-page credit is not used.
 |---|---|---|
 | Congress trades (House and Senate) | [CongressInvests API](https://congressinvests.com/), built from the [House Clerk](https://disclosures-clerk.house.gov/FinancialDisclosure) and [Senate eFD](https://efdsearch.senate.gov/) Periodic Transaction Reports | 100 calls a day keyless, no attribution asked; "for informational and research purposes"; no use of the records for commercial solicitation or advertising |
 | Trump and ~40 cabinet officials' trades | [Open Cabinet](https://open-cabinet.org/) ([GitHub](https://github.com/tbrown034/open-cabinet), MIT), parsed from the [Office of Government Ethics](https://www.oge.gov/)' OGE 278-T reports | the filings are US government works, no copyright (17 U.S.C. 105); the code is MIT |
-| Company insiders' trades and stakes | [SEC EDGAR](https://www.sec.gov/edgar/search/), Form 4 | public domain; a declared User-Agent and at most 10 requests a second ([fair access](https://www.sec.gov/os/accessing-edgar-data)) |
+| Company insiders' trades and stakes, planned sales, new stakes over 5% | [SEC EDGAR](https://www.sec.gov/edgar/search/), Forms 4 and 144 and Schedule 13D, from its list of filings as they are accepted (`src/wire.mjs`) | public domain; a declared User-Agent and at most 10 requests a second ([fair access](https://www.sec.gov/os/accessing-edgar-data)) |
 | Company CIK numbers | the SEC's [company_tickers.json](https://www.sec.gov/files/company_tickers.json) | public domain |
 | Stock prices (stakes now, moves since a trade) | Yahoo Finance's chart endpoint, as `src/stockwin.mjs` already uses | keyless |
-| Big funds' quarterly holdings (BlackRock, State Street, Fidelity, Berkshire, ARK, Citadel…) | [SEC EDGAR](https://www.sec.gov/edgar/search/), Form 13F-HR information tables (`src/bigmoney.mjs`) | public domain; same fair-access rules as Form 4 |
-| Strategy's bitcoin purchases | SEC EDGAR, Strategy's weekly Form 8-K (items 7.01/8.01, "BTC Update") | public domain |
-| Bitcoin's price for the treasury row | Yahoo Finance's chart endpoint (`BTC-USD`) | keyless |
+| Big funds' quarterly holdings (33 managers: BlackRock, Berkshire, Thiel Macro, Carl Icahn, Nvidia, Saudi Arabia's PIF, Harvard…) | [SEC EDGAR](https://www.sec.gov/edgar/search/), Form 13F-HR information tables (`src/bigmoney.mjs`) | public domain; same fair-access rules as Form 4 |
+| Coins held by companies (Strategy, BitMine, Strive, DeFi Development, Forward Industries, SharpLink, Bit Digital, Upexi) | SEC EDGAR, their Forms 8-K | public domain |
+| El Salvador's bitcoin | the government's own page of its wallets, `bitcoin.gob.sv`; [mempool.space](https://mempool.space/) serves the same list when it is down | an official publication; mempool.space's API is open, rate-limited, asked at most every ten minutes |
+| Bitcoin, ether and solana prices for the reserve rows | Yahoo Finance's chart endpoint (`BTC-USD`, `ETH-USD`, `SOL-USD`) | keyless |
 
 **The law on Congress reports**: financial disclosure reports may not be used for a commercial
 purpose other than by news and communications media for dissemination to the general public
@@ -26,7 +27,10 @@ that way.
 link wherever the data is shown, and it answered the Worker 429 on its first call); Quiver Quant and
 Unusual Whales (they sell this data, and copying their pages breaks their terms); OpenInsider and
 SECForm4 (front-ends over the same SEC filings, read here directly); the House Clerk's PTR PDFs
-directly (they are encrypted PDFs with CID fonts — possible later, not needed while the API works).
+directly (they are encrypted PDFs with CID fonts — possible later, not needed while the API works);
+wallets said to belong to a famous person (a name attached to an address does not prove whose it
+is, and a wrong one would put a trade in a real person's name); companies whose filings state no
+count of their coins in a form that can be read (Twenty One, Trump Media, GameStop, MARA).
 
 ## pump.fun tab while pump.fun refuses servers (`src/jupfeed.mjs`)
 

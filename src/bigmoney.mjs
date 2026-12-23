@@ -48,8 +48,48 @@ export const MANAGERS = [
   { cik: 1536411, name: 'Duquesne (Druckenmiller)' },
   { cik: 1595888, name: 'Jane Street' },
   { cik: 1273087, name: 'Millennium' },
+  /* 2026-12-23, asked for as "more insiders, important people": each CIK read
+     off EDGAR that day, each with a Q3 2026 filing. Greenlight and Chanos no
+     longer file; Al Warda (Abu Dhabi) stopped in February. */
+  { cik: 1562087, name: 'Thiel Macro' },
+  { cik: 921669, name: 'Carl Icahn' },
+  { cik: 1656456, name: 'Appaloosa' },
+  { cik: 1040273, name: 'Third Point' },
+  { cik: 1709323, name: 'Himalaya Capital' },
+  { cik: 1541617, name: 'Altimeter' },
+  { cik: 1135730, name: 'Coatue' },
+  { cik: 2045724, name: 'Situational Awareness' },
+  { cik: 1791786, name: 'Elliott' },
+  { cik: 1166559, name: 'Gates Foundation' },
+  { cik: 1045810, name: 'Nvidia' },
+  { cik: 1652044, name: 'Alphabet' },
+  { cik: 1018724, name: 'Amazon' },
+  { cik: 1767640, name: 'Saudi Arabia (PIF)' },
+  { cik: 1704268, name: 'Abu Dhabi (Mubadala)' },
+  { cik: 1374170, name: 'Norway (Norges Bank)' },
+  { cik: 1082621, name: 'Harvard' },
+  { cik: 1664741, name: 'Brown University' },
+  { cik: 2067181, name: 'Pantera Capital' },
 ];
-export const TREASURIES = [{ cik: 1050446, name: 'Strategy', t: 'MSTR', coin: 'BTC', asset: 'Bitcoin' }];
+/* who runs it, where that is one well-known person */
+export const FUND_FACE = { 'Berkshire Hathaway': 'Warren Buffett', 'ARK Invest': 'Cathie Wood', Citadel: 'Ken Griffin', 'Pershing Square': 'Bill Ackman', 'Tiger Global': 'Chase Coleman',
+  'Soros Fund Management': 'George Soros', 'Duquesne (Druckenmiller)': 'Stanley Druckenmiller', 'Thiel Macro': 'Peter Thiel', 'Carl Icahn': 'Carl Icahn', Appaloosa: 'David Tepper',
+  'Third Point': 'Dan Loeb', 'Himalaya Capital': 'Li Lu', Altimeter: 'Brad Gerstner', Coatue: 'Philippe Laffont', 'Situational Awareness': 'Leopold Aschenbrenner', Elliott: 'Paul Singer' };
+
+/* Companies (and Strategy above all) whose filings state how many coins they
+   hold. `whole` reads the filing's press release too, where the figure is not
+   in the 8-K itself. Read on 2026-12-23: Twenty One, Trump Media, GameStop, MARA,
+   Nakamoto, TRON and AVAX One state no holdings in theirs. */
+export const TREASURIES = [
+  { cik: 1050446, name: 'Strategy', t: 'MSTR', coin: 'BTC', asset: 'Bitcoin', vip: 'Michael Saylor' },
+  { cik: 1829311, name: 'BitMine', t: 'BMNR', coin: 'ETH', asset: 'Ether', whole: true, vip: 'Tom Lee' },
+  { cik: 1920406, name: 'Strive', t: 'ASST', coin: 'BTC', asset: 'Bitcoin' },
+  { cik: 1805526, name: 'DeFi Development', t: 'DFDV', coin: 'SOL', asset: 'Solana', whole: true },
+  { cik: 38264, name: 'Forward Industries', t: 'FWDI', coin: 'SOL', asset: 'Solana', whole: true },
+  { cik: 1981535, name: 'SharpLink', t: 'SBET', coin: 'ETH', asset: 'Ether', whole: true },
+  { cik: 1710350, name: 'Bit Digital', t: 'BTBT', coin: 'ETH', asset: 'Ether', whole: true },
+  { cik: 1775194, name: 'Upexi', t: 'UPXI', coin: 'SOL', asset: 'Solana', whole: true },
+];
 
 export const subsUrl = cik => 'https://data.sec.gov/submissions/CIK' + String(cik).padStart(10, '0') + '.json';
 const accPath = (cik, acc) => 'https://www.sec.gov/Archives/edgar/data/' + cik + '/' + String(acc).replace(/-/g, '') + '/';
@@ -171,12 +211,13 @@ export const normName = s => String(s || '').toUpperCase().replace(/\/[A-Z]{2,3}
 export function tickerIndex(j) {
   /* exact names, then — for 13F's abbreviations ("AVALONBAY CMNTYS") — the
      first two words, each kept only where one company owns it */
-  const exact = new Map(), two = new Map(), dup = new Set(), dup2 = new Set();
+  const exact = new Map(), two = new Map(), dup = new Set(), dup2 = new Set(), byCik = new Map();
   const put = (map, d, k, v) => { const h = map.get(k); if (h && h.cik !== v.cik) d.add(k); else if (!h) map.set(k, v); };
   for (const v of Object.values(j || {})) {
     if (!v || typeof v.ticker !== 'string' || typeof v.title !== 'string') continue;
     const t = v.ticker.toUpperCase();
     if (!/^[A-Z0-9.\-]{1,10}$/.test(t)) continue;
+    if (!byCik.has(+v.cik_str)) byCik.set(+v.cik_str, t);
     const k = normName(v.title);
     if (!k) continue;
     /* the first ticker listed for a company is its main line */
@@ -196,7 +237,7 @@ export function tickerIndex(j) {
        Servitor Publication Network" on ELECTRONIC — a wrong ticker is worse than none */
     return h2 ? h2.t : '';
   };
-  return { get, size: exact.size };
+  return { get, cik: c => byCik.get(+c) || '', size: exact.size };
 }
 
 /* ------------------------------------------------------------- the diff */
@@ -335,11 +376,59 @@ export function parseBtc8K(html) {
   return { asOf, holdings: nums[3], week: { btc: sold ? -nums[0] : nums[0], usd: Math.round(nums[1] * 1e6), avg: nums[2] } };
 }
 
+/* Strive's 8-K says the week in words and sets the two Fridays side by side:
+   "Bitcoin held 44,310 44,350 40". */
+export function parseStrive8K(html) {
+  const s = plain(html);
+  const t = s.match(/As of [A-Z][a-z]+ \d{1,2}, \d{4}\s+As of ([A-Z][a-z]+ \d{1,2}, \d{4})[\s\S]{0,900}?Bitcoin held\s+([\d,]+(?:\.\d+)?)\s+([\d,]+(?:\.\d+)?)/);
+  if (!t) return null;
+  const w = s.match(/Strive (purchased|sold) ([\d,]+(?:\.\d+)?) bitcoin[^$]{0,220}average price of approximately \$([\d,]+)/i);
+  const q = w ? n(w[2]) * (/sold/i.test(w[1]) ? -1 : 1) : 0;
+  return { asOf: isoOf(t[1]), holdings: n(t[3]), week: w ? { btc: q, usd: Math.round(Math.abs(q) * n(w[3])), avg: n(w[3]) } : null };
+}
+/* Everyone else says it in a sentence: "As of December 20, 2026 …, the Company's
+   crypto holdings are comprised of 6,115,953 ETH", "held approximately 97,998
+   ETH", "bringing total holdings to 2,643,916 SOL" (dated by the filing). The
+   latest date stated is the filing's figure, earlier ones it repeats fill
+   the weeks between; nothing stated is null, never a guess. */
+export function parseHoldings(html, coin, filed = '') {
+  const s = plain(html), D = '([A-Z][a-z]+ \\d{1,2}, \\d{4})', N = '([\\d,]{5,}(?:\\.\\d+)?)', C = '\\s+' + coin + '\\b', out = [];
+  const add = (d, v) => { const h = n(v); if (d && h >= 1000 && (!filed || d <= filed)) out.push({ asOf: d, holdings: h }); };
+  for (const m of s.matchAll(new RegExp('As of ' + D + '[^.]{0,90}?(?:\\bheld|\\bholds|comprised of)\\s+(?:approximately\\s+)?' + N + C, 'g'))) add(isoOf(m[1]), m[2]);
+  for (const m of s.matchAll(new RegExp('(?:held|totaled|compared (?:with|to))\\s+(?:approximately\\s+)?' + N + C + '[^.]{0,45}? as of ' + D + '(?:, and ' + N + C + '[^.]{0,12}? as of ' + D + ')?', 'g'))) {
+    add(isoOf(m[2]), m[1]); if (m[3]) add(isoOf(m[4]), m[3]);
+  }
+  for (const m of s.matchAll(new RegExp('(?:total (?:treasury )?holdings|its treasury) to (?:approximately )?' + N + C, 'g'))) add(filed, m[1]);
+  /* "increased its SOL … by 948,601 SOL, from 7,552,698 as of June 30, 2026 to 8,501,298 as of September 30, 2026" */
+  for (const m of s.matchAll(new RegExp(coin + '[^.]{0,60}?,? from ' + N + ' as of ' + D + ' to ' + N + ' as of ' + D, 'g'))) { add(isoOf(m[2]), m[1]); add(isoOf(m[4]), m[3]); }
+  out.sort((a, b) => b.asOf.localeCompare(a.asOf));
+  const past = out.filter((x, i) => i && x.asOf < out[0].asOf && out.findIndex(y => y.asOf === x.asOf) === i);
+  return out[0] ? { ...out[0], week: null, ...(past.length ? { past } : {}) } : null;
+}
+export const parseTreasury = (co, html, filed) => (co.name === 'Strategy' ? parseBtc8K(html) : co.name === 'Strive' ? parseStrive8K(html) : parseHoldings(html, co.coin, filed));
+
+/* The first part of a filing's full text: the 8-K and the press release under
+   it. The rest is pictures and page data, megabytes of it. */
+export async function readHead(res, max = 900_000) {
+  if (!res.body || !res.body.getReader) return (await res.text()).slice(0, max);
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let s = '';
+  try {
+    while (s.length < max) { const { done, value } = await reader.read(); if (done) break; s += dec.decode(value, { stream: true }); }
+  } finally { try { await reader.cancel(); } catch { /* read to the end already */ } if (res.letGo) res.letGo(); }
+  return s;
+}
+export const fullText = (cik, acc) => 'https://www.sec.gov/Archives/edgar/data/' + cik + '/' + String(acc).replace(/-/g, '') + '/' + acc + '.txt';
+
 /* Rows from the weeks read, oldest to newest: the change in holdings between
    two filings, priced by the week's table where it matches. A week with no
    earlier filing to compare to raises nothing. */
 export function treasuryRows(co, weeks) {
-  const ws = [...weeks].filter(w => w && w.asOf && w.holdings > 0).sort((a, b) => a.asOf.localeCompare(b.asOf));
+  let ws = [...weeks].filter(w => w && w.asOf && w.holdings > 0).sort((a, b) => a.asOf.localeCompare(b.asOf));
+  /* a figure read out of a sentence can be part of the holding ("487,000 SOL"
+     of DeFi Development's 2.6M): anything over twice or under half the middle
+     one is another count, and would print a purchase nobody made */
+  if (co.whole && ws.length > 2) { const mid = ws.map(w => w.holdings).sort((a, b) => a - b)[ws.length >> 1]; ws = ws.filter(w => w.holdings <= mid * 2 && w.holdings >= mid / 2); }
   const rows = [];
   for (let i = 1; i < ws.length; i++) {
     const w = ws[i], d = w.holdings - ws[i - 1].holdings;
@@ -347,8 +436,11 @@ export function treasuryRows(co, weeks) {
     const tw = w.week && w.week.btc && Math.abs(Math.abs(w.week.btc) - Math.abs(d)) <= Math.max(1, Math.abs(d) * 0.01) ? w.week : null;
     rows.push({
       id: 't:' + w.acc, src: 'treasury', who: co.name, role: co.asset + ' treasury · 8-K',
+      /* a change in what a filing says they hold is a purchase only where the
+         filing says so: staking rewards and coins lent back count too */
+      ...(tw ? {} : { kind: d > 0 ? 'add' : 'trim' }), ...(co.vip ? { vip: co.vip } : {}),
       side: d > 0 ? 'buy' : 'sell', ticker: co.coin, asset: co.asset, unit: co.coin,
-      lo: 0, hi: 0, usd: tw && tw.usd ? tw.usd : 0, shares: tw ? Math.abs(tw.btc) : Math.abs(d), price: tw && tw.avg ? tw.avg : 0, est: !tw,
+      lo: 0, hi: 0, usd: tw && tw.usd ? tw.usd : 0, shares: tw ? Math.abs(tw.btc) : +Math.abs(d).toFixed(1), price: tw && tw.avg ? tw.avg : 0, est: !tw,
       after: w.holdings, afterUsd: 0,
       traded: w.asOf, filed: w.filed, link: w.link,
     });
@@ -371,7 +463,16 @@ export function treasuryRows(co, weeks) {
 const FUND_EVERY = 12 * 3600_000, TRS_EVERY = 3 * 3600_000, TRS_DAYS = 200;
 
 /* bump when the diff or the ticker match changes: stored quarters are re-read */
-export const FUND_V = 3;
+export const FUND_V = 4;
+
+/* a fund's three biggest moves carry the name of whoever runs it, for the Famous
+   filter: a whole quarter of Citadel would leave room for nobody else there */
+const faced = (name, rows) => {
+  const v = FUND_FACE[name];
+  if (!v) return rows;
+  const top = new Set([...rows].sort((a, b) => b.usd - a.usd).slice(0, 3));
+  return rows.map(r => (top.has(r) ? { ...r, vip: v } : r));
+};
 
 export class BigMoney {
   constructor(storage, get) { this.s = storage; this.get = get; this.meta = null; this.funds = {}; this.trs = null; this.tix = null; }
@@ -382,8 +483,11 @@ export class BigMoney {
     const got = await this.s.get(keys);
     for (const k of keys) { const v = got instanceof Map ? got.get(k) : got && got[k]; if (v) this.funds[k.slice(5)] = v; }
     for (const c in this.funds) if (this.funds[c].v !== FUND_V) delete this.meta.checked[c];
-    this.trs = (await this.s.get('trs')) || { weeks: [], seen: [], at: 0, queue: [], err: '' };
+    /* one state per company; before 2026-12-23 there was Strategy alone, kept as it was */
+    const t = await this.s.get('trs');
+    this.trs = t && t.v === 2 ? t : { v: 2, co: t ? { [TREASURIES[0].cik]: t } : {} };
   }
+  book(co) { return this.trs.co[co.cik] || (this.trs.co[co.cik] = { weeks: [], seen: [], at: 0, queue: [], err: '' }); }
   async tickers() {
     if (this.tix && Date.now() - this.tix.at < 24 * 3600_000) return this.tix.ix;
     const ix = tickerIndex(await (await this.get(TICKERS_URL)).json());
@@ -407,7 +511,10 @@ export class BigMoney {
         books.push(await readBook(await this.get(docUrl(mgr.cik, q.acc, name))));
       }
       const ix = await this.tickers();
-      const d = diffBooks(books[0], books[1], ix.get);
+      /* a report with no position in it is a placeholder, not a fund that sold
+         everything: Norway's for Q3 2026 is one line reading NA, and against the
+         quarter before it said "out of NVIDIA, $65B". Kept, shown as nothing. */
+      const d = books[0].m.size && books[1].m.size ? diffBooks(books[0], books[1], ix.get) : { changes: [], top: [], total: 0, positions: 0 };
       const st = { v: FUND_V, cik: mgr.cik, name: mgr.name, acc: qs[0].acc, report: qs[0].report, filed: qs[0].filed, prev: qs[1].report,
         rows: fundRows(mgr, qs[0], d), top: d.top, total: d.total, positions: d.positions, at: now };
       this.funds[mgr.cik] = st;
@@ -422,7 +529,11 @@ export class BigMoney {
     return true;
   }
   async tickTreasury(now) {
-    const t = this.trs, co = TREASURIES[0];
+    /* one company a tick: the one with filings waiting, else the longest unread */
+    const st = TREASURIES.map(co => ({ co, t: this.book(co) }));
+    const due = st.find(x => x.t.queue.length) || st.filter(x => now - (x.t.at || 0) > TRS_EVERY).sort((a, b) => (a.t.at || 0) - (b.t.at || 0))[0];
+    if (!due) return false;
+    const { co, t } = due;
     let wrote = false;
     try {
       if (now - (t.at || 0) > TRS_EVERY) {
@@ -431,7 +542,8 @@ export class BigMoney {
         const since = new Date(now - TRS_DAYS * 86400_000).toISOString().slice(0, 10);
         const seen = new Set(t.seen);
         for (let i = 0; i < r.form.length; i++) {
-          if (r.form[i] !== '8-K' || r.filingDate[i] < since || !/8\.01|7\.01/.test(r.items[i] || '')) continue;
+          /* a quarter's results (2.02) are where the smaller ones state their coins */
+          if (r.form[i] !== '8-K' || r.filingDate[i] < since || !(co.whole ? /8\.01|7\.01|2\.02/ : /8\.01|7\.01/).test(r.items[i] || '')) continue;
           const acc = r.accessionNumber[i], doc = r.primaryDocument[i];
           if (!ACC.test(acc) || !/^[\w.\-]+$/.test(doc || '') || seen.has(acc) || t.queue.some(q => q.acc === acc)) continue;
           t.queue.push({ acc, doc, filed: r.filingDate[i] });
@@ -439,13 +551,16 @@ export class BigMoney {
         wrote = true;
       }
       for (const q of t.queue.splice(0, 3)) {
-        const w = parseBtc8K(await (await this.get(docUrl(co.cik, q.acc, q.doc))).text());
+        const res = await this.get(co.whole ? fullText(co.cik, q.acc) : docUrl(co.cik, q.acc, q.doc));
+        const w = parseTreasury(co, co.whole ? await readHead(res) : await res.text(), q.filed);
         t.seen.push(q.acc);
         if (w) {
-          const rec = { ...w, acc: q.acc, filed: q.filed, link: filingPage(co.cik, q.acc) };
+          const { past = [], ...now0 } = w;
+          const rec = { ...now0, acc: q.acc, filed: q.filed, link: filingPage(co.cik, q.acc) };
           /* one record per "as of" date: a corrected filing replaces the first */
           t.weeks = t.weeks.filter(x => x.asOf !== rec.asOf || x.filed > rec.filed);
           if (!t.weeks.some(x => x.asOf === rec.asOf)) t.weeks.push(rec);
+          for (const p of past) if (!t.weeks.some(x => x.asOf === p.asOf)) t.weeks.push({ ...p, week: null, acc: q.acc + ':' + p.asOf, filed: q.filed, link: rec.link });
         }
         wrote = true;
       }
@@ -455,43 +570,59 @@ export class BigMoney {
     } catch (e) {
       t.err = String(e && e.message || e).slice(0, 120);
       wrote = true;
-      if (e && (e.status === 403 || e.status === 429)) { await this.s.put('trs', t); throw e; }
+      if (e && (e.status === 403 || e.status === 429)) { await this.s.put('trs', this.trs); throw e; }
     }
-    if (wrote) await this.s.put('trs', t);
+    if (wrote) await this.s.put('trs', this.trs);
     return wrote;
   }
   /* a quarter two behind the newest anyone filed is a manager that stopped (Pershing
      Square's newest is Q1 2026): kept in status, not shown as news */
   live() {
     /* measured against the newest quarter anyone filed, not the clock */
-    const all = Object.values(this.funds), top = all.reduce((a, f) => f.report > a ? f.report : a, '');
+    const all = Object.values(this.funds).filter(f => f.positions > 0), top = all.reduce((a, f) => f.report > a ? f.report : a, '');
     if (!top) return [];
     const cut = new Date(Date.parse(top) - 120 * 86400_000).toISOString().slice(0, 10);
     return all.filter(f => f.report >= cut);
   }
-  fundRows() { return this.live().flatMap(f => f.rows || []); }
-  trsRows() { return this.trs ? treasuryRows(TREASURIES[0], this.trs.weeks) : []; }
+  fundRows() { return this.live().flatMap(f => faced(f.name, f.rows || [])); }
+  /* the table's share of them: each fund's biggest moves, the biggest in each
+     sector, and everything crypto. One fund's whole quarter is a request away. */
+  fundTop() {
+    return this.live().flatMap(f => {
+      const per = {};
+      return faced(f.name, [...(f.rows || [])].sort((a, b) => b.usd - a.usd)).filter((r, i) => {
+        const th = themesOf(r);
+        let keep = i < 10 || th.includes('crypto');
+        for (const k of th) if ((per[k] = (per[k] || 0) + 1) <= 2) keep = true;
+        return keep;
+      });
+    });
+  }
+  trsRows() { return this.trs ? TREASURIES.flatMap(co => treasuryRows(co, (this.trs.co[co.cik] || {}).weeks || [])) : []; }
   /* holdings for Portfolios: a fund's largest positions at quarter end, and
      the treasury's coins (valued by the caller at today's price) */
   holdings(px = {}) {
     const out = [];
-    const coin = px['BTC-USD'] ? +px['BTC-USD'].p : 0;
     for (const f of this.live()) {
       for (const h of f.top || []) out.push({ src: 'funds', who: f.name, role: '13F · ' + quarterOf(f.report),
         t: h.t, shares: h.shares, usd: h.usd, date: f.report });
     }
-    const w = this.trs && this.trs.weeks[0];
-    if (w) out.push({ src: 'treasury', who: TREASURIES[0].name, role: TREASURIES[0].asset + ' treasury · 8-K', t: TREASURIES[0].coin, shares: w.holdings, usd: coin > 0 ? w.holdings * coin : 0, date: w.asOf });
+    for (const co of TREASURIES) {
+      const w = this.trs && this.trs.co[co.cik] && this.trs.co[co.cik].weeks[0], coin = px[co.coin + '-USD'] ? +px[co.coin + '-USD'].p : 0;
+      if (w) out.push({ src: 'treasury', who: co.name, role: co.asset + ' treasury · 8-K', t: co.coin, shares: w.holdings, usd: coin > 0 ? w.holdings * coin : 0, date: w.asOf });
+    }
     return out;
   }
   /* the book's total, which the top twelve under-state */
   totals() { return Object.fromEntries(this.live().map(f => ['funds:' + f.name, { total: f.total, positions: f.positions, report: f.report }])); }
   status() {
-    const m = this.meta || {}, t = this.trs || {};
+    const m = this.meta || {}, co = TREASURIES.map(c => ({ c, t: ((this.trs || {}).co || {})[c.cik] || {} }));
     return {
       funds: { read: Object.keys(this.funds).length, of: MANAGERS.length, rows: this.fundRows().length,
-        err: m.errAt ? m.err : '', stale: Object.values(this.funds).filter(f => !this.live().includes(f)).map(f => f.name + ' ' + f.report) },
-      treasury: { weeks: (t.weeks || []).length, queue: (t.queue || []).length, at: t.at || 0, err: t.err || '' },
+        err: m.errAt ? m.err : '', stale: Object.values(this.funds).filter(f => !this.live().includes(f)).map(f => f.name + ' ' + f.report + (f.positions ? '' : ' (empty)')) },
+      treasury: { weeks: co.reduce((n, x) => n + (x.t.weeks || []).length, 0), queue: co.reduce((n, x) => n + (x.t.queue || []).length, 0),
+        at: Math.max(0, ...co.map(x => x.t.at || 0)), err: co.filter(x => x.t.err).map(x => x.c.name + ': ' + x.t.err).join(' · ').slice(0, 160),
+        of: co.length, read: co.filter(x => (x.t.weeks || []).length).length },
     };
   }
 }

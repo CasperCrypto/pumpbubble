@@ -728,7 +728,7 @@ async function insidersSnapshot(ctx) {
   const tokens = ((d && d.rows) || []).map(r => ({
     id: 'ins:' + r.id, kind: 'insider', chain: 'mixed', mint: '', addr: '',
     sym: r.ticker || '', name: r.who + ' \u00b7 ' + (r.asset || r.ticker || ''), img: '',
-    mcap: Math.max(1, r.usd || r.hi || r.lo || 1), vol: 0, liq: 0, price: 0, pc: NULL_PC(),
+    mcap: Math.max(1, r.usd || r.usdNow || r.hi || r.lo || r.afterUsd || 1), vol: 0, liq: 0, price: 0, pc: NULL_PC(),
     grad: true, solid: true, flags: [], copies: 1, boost: 0, via: 'insider', ins: r,
   }));
   return {
@@ -3460,7 +3460,7 @@ export async function handle(req, ctx) {
       const limitedP = rateLimit(req, 'inperson', 60, 60_000);
       if (limitedP) return limitedP;
       const key = String(url.searchParams.get('key') || '');
-      if (!/^(congress|whitehouse|ceo):[^<>"\u0000-\u001f]{1,90}$/.test(key)) return json({ ok: false, error: 'bad key' }, 400);
+      if (!/^(congress|whitehouse|ceo|funds|treasury|stake):[^<>"\u0000-\u001f]{1,90}$/.test(key)) return json({ ok: false, error: 'bad key' }, 400);
       if (!ctx.insiders) return json({ ok: false, error: 'not configured' }, 503);
       try {
         const d = await ctx.insiders('person', { key });

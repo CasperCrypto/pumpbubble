@@ -1599,6 +1599,36 @@ and `?source=strategy|mstr|treasuries` open them. `scripts/bigmoney.test.mjs`.
   `/api/tokens?source=insiders` → `insiders.funds` / `insiders.treasury`. **Verified against live SEC
   data from a cloud machine, not yet from the Worker.**
 
+### Famous names, the SEC's live list and the delay (2026-12-23)
+
+Asked as "find and add more insiders, important people, what stocks or crypto they buy, and if we see it
+live or its delay". `src/wire.mjs` (`Wire`, in the InsidersDO), `VIPS` / `lagsOf()` in insiders.mjs, more
+`MANAGERS` / `TREASURIES` in bigmoney.mjs. `scripts/wire.test.mjs`.
+
+- **Every US-listed company, not 92.** EDGAR lists filings as it accepts them: Form 4, Form 144 (a sale
+  *planned*, filed the day of it) and new Schedule 13Ds. 588 Form 4s a day, most of them noise, so there are
+  floors: buys from $250K, sales from $5M, notices from $5M, stakes from $25M — and far lower for a followed
+  company or a known name. At half of those the list was names nobody knows. The daily index fills what a
+  restart missed.
+- **Famous leads the tab** (`VIPS`, ~90 people; `FUND_FACE` for who runs a fund). Matched on the filing's
+  name plus chamber or ticker, because a surname is not a person: Gregory Baszucki is not David. A search
+  looks through everyone.
+- **The delay is measured, and on every row**: a dot (green ≤4 days, amber ≤14, red after) and "2 days
+  later"; the strip above the table gives each source's own median from its own rows, never a constant.
+  Read 2026-12-23: planned sales same day, coin companies 1, company insiders 2, Congress 26, funds 47,
+  White House 86. **Only El Salvador is live** (its published wallets, every ten minutes); it reads "Added",
+  not bought, because the IMF disputes that they are purchases.
+- **A notice and a stake are not trades**: `kind: 'notice'` leaves once that person's sale is filed, neither
+  counts in Portfolios, a stake wears no colour.
+- **Coin companies state holdings, so a row is a difference between two filings**, staking included.
+  Prose can state *part* of a holding (DeFi Development's 487,000 of 2.6M SOL), so a figure 2× off the
+  median is dropped; without that the page printed a purchase of two million SOL. **An empty 13F is a
+  placeholder** (Norway, Q3 2026: one line reading NA), not a fund that sold $65B of Nvidia.
+- **Not used: "famous" crypto wallets.** A name on an address proves nothing about who holds it.
+- **The alarm alternates two halves every 90 s** (the wire; everything else), so each gets its own fifty
+  requests and still runs every three minutes. The main feed carries each fund's biggest moves; picking a
+  fund fetches the rest (`/api/insiders/person?key=funds:<name>`, a key the route used to refuse).
+
 ## ETF flows (2026-12-03)
 
 `src/etfflows.mjs`, source `etf`, the **ETF flows** tab (after Insiders) — a table, like Farside's

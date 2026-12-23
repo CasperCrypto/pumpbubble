@@ -179,6 +179,56 @@ export function themesOf(r) {
    every row already held, without reading anything again. */
 export const withThemes = rows => rows.map(r => ({ ...r, themes: themesOf(r) }));
 
+/* People and places anyone knows by name, for the Famous filter and so a row can
+   say "Ted Cruz" where the Senate wrote Rafael E Cruz. `k` is every word the
+   filing's name must carry — a surname alone only where a chamber of Congress
+   makes it one person (Gregory Baszucki is not David); `t` limits a common name to the companies it is
+   known for (there is more than one Ryan Cohen). Funds and treasuries carry the
+   person who runs them, checked 2026-12-23: Bridgewater has none (Dalio sold his
+   last stake in 2025), Berkshire's Buffett is its chairman. A list, not a guess. */
+export const VIPS = [
+  /* the White House and Congress */
+  { n: 'Donald Trump', k: 'donald trump', s: 'whitehouse' }, { n: 'Scott Bessent', k: 'scott bessent' }, { n: 'Howard Lutnick', k: 'howard lutnick' },
+  { n: 'Kevin Warsh', k: 'kevin warsh' }, { n: 'JD Vance', k: 'vance', s: 'whitehouse' }, { n: 'Robert F. Kennedy Jr.', k: 'robert kennedy', s: 'whitehouse' },
+  { n: 'Pete Hegseth', k: 'hegseth' }, { n: 'Marco Rubio', k: 'marco rubio' }, { n: 'Jared Isaacman', k: 'jared isaacman' }, { n: 'Lee Zeldin', k: 'lee zeldin' },
+  { n: 'Nancy Pelosi', k: 'nancy pelosi' }, { n: 'Ted Cruz', k: 'rafael cruz' }, { n: 'Tommy Tuberville', k: 'tuberville' }, { n: 'Rand Paul', k: 'rand paul', s: 'congress' },
+  { n: 'Mitch McConnell', k: 'mitchell mcconnell' }, { n: 'Cory Booker', k: 'cory booker' }, { n: 'Byron Donalds', k: 'byron donalds' }, { n: 'Ro Khanna', k: 'khanna', s: 'congress' },
+  { n: 'Josh Gottheimer', k: 'gottheimer' }, { n: 'Dan Crenshaw', k: 'crenshaw', s: 'congress' }, { n: 'Michael McCaul', k: 'mccaul', s: 'congress' }, { n: 'Rick Scott', k: 'scott rick', s: 'congress' },
+  { n: 'Mark Warner', k: 'mark warner', s: 'congress' }, { n: 'John Fetterman', k: 'fetterman' }, { n: 'Cynthia Lummis', k: 'lummis' }, { n: 'Ron Wyden', k: 'wyden', s: 'congress' }, { n: 'Richard Blumenthal', k: 'richard blumenthal' },
+  /* founders and chief executives, as the SEC writes them */
+  { n: 'Elon Musk', k: 'elon musk' }, { n: 'Jensen Huang', k: 'jen huang', t: 'NVDA' }, { n: 'Mark Zuckerberg', k: 'mark zuckerberg' }, { n: 'Jeff Bezos', k: 'jeffrey bezos' },
+  { n: 'Tim Cook', k: 'timothy cook', t: 'AAPL NKE' }, { n: 'Satya Nadella', k: 'satya nadella' }, { n: 'Sundar Pichai', k: 'sundar pichai' }, { n: 'Larry Page', k: 'lawrence page', t: 'GOOGL GOOG' },
+  { n: 'Sergey Brin', k: 'sergey brin' }, { n: 'Larry Ellison', k: 'ellison lawrence' }, { n: 'Michael Dell', k: 'michael dell' }, { n: 'Alex Karp', k: 'alexander karp' }, { n: 'Peter Thiel', k: 'peter thiel' },
+  { n: 'Lisa Su', k: 'lisa su', t: 'AMD' }, { n: 'Andy Jassy', k: 'andrew jassy' }, { n: 'Marc Benioff', k: 'marc benioff' }, { n: 'Reed Hastings', k: 'reed hastings' }, { n: 'Sam Altman', k: 'samuel altman' },
+  { n: 'Brian Armstrong', k: 'brian armstrong', t: 'COIN' }, { n: 'Vlad Tenev', k: 'vladimir tenev' }, { n: 'Jack Dorsey', k: 'jack dorsey' }, { n: 'Michael Saylor', k: 'michael saylor' }, { n: 'Mike Novogratz', k: 'michael novogratz' },
+  { n: 'Jeremy Allaire', k: 'jeremy allaire' }, { n: 'Tom Lee', k: 'thomas lee', t: 'BMNR' }, { n: 'Ryan Cohen', k: 'ryan cohen', t: 'GME' }, { n: 'Warren Buffett', k: 'warren buffett' }, { n: 'Greg Abel', k: 'gregory abel' },
+  { n: 'Jamie Dimon', k: 'james dimon' }, { n: 'Bill Gates', k: 'william gates iii' }, { n: 'Carl Icahn', k: 'carl icahn' }, { n: 'Bill Ackman', k: 'william ackman' }, { n: 'Eric Schmidt', k: 'eric schmidt', t: 'GOOGL GOOG' },
+  { n: 'Brian Chesky', k: 'brian chesky' }, { n: 'Joe Gebbia', k: 'gebbia' }, { n: 'Dara Khosrowshahi', k: 'dara khosrowshahi' }, { n: 'Evan Spiegel', k: 'evan spiegel' }, { n: 'Palmer Luckey', k: 'palmer luckey' },
+  { n: 'Eric Trump', k: 'eric trump' }, { n: 'Donald Trump Jr.', k: 'donald trump jr' }, { n: 'Mike Cannon-Brookes', k: 'cannon brookes' }, { n: 'Phil Knight', k: 'philip knight', t: 'NKE' },
+  { n: 'Alice Walton', k: 'alice walton' }, { n: 'Jim Walton', k: 'jim walton' }, { n: 'Rob Walton', k: 'robson walton' }, { n: 'Marc Andreessen', k: 'marc andreessen' }, { n: 'George Soros', k: 'george soros' }, { n: 'Rupert Murdoch', k: 'rupert murdoch' }, { n: 'Mary Barra', k: 'mary barra' },
+  { n: 'David Baszucki', k: 'david baszucki' }, { n: 'Anthony Noto', k: 'anthony noto' }, { n: 'Steve Huffman', k: 'huffman', t: 'RDDT' }, { n: 'David Duffield', k: 'david duffield', t: 'WDAY' },
+].map(v => ({ ...v, k: v.k.split(' '), t: v.t ? new Set(v.t.split(' ')) : null }));
+const wordsOf = s => new Set(String(s || '').toLowerCase().replace(/[^a-z]+/g, ' ').trim().split(' '));
+/* The known name behind a row, or ''. */
+export function vipOf(r) {
+  const w = wordsOf(r && r.who);
+  let best = null;
+  for (const v of VIPS) {
+    if (v.s && v.s !== r.src) continue;
+    if (v.t && !v.t.has(String(r.ticker || '').toUpperCase())) continue;
+    /* the longest match: "Donald Trump Jr" is not Donald Trump */
+    if (v.k.every(x => w.has(x)) && (!best || v.k.length > best.k.length)) best = v;
+  }
+  return best ? best.n : '';
+}
+/* Each famous person's newest trades, whatever their age: Pelosi files twice a
+   year, and the newest 350 of Congress never reach back to it. */
+export function famousTop(rows, per = 6) {
+  const n = {};
+  return rows.filter(r => { const v = r.vip || vipOf(r); return v && (n[r.src + v] = (n[r.src + v] || 0) + 1) <= per; });
+}
+export const withVips = rows => rows.map(r => { const v = r.vip || vipOf(r); return v ? { ...r, vip: v } : r; });
+
 const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 const day = s => { const m = String(s || '').match(/\d{4}-\d{2}-\d{2}/); return m ? m[0] : ''; };
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'" };
@@ -487,7 +537,10 @@ const roleOf = (f, co) => ((f.title || (f.director ? 'Director' : f.tenPct ? '10
    filing's issuer is that company. */
 const companyOf = (f, issuer = {}) => (issuer.cik && f.issuerCik && f.issuerCik !== issuer.cik) || !issuer.co
   ? shortCo(f.issuer) : issuer.co;
-const shortCo = s => text(String(s || '').replace(/[,.]?\s+(inc|corp|corporation|co|company|ltd|plc|holdings|group|n\.?v|s\.?a)\.?$/i, '').replace(/[,.]?\s+(inc|corp|corporation)\.?$/i, ''), 60);
+/* "DOMINOS PIZZA" → "Dominos Pizza"; a short word in capitals is usually its initials and stays */
+export const coCase = s => (s === s.toUpperCase() ? s.toLowerCase().split(' ').map(w => (w.length <= 3 && !/^(the|of|and|for|new|co|inc)$/.test(w) ? w.toUpperCase() : w.replace(/^[a-z]|[-&/(][a-z]/g, c => c.toUpperCase()))).join(' ') : s);
+const shortCo = s => coCase(shortCo0(s));
+const shortCo0 = s => text(String(s || '').replace(/[,.]?\s+(inc|corp|corporation|co|company|ltd|plc|holdings|group|n\.?v|s\.?a)\.?$/i, '').replace(/[,.]?\s+(inc|corp|corporation)\.?$/i, ''), 60);
 
 /* A Form 4 as table rows: open-market purchases (code P) and sales (S) only —
    grants, option exercises, tax withholding and gifts are paperwork, not a
@@ -576,10 +629,14 @@ export function holdingFrom(f, filing, issuer = {}) {
 export function withPrices(rows, px = {}, pxAt = {}) {
   /* a coin treasury's rows: its coins at today's price (BTC-USD, so a stock
      called BTC — Grayscale's mini trust — can never price Strategy's bitcoin) */
-  const coin = px['BTC-USD'] ? +px['BTC-USD'].p : 0;
+  const coins = {};
+  for (const c of ['BTC', 'ETH', 'SOL']) coins[c] = px[c + '-USD'] ? +px[c + '-USD'].p : 0;
   return rows.map(r => {
     if (r && r.src === 'treasury') {
-      return coin > 0 ? { ...r, now: Math.round(coin), afterNow: Math.round((r.after || 0) * coin),
+      const coin = coins[r.ticker] || 0;
+      return coin > 0 ? { ...r, now: coin >= 1000 ? Math.round(coin) : +coin.toFixed(2), afterNow: Math.round((r.after || 0) * coin),
+        /* a filing that states coins and no price: their worth today, said as that */
+        ...(r.usd ? {} : { usdNow: Math.round((r.shares || 0) * coin) }),
         perf: r.price > 0 ? +(((coin - r.price) / r.price) * 100).toFixed(2) : null } : r;
     }
     const p = r && r.ticker && px[r.ticker] ? +px[r.ticker].p : 0;
@@ -610,10 +667,12 @@ export function peopleFrom(rows, holdings = [], px = {}, sums = {}) {
     return p;
   };
   for (const r of rows || []) {
-    if (!r || !r.who) continue;
+    /* a notice is a plan and a 13D a holding: neither is a trade to add up */
+    if (!r || !r.who || r.kind === 'notice' || r.kind === 'stake') continue;
     const p = get(r.src, r.who, r.role);
     const lo = r.usd || r.lo || 0, hi = r.usd || r.hi || r.lo || 0;
     p.n++;
+    if (r.vip) p.vip = r.vip;
     if (r.side === 'buy') { p.buys++; p.bLo += lo; p.bHi += hi; } else { p.sells++; p.sLo += lo; p.sHi += hi; }
     if ((r.filed || '') > p.last) p.last = r.filed;
     const name = r.ticker || r.asset || '';
@@ -643,7 +702,7 @@ export function peopleFrom(rows, holdings = [], px = {}, sums = {}) {
     top: s && s.top.length ? s.top : Object.entries(p.vol).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]),
     perf: p.perfN ? +(p.perfSum / p.perfN).toFixed(2) : null,
     hold: p.hold.sort((a, b) => b.usd - a.usd).slice(0, 6), holdUsd: p.holdUsd,
-    gain: p.gainN ? Math.round(p.gain) : null, gainN: p.gainN, themes: [...p.themes],
+    gain: p.gainN ? Math.round(p.gain) : null, gainN: p.gainN, themes: [...p.themes], ...(p.vip ? { vip: p.vip } : {}),
   })).sort((a, b) => (b.holdUsd - a.holdUsd) || ((b.bought[1] + b.sold[1]) - (a.bought[1] + a.sold[1])));
 }
 
@@ -658,5 +717,17 @@ export function mergeRows(...lists) {
     seen.add(r.id);
     out.push(r);
   }
-  return out.sort((a, b) => (b.filed || '').localeCompare(a.filed || '') || (b.traded || '').localeCompare(a.traded || ''));
+  return out.sort((a, b) => (b.filed || '').localeCompare(a.filed || '') || (b.at || 0) - (a.at || 0) || (b.traded || '').localeCompare(a.traded || ''));
+}
+
+/* How long each source takes from the trade to the page, measured on the rows
+   it gave us: the middle filing, and the slowest in ten. */
+export function lagsOf(rows) {
+  const by = {};
+  for (const r of rows || []) {
+    const k = r.live ? 'live' : r.kind === 'notice' ? 'notice' : r.src;
+    const d = daysLate(r.traded, r.filed);
+    if (d !== null) (by[k] = by[k] || []).push(d);
+  }
+  return Object.fromEntries(Object.entries(by).map(([k, l]) => { l.sort((a, b) => a - b); return [k, { n: l.length, med: l[l.length >> 1], p90: l[Math.floor(l.length * 0.9)] }]; }));
 }
