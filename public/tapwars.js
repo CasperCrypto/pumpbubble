@@ -143,7 +143,7 @@
       const p = m.next ? Math.min(1, (m.taps + TAP.n - m.from) / (m.next - m.from)) : 1;
       me.innerHTML = `<span class="lv">${m.level}</span><div class="w"><b>${esc(m.name)}</b> <span>${esc(m.title)}${m.today ? ' · ' + nf0(m.today + TAP.gain) + ' today' : ''}</span><div class="xp"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div><span class="st${m.streak ? '' : ' off'}" title="rounds in a row">${ic('flame')}${m.streak}</span>`;
     }
-    const e = (S.events || [])[0], ev = box.querySelector('.tfEv');
+    const e = evNow(), ev = box.querySelector('.tfEv');
     ev.innerHTML = e ? evText(e) + ' · ' + ago(e.at) : '';
     tick();
   }

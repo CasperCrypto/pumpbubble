@@ -2248,6 +2248,14 @@ function fixTf(){
     document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='h24'));
     return;
   }
+  /* Tap wars opens on the day: a small community's coin often trades nothing in
+     an hour, and the tab came up as dashes. Picking 1H afterwards still works */
+  if(S.mode==='taps'){
+    if(S.tf==='h24')return;
+    S.tf='h24';
+    document.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('on',x.dataset.tf==='h24'));
+    return;
+  }
   /* Smart money's colour is pump.fun's own market activity: 1H and 24H, nothing longer */
   if(S.mode==='smart'){
     if(S.tf==='h1'||S.tf==='h24')return;
@@ -6578,6 +6586,8 @@ function tapRivals(){
   if(e){tapSay('<b>$'+esc(e.sym)+' just passed $'+esc(e.from)+'</b> · take it back','loss');if(navigator.vibrate)try{navigator.vibrate([40,30,40])}catch(_){}}
 }
 const evText=e=>{const a='<b>$'+esc(e.sym)+'</b>';return e.kind==='pass'?a+' passed <b>$'+esc(e.from)+'</b>':e.kind==='crown'?a+' won the round':e.kind==='gold'?a+' went gold':e.kind==='ad'?a+' won a free ad slot':e.kind==='rung'?a+' reached '+nf0(e.taps)+' taps':e.kind==='lost'?a+' lost its slot':a+' left'};
+/* the newest thing worth saying: nobody comes to read that a coin dropped out yesterday */
+const evNow=()=>(S.events||[]).find(e=>e.kind!=='lost'&&Date.now()-e.at<6*36e5);
 function tapShare(t){
   const m=TAP.me,u='https://pumpbubble.fun/?source=taps&pin='+encodeURIComponent(t.key),tag=/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(t.sym)?'$'+t.sym:t.sym;
   const txt=(m&&m.today?'I gave '+tag+' '+nf0(m.today)+' taps today'+(m.streak>1?', '+m.streak+' rounds in a row':'')+'. ':'')+tag+' is #'+(rivalOf(t)||{rank:t.tapRank}).rank+' in Tap wars on @pumpbubblefun. Tap for it, it’s free:';
@@ -6610,7 +6620,7 @@ function tapbar(){
   const typing=was&&(was.value||document.activeElement===was)?{value:was.value,focus:document.activeElement===was,sel:was.selectionStart}:null;
   const t=TAP.sel&&S.tokens.find(x=>x.key===TAP.sel.key)||null;
   if(t)TAP.sel=t;
-  const n=S.tokens.length,ev=(S.events||[])[0],m=TAP.me,left=roundLeft();
+  const n=S.tokens.length,ev=evNow(),m=TAP.me,left=roundLeft();
   const evLine=ev?`<div class="ev">${ic(ev.kind==='pass'?'swap':ev.kind==='rung'?'tap':'medal')} ${evText(ev)} · ${ago(ev.at)}</div>`:'';
   const msg=TAP.msg&&Date.now()-TAP.msgAt<6000?`<span class="msg">${esc(TAP.msg)}</span>`:'';
   const av=t?(t.img?`<img class="av" src="${esc(t.img)}" alt="">`:`<span class="av">${esc((t.sym||'?')[0])}</span>`):'';
