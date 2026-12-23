@@ -12,7 +12,7 @@
    ========================================================================== */
 
 import { parseBuys, buysFromPayload, accountList, signers, MIN_SOL } from '../src/solbuy.mjs';
-import { formatBuy, emojiRow, tgEsc, fmtQty, fmtUsd, command, settingsView, EMOJIS, MINBUYS, STEPS, buyTier, buyMeter, solShort, qtyShort, buyReaction, whaleAt, WHALES } from '../src/tgbot.mjs';
+import { formatBuy, emojiRow, tgEsc, fmtQty, fmtUsd, command, settingsView, EMOJIS, MINBUYS, STEPS, buyTier, buyMeter, solShort, qtyShort, buyReaction, whaleAt, WHALES, dollars } from '../src/tgbot.mjs';
 import { heliusKey } from '../src/helius.mjs';
 
 let pass = 0, fail = 0;
@@ -381,6 +381,10 @@ is('no key from a non-Helius RPC', heliusKey({ SOLANA_RPC: 'https://api.mainnet-
   is('the current minimum is ticked', settingsView(g, 'min').kb.flat().find(b => b.text.startsWith('✅')).callback_data, 'cfg:min:' + MINBUYS.indexOf(25));
   is('the current step is ticked', settingsView(g, 'step').kb.flat().find(b => b.text.startsWith('✅')).callback_data, 'cfg:step:' + STEPS.indexOf(50));
   is('a zero minimum reads "All"', settingsView({ ...g, minBuy: 0 }, 'min').kb[0][0].text, '✅ All');
+  is('the buttons go up to $10,000', settingsView(g, 'min').kb.flat().some(b => b.text === '$10,000'), true);
+  is('an amount of their own is ticked as Other', settingsView({ ...g, minBuy: 7500 }, 'min').kb.flat().filter(b => b.text.startsWith('✅')).map(b => b.callback_data).join(), 'cfg:min:own');
+  is('dollars as people type them', ['10000', '$10,000', '10.000', '10 000', '10k', '1.5K', '1m', '12,5', '0', '10000 USD', '1,234,567'].map(dollars).join(), '10000,10000,10000,10000,10000,1500,1000000,13,0,10000,1234567');
+  is('anything else is nothing, never zero', ['', 'lots', '-5', '1.2.3', 'k', '10kk', '1e5', '10 20', undefined].every(x => dollars(x) === null), true);
   is('no media, no Remove button', settingsView(g, 'media').kb.flat().some(b => b.callback_data === 'cfg:media:off'), false);
   is('media set, Remove appears', settingsView({ ...g, media: { kind: 'photo', id: 'f' } }, 'media').kb.flat().some(b => b.callback_data === 'cfg:media:off'), true);
   is('a javascript: link is not listed', settingsView(g, 'links').text.includes('Web'), false);

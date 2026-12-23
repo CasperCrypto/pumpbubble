@@ -150,6 +150,12 @@ console.log('\n  a Base group that became a supergroup');
   const r = await onEvmBuys({ env, store }, 'base', [{ token: T, eth: 0.1, usd: 300, tokens: 5, buyer: '', tx: '0x' + '1'.repeat(64), mcap: 1e6 }], { [T]: [-300] }, 3000);
   say = () => null; take();
   is('the alert goes out and its watcher is told', [r.sent, r.moved, r.stale], [1, [{ token: T, chatId: -300, to: -100300 }], []]);
+  /* a $10K minimum: just under stays quiet, just over is posted */
+  await store.put('tg:group:-301', { chatId: -301, chain: 'base', token: T, sym: 'MAC', emoji: '🔵', minBuy: 10000 });
+  const buy = (usd, n) => ({ token: T, eth: 3, usd, tokens: 5, buyer: '', tx: '0x' + String(n).repeat(64), mcap: 1e6 });
+  const big = await onEvmBuys({ env, store }, 'base', [buy(9999, 2), buy(10001, 3)], { [T]: [-301] }, 3000);
+  const out = take().filter(c => /^send/.test(c.method));
+  is('a $10,000 minimum posts the $10,001 buy and not the $9,999 one', [big.sent, out.length], [1, 1]);
 }
 
 console.log('\n  in private');

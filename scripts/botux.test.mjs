@@ -17,7 +17,7 @@
    ========================================================================== */
 
 import { Audience, memoryStorage as audStore, audienceOp } from '../src/audience.mjs';
-import { BOT_PROFILE, profileHash, ensureProfile, handleUpdate, mainMenu, helpScreen, DISCLOSURE } from '../src/tgbot.mjs';
+import { BOT_PROFILE, profileHash, ensureProfile, handleUpdate, mainMenu, helpScreen, DISCLOSURE, MINBUYS, MIN_PROMPT } from '../src/tgbot.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -230,6 +230,26 @@ try {
     await handleUpdate(gctx, gm(cmd, 410 + i));
     is(`${cmd.split(' ')[0]} on a set-up group gets an answer`, take().some(x => x.method === 'sendMessage'), true);
   }
+
+  /* ------------------------------------------- the minimum buy, up to $10K and past it */
+  console.log('\nthe minimum buy');
+  const min = async () => (await gctx.store.get('tg:group:-100123')).minBuy;
+  const typed = async (text, id) => { await handleUpdate(gctx, gm(text, id)); return (take().find(x => x.method === 'sendMessage') || { body: { text: '' } }).body.text; };
+  is('/minbuy 10k is ten thousand', String([/Hiding buys under \$10,000/.test(await typed('/minbuy 10k', 430)), await min()]), String([true, 10000]));
+  is('/minbuy with nothing, or a word, changes nothing and says what is set', String([/Now: \$10,000/.test(await typed('/minbuy', 431)), /Now: \$10,000/.test(await typed('/minbuy lots', 432)), await min()]), String([true, true, 10000]));
+  is('/minbuy 0 shows every buy', String([/every buy/.test(await typed('/minbuy 0', 433)), await min()]), String([true, 0]));
+  const tap = data => handleUpdate(gctx, { update_id: 434, callback_query: { id: 'qm', data, from: { id: 777, first_name: 'Admin' }, message: { message_id: 9, chat: { id: -100123, type: 'supergroup' }, text: 'x' } } });
+  await tap('cfg:min:' + MINBUYS.indexOf(10000)); take();
+  is('the $10,000 button sets it', await min(), 10000);
+  await tap('cfg:min:own');
+  const ask = take().find(x => x.method === 'sendMessage');
+  is('Other asks for an amount, and opens the reply box', String([ask.body.text.startsWith(MIN_PROMPT), ask.body.reply_markup.force_reply]), String([true, true]));
+  const answer = (text, id, from) => { const u = gm(text, id); u.message.reply_to_message = { text: ask.body.text, from }; return u; };
+  const bot = { id: 42, is_bot: true };
+  await handleUpdate(gctx, answer('25k', 435, bot)); take();
+  is('the reply sets it', await min(), 25000);
+  await handleUpdate(gctx, answer('5', 436, { id: 4242, is_bot: true })); take();
+  is('a reply to some other bot does not', await min(), 25000);
 
   /* ------------------------------------------- the DM list and the captcha */
   console.log('\nthe DM list and the captcha');

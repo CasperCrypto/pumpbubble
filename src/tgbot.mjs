@@ -782,7 +782,7 @@ const HELP = [
   '/status — what this group is tracking',
   '/boost, /ads — make the token gold on the map, or advertise it (in a private chat with me)',
   '',
-  'Also for admins: /emoji 🟢 · /step 20 (dollars per emoji) · /minbuy 50 · /web, /x, /tg <code>&lt;url&gt;</code> · a photo, GIF or video with /media as its caption.',
+  'Also for admins: /emoji 🟢 · /step 20 (dollars per emoji) · /minbuy 10k · /web, /x, /tg <code>&lt;url&gt;</code> · a photo, GIF or video with /media as its caption.',
   'A 0x address that trades on more than one chain: <code>/setup 0x… base</code>.',
 ].join('\n');
 
@@ -930,6 +930,14 @@ async function onGroup(ctx0, msg) {
     await putGroup(store, chatId, { ...g, media: mediaOf(msg) });
     return say(env, chatId, '✅ Saved. Every buy will carry this.', settingsMarkup());
   }
+  /* the answer to ⚙️ Min buy → Other */
+  if (!c && text && rt && rt.from && rt.from.is_bot && String(rt.text || '').startsWith(MIN_PROMPT)) {
+    if (!await isAdmin(env, msg)) return;
+    const bot = await me(env, store).catch(() => null);
+    if (bot && bot.id && rt.from.id !== bot.id) return;
+    const g = await getGroup(store, chatId);
+    return g ? setMinBuy(env, store, chatId, g, dollars(text)) : undefined;
+  }
   /* A group not set up yet: an admin pasting a contract address is the
      setup, no command to remember. Only while unconfigured, so a set-up
      group's members can share addresses without moving the bot. */
@@ -981,7 +989,7 @@ async function onGroup(ctx0, msg) {
     return say(env, chatId,
       `Tracking <b>${tgEsc(g.sym)}</b> on ${tgEsc((CHAINS[g.chain] && CHAINS[g.chain].name) || 'Solana')}\n<code>${tgEsc(g.token || g.mint)}</code>\n`
       + (feed ? (feed.ok ? '🟢 Buy alerts are running\n' : FEED_DOWN + '\n') : '')
-      + `emoji ${tgEsc(g.emoji)} · step $${num(g.step)} · min buy $${num(g.minBuy)} · media ${g.media ? g.media.kind : 'none'}`,
+      + `emoji ${tgEsc(g.emoji)} · step $${num(g.step)} · min buy ${dol(g.minBuy)} · media ${g.media ? g.media.kind : 'none'}`,
       settingsMarkup());
   }
   if (!ADMIN_CMDS.has(c.cmd)) return;
@@ -1157,11 +1165,11 @@ async function groupCommand(ctx, msg, c, g) {
     return say(env, chatId, `Buy bar: ${tgEsc(e).repeat(5)}`);
   }
   if (c.cmd === 'step' || c.cmd === 'minbuy') {
-    const v = Math.round(num(c.arg.replace(/[$,]/g, '')));
-    if (c.cmd === 'step' && !(v >= 1 && v <= 100000)) return say(env, chatId, 'Dollars per emoji, 1–100000: <code>/step 20</code>');
-    if (c.cmd === 'minbuy' && !(v >= 0 && v <= 1e7)) return say(env, chatId, 'Minimum buy in dollars: <code>/minbuy 50</code>');
-    await putGroup(store, chatId, { ...g, [c.cmd === 'step' ? 'step' : 'minBuy']: v });
-    return say(env, chatId, c.cmd === 'step' ? `One emoji per $${v}.` : (v ? `Hiding buys under $${v}.` : 'Showing every buy.'));
+    const v = dollars(c.arg);
+    if (c.cmd === 'minbuy') return setMinBuy(env, store, chatId, g, v);
+    if (v === null || !(v >= 1 && v <= 100000)) return say(env, chatId, 'Dollars per emoji, 1–100000: <code>/step 20</code>');
+    await putGroup(store, chatId, { ...g, step: v });
+    return say(env, chatId, `One emoji per ${dol(v)}.`);
   }
   if (c.cmd === 'web' || c.cmd === 'x' || c.cmd === 'tg') {
     const u = okUrl(c.arg.split(/\s+/)[0] || '');
@@ -1718,10 +1726,36 @@ export async function setChannel(env, store, handle) {
    bytes; choices are indexes into the lists below, never free text. */
 
 export const EMOJIS = ['🟢', '🔥', '🚀', '💎', '🐸', '🫧', '⚡', '💰', '🐶', '🌕', '🦍', '👑'];
-export const MINBUYS = [0, 10, 25, 50, 100, 250, 500, 1000];
+/* new amounts go at the end: a button already on screen carries its index */
+export const MINBUYS = [0, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000];
+const MIN_TOP = 1e7;
+export const MIN_PROMPT = '💵 Reply to this message with the minimum buy in dollars';
+const dol = v => '$' + Math.round(num(v)).toLocaleString('en-US');
+
+/* Dollars as people type them: 10000, $10,000, 10.000, 10 000, 10k, 1.5k, 1m.
+   null for anything else, never 0: "/minbuy 10k" used to read as nothing typed,
+   which switched the minimum off and posted every buy. */
+export function dollars(text) {
+  const t = String(text || '').trim().toLowerCase().replace(/^\$\s*/, '').replace(/\s*(\$|usd)$/, '');
+  const m = t.match(/^(\d[\d.,\s]*?)\s*([km]?)$/);
+  if (!m) return null;
+  let n = m[1].trim();
+  if (/^\d{1,3}([.,\s]\d{3})+$/.test(n)) n = n.replace(/\D/g, '');
+  else if (/^\d+[.,]\d+$/.test(n)) n = n.replace(',', '.');
+  else if (!/^\d+$/.test(n)) return null;
+  const v = Math.round(+n * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1));
+  return Number.isFinite(v) ? v : null;
+}
 export const STEPS = [5, 10, 20, 50, 100, 250];
 export const MEDIA_PROMPT = '🖼 Reply to this message with a photo, GIF or video';
 export const WHALE_PROMPT = '🐳 Reply to this message with the photo, GIF or video for whale buys';
+
+async function setMinBuy(env, store, chatId, g, v) {
+  if (v === null || v > MIN_TOP) return say(env, chatId, `Minimum buy in dollars, up to ${dol(MIN_TOP)}: <code>/minbuy 10000</code> or <code>/minbuy 10k</code>. <code>/minbuy 0</code> shows every buy. `
+    + `Now: ${num(g.minBuy) ? dol(g.minBuy) : 'every buy'}.`, settingsMarkup());
+  await putGroup(store, chatId, { ...g, minBuy: v });
+  return say(env, chatId, v ? `Hiding buys under ${dol(v)}.` : 'Showing every buy.');
+}
 
 const settingsMarkup = () => ({ reply_markup: { inline_keyboard: [[{ text: '⚙️ Settings', callback_data: 'cfg:main' }]] } });
 
@@ -1745,8 +1779,9 @@ export function settingsView(g, page = 'main', here = null) {
     kb: [...rows(EMOJIS.map((e, i) => ({ text: (e === g.emoji ? '✅ ' : '') + e, callback_data: 'cfg:emoji:' + i })), 4), back],
   };
   if (page === 'min') return {
-    text: `💵 <b>Minimum buy</b> for ${sym}\nBuys under this are not posted. Now: ${minBuy ? '$' + minBuy : 'every buy'}`,
-    kb: [...rows(MINBUYS.map((v, i) => ({ text: (v === minBuy ? '✅ ' : '') + (v ? '$' + v : 'All'), callback_data: 'cfg:min:' + i })), 4), back],
+    text: `💵 <b>Minimum buy</b> for ${sym}\nBuys under this are not posted. Now: ${minBuy ? dol(minBuy) : 'every buy'}`,
+    kb: [...rows([...MINBUYS.map((v, i) => ({ text: (v === minBuy ? '✅ ' : '') + (v ? dol(v) : 'All'), callback_data: 'cfg:min:' + i })),
+      { text: (MINBUYS.includes(minBuy) ? '' : '✅ ') + '✏️ Other', callback_data: 'cfg:min:own' }], 4), back],
   };
   if (page === 'step') return {
     text: `📊 <b>Dollars per emoji</b> for ${sym}\nA $100 buy at $20 shows ${tgEsc((g.emoji || '🟢').repeat(6))}. Now: $${step}`,
@@ -1825,7 +1860,7 @@ This also switches the 🛡 Guard off. To track a different token instead, just 
       + `Style ${classic ? 'Classic — a row of emoji' : 'Bubble — buy size and a meter'}\n`
       + `Emoji ${tgEsc(g.emoji || '🟢')} · one per $${step}${classic ? '' : ' (classic style)'}\n`
       + `Whales from ${fmtUsd(whaleAt(g))} · reactions ${g.react !== false ? 'on' : 'off'}${g.whaleMedia ? ' · own media' : ''}\n`
-      + `Min buy ${minBuy ? '$' + minBuy : 'none — every buy'}\n`
+      + `Min buy ${minBuy ? dol(minBuy) : 'none — every buy'}\n`
       + `Media ${g.media ? g.media.kind : 'none'}\n`
       + `Links ${links.join(' · ') || 'none'}\n\nAdmins only.`,
     kb: [
@@ -1933,7 +1968,13 @@ async function onSettings(ctx0, q, act) {
     return show(settingsView(g, 'style'));
   }
   if (what === 'emoji' && val != null && EMOJIS[i]) return save({ emoji: EMOJIS[i] }, 'Emoji ' + EMOJIS[i]);
-  if (what === 'min' && val != null && MINBUYS[i] != null) return save({ minBuy: MINBUYS[i] }, MINBUYS[i] ? 'Hiding buys under $' + MINBUYS[i] : 'Showing every buy');
+  if (what === 'min' && val === 'own') {
+    await ack();
+    const who = q.from ? `<a href="tg://user?id=${num(q.from.id)}">${tgEsc(q.from.first_name || 'admin')}</a>` : '';
+    return say(env, chat.id, `${MIN_PROMPT}, like 7500 or 25k. ${who}`,
+      { reply_markup: { force_reply: true, selective: true, input_field_placeholder: '10k' } });
+  }
+  if (what === 'min' && val != null && MINBUYS[i] != null) return save({ minBuy: MINBUYS[i] }, MINBUYS[i] ? 'Hiding buys under ' + dol(MINBUYS[i]) : 'Showing every buy');
   if (what === 'step' && val != null && STEPS[i]) return save({ step: STEPS[i] }, 'One emoji per $' + STEPS[i]);
   if (what === 'media' && val === 'off') return save({ media: null }, 'Media removed');
   if (what === 'media' && val === 'new') {
