@@ -12,7 +12,7 @@
 import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
-import { guardExpire, onEvmBuys, dmResult, followed, warsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
+import { guardExpire, onEvmBuys, dmResult, followed, warsTick, postsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { walletList } from '../src/solwallets.mjs';
 import { WAR_HOUR } from '../src/buywars.mjs';
@@ -27,7 +27,7 @@ import { SWAP_CSP } from '../src/refs.mjs';
 import { histToJSON, histFromJSON, pruneHistory, altGateways, fetchSolPrice } from '../src/core.mjs';
 import { flush as flushStats } from '../src/stats.mjs';
 import { tick as xbotTick } from '../src/xbot.mjs';
-import { Arena } from '../src/taps.mjs';
+import { Arena, arenaOp } from '../src/taps.mjs';
 import { cardSvg } from '../src/cardrender.mjs';
 import { svgToPng } from '../src/png.mjs';
 import { logoDataUri } from '../src/share.mjs';
@@ -752,7 +752,12 @@ export class AudienceDO {
       if (this.warring) return new Response('{"ok":true,"busy":true}', { headers: { 'content-type': 'application/json' } });
       this.warring = true;
       let r;
-      try { r = await warsTick({ ...this.env, IMG_SECRET: await imgSecret(this.env) }, makeStore(this.env)); }
+      try {
+        const env = { ...this.env, IMG_SECRET: await imgSecret(this.env) }, arena = arenaClient(this.env);
+        r = await warsTick(env, makeStore(this.env), { arena });
+        /* Tap wars and offers in the calls that are left, never beside a batch of the daily post */
+        if (!(r.sent > 0 || r.failed > 0)) r = { wars: r, ...(await postsTick(env, makeStore(this.env), arena)) };
+      }
       catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 160) }; console.log(JSON.stringify({ ev: 'wars-error', error: r.error })); }
       finally { this.warring = false; }
       return new Response(JSON.stringify(r), { headers: { 'content-type': 'application/json' } });
@@ -845,29 +850,19 @@ function guardClient(env) {
 }
 
 export class TapArena {
-  constructor(state) { this.state = state; this.arena = null; this.dirty = false; }
+  constructor(state) { this.state = state; this.arena = null; this.dirty = false; this.tapped = false; }
   async load() {
     if (this.arena) return;
-    const saved = await this.state.storage.get('arena');
-    this.arena = Arena.from(saved || null);
+    const saved = await this.state.storage.get(['arena', 'players']);
+    this.arena = Arena.from(saved.get('arena') || null, saved.get('players') || null);
   }
   async fetch(req) {
     await this.load();
     let body = {};
     try { body = await req.json(); } catch { body = {}; }
     const now = Date.now();
-    let out;
-    switch (body.op) {
-      case 'add': out = this.arena.add(body.tok, body.ip, now); break;
-      case 'tap': out = this.arena.tap(body.key, body.n, body.ip, now); break;
-      case 'sweep': this.arena.sweep(now); out = { ok: true }; break;
-      case 'remove': out = this.arena.remove(body.key); break;
-      case 'reset': out = this.arena.reset(body.key, now); break;
-      case 'grant': out = this.arena.grant(body.tok, body.n, now); break;
-      case 'config': out = this.arena.config(body.cfg); break;
-      case 'cfg': out = { ok: true, cfg: this.arena.cfg }; break;
-      default: out = this.arena.state(now);
-    }
+    const out = arenaOp(this.arena, body.op, body, now);
+    if (body.op === 'tap' || body.op === 'sweep') this.tapped = true;
     /* state() records slot flips, so every op can dirty the arena */
     this.dirty = true;
     if (!(await this.state.storage.getAlarm())) await this.state.storage.setAlarm(now + 5000);
@@ -876,7 +871,8 @@ export class TapArena {
   async alarm() {
     if (this.dirty && this.arena) {
       this.dirty = false;
-      await this.state.storage.put('arena', this.arena.toJSON());
+      await this.state.storage.put(this.tapped ? { arena: this.arena.toJSON(), players: this.arena.players } : { arena: this.arena.toJSON() });
+      this.tapped = false;
     }
   }
 }
@@ -1506,8 +1502,9 @@ export default {
           await run('majors-windows', () => hit('/api/majors/windows'));
           break;
         case 3:
-          /* Buy wars: once a day from WAR_HOUR, a batch of groups at a time (the object keeps the place). */
-          if (ctx.audience && new Date(event.scheduledTime || Date.now()).getUTCHours() >= WAR_HOUR) await run('wars', () => ctx.audience('wars'));
+          /* Buy wars once a day from WAR_HOUR, a batch of groups at a time (the object keeps
+             the place); between them the groups' Tap wars news (src/groupnews.mjs). */
+          if (ctx.audience) await run('wars', () => ctx.audience('wars'));
           /* One slice of casino hot wallets per tick. */
           await run('casinos', () => hit('/api/casinos/sweep'));
           /* ETF flows: the open Bitcoin file every two hours, and with

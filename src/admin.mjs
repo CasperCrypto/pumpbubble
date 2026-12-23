@@ -309,11 +309,19 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 
   <div class="card" data-tab="bot">
     <h2>Buy wars</h2>
-    <div class="dim" style="font-size:12px;margin-bottom:6px">Once a day at 18:00 UTC every group with a ranked coin gets its place by number of buyers, with a picture and a Boost button. Admins can turn it off for their group in /settings. The ranking is at <a href="/wars" target="_blank" rel="noopener">/wars</a>.</div>
+    <div class="dim" style="font-size:12px;margin-bottom:6px">Once a day at 18:00 UTC every group with a ranked coin gets its place by number of buyers and in Tap wars, with a picture, a Tap and a Boost button. Nothing is sent until you turn it on. Admins can turn it off for their group in /settings. The ranking is at <a href="/wars" target="_blank" rel="noopener">/wars</a>.</div>
     <div id="wars">loading…</div>
     <div class="row"><input id="wTo" placeholder="your Telegram @username or id" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px">
       <button id="wPrev">Send me a preview</button><button id="wOff">…</button></div>
     <div class="res" id="wMsg" role="status"></div>
+  </div>
+
+  <div class="card" data-tab="bot">
+    <h2>Tap wars and offers, to groups</h2>
+    <div class="dim" style="font-size:12px;margin-bottom:6px">For groups that do not get the Buy wars post: a reminder every 3 days, taking turns (Tap wars, a boost, Tap wars, a map ad). For every group: a message when its token wins in Tap wars, or is passed while its members are playing, one a day at most. Admins can turn these off in /settings. Nothing is sent until you turn it on.</div>
+    <div id="posts">loading…</div>
+    <div class="row"><button id="pPrev">Send me a preview</button><button id="pOff">…</button><span class="dim" style="font-size:12px">goes to the @username or id in the Buy wars box</span></div>
+    <div class="res" id="pMsg" role="status"></div>
   </div>
 
   <div class="card" data-tab="bot">
@@ -365,6 +373,8 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
       <b id="dmSegN" class="up"></b>
     </div>
     <textarea id="bText" rows="5" placeholder="HTML allowed: &lt;b&gt;, &lt;i&gt;, &lt;a href&gt;. Every message carries an Unsubscribe button." style="width:100%;margin-top:8px;background:#0d1117;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font:inherit"></textarea>
+    <div class="row" style="margin-top:6px"><span class="dim" style="font-size:12px">Start from a ready text:</span>
+      <button type="button" data-tpl="taps">Tap wars</button><button type="button" data-tpl="boost">Boost</button><button type="button" data-tpl="ad">Map ad</button></div>
     <div class="row" style="margin-top:8px">
       <input id="dmBtnText" placeholder="button text (optional)" style="flex:1">
       <input id="dmBtnUrl" placeholder="https://… (optional)" style="flex:2">
@@ -664,6 +674,17 @@ $('dmTest').onclick=()=>busy($('dmTest'),'Sending…',async()=>{
   try{const r=await api('dm.test',{id,text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value});testSay('Delivered to '+r.to+'. Check your chat with the bot.',true)}
   catch(e){testSay('Not delivered: '+e.message,false)}
 });
+/* ready texts for the mass DM: filled in, never sent, and only over an empty box unless he says so */
+const TPL={
+  taps:['👆 <b>Tap wars has a new round every day</b>\\n\\nPick a coin and tap. The one with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\\n\\nYou get a level, a streak for every round you play, and a lucky tap worth ten now and then.','👆 Play, it is free','https://pumpbubble.fun/?source=taps'],
+  boost:['⚡ <b>Make your coin gold on the map</b>\\n\\nA boost turns its bubble gold and bigger for 6 hours, from $9, and every tap for it in Tap wars counts double while it lasts.','⚡ Boost a coin','https://t.me/pumpbubblebot?start=boost'],
+  ad:['📣 <b>Your coin at the top of the map</b>\\n\\nA map ad shows it to every visitor of pumpbubble.fun for 24 hours. $49, paid in SOL, set up inside the bot.','📣 Get a map ad','https://t.me/pumpbubblebot?start=ads'],
+};
+document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{
+  const t=TPL[b.dataset.tpl],box=$('bText');
+  if(box.value.trim()&&!Object.values(TPL).some(x=>x[0]===box.value)&&!confirm('Replace what is in the box?'))return;
+  box.value=t[0];$('dmBtnText').value=t[1];$('dmBtnUrl').value=t[2];
+});
 /* Buy wars: the last count, the switch, and the post itself to the operator first */
 const warsShow=w=>{
   $('wOff').textContent=w.off?'Turn on':'Turn off';$('wOff').dataset.off=w.off?'1':'';
@@ -681,9 +702,27 @@ $('wPrev').onclick=()=>busy($('wPrev'),'Sending…',async()=>{
   catch(e){warsSay('Not sent: '+e.message,false)}
 });
 $('wOff').onclick=async()=>{
-  if(!$('wOff').dataset.off&&!confirm('Turn Buy wars off for every group?'))return;
+  if(!confirm($('wOff').dataset.off?'Turn Buy wars on? Every group with a ranked coin gets a post each day at 18:00 UTC.':'Turn Buy wars off for every group?'))return;
   let w=null;await busy($('wOff'),'…',async()=>{try{w=await api('wars.toggle')}catch(e){warsSay(e.message,false)}});
   if(w)warsShow(w);                                  // after busy(), which puts the button's old words back
+};
+/* Tap wars and offers to groups */
+const postsShow=p=>{
+  $('pOff').textContent=p.off?'Turn on':'Turn off';$('pOff').dataset.off=p.off?'1':'';
+  $('posts').innerHTML=(p.off?'<b style="color:#ff9aa4">Off</b>: no group gets one. ':'<b style="color:#7fe3b0">On</b>. ')
+    +(p.sent||p.failed?'<b>'+p.sent+'</b> sent to '+p.groups+' groups so far'+(p.left?' · '+p.left+' to go today':'')+(p.failed?' · <b style="color:#ff9aa4">'+p.failed+' refused</b> ('+esc(p.why)+')':''):'None sent yet.')};
+const postsLoad=()=>api('posts.status').then(postsShow).catch(e=>{$('posts').textContent=e.message});
+const postsSay=(t,ok)=>{const m=$('pMsg');m.textContent=t;m.className='res'+(ok==null?'':ok?' ok':' bad')};
+$('pPrev').onclick=()=>busy($('pPrev'),'Sending…',async()=>{
+  const id=$('wTo').value.trim();if(!id)return postsSay('Put your Telegram @username or id in the Buy wars box first.',false);
+  oStore('pb_dm_test',id);
+  try{const r=await api('posts.preview',{id});postsSay('Sent '+r.sent+' messages to '+r.to+', as $'+r.sym+"'s group would see them.",true)}
+  catch(e){postsSay('Not sent: '+e.message,false)}
+});
+$('pOff').onclick=async()=>{
+  if(!confirm($('pOff').dataset.off?'Turn these posts on for every group?':'Turn these posts off for every group?'))return;
+  let p=null;await busy($('pOff'),'…',async()=>{try{p=await api('posts.toggle')}catch(e){postsSay(e.message,false)}});
+  if(p)postsShow(p);
 };
 $('dmReviews').onclick=async e=>{
   const ok=e.target.dataset.dmok,no=e.target.dataset.dmno;if(!ok&&!no)return;
@@ -729,7 +768,7 @@ function attention(d){
   $('attnList').innerHTML=a.map(x=>'<div class="row"><span>'+esc(x[0])+'</span><button data-go="'+x[1]+'">Show</button></div>').join('');
   showTab(TAB);
 }
-$('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load();await dmLoad();warsLoad();say('Up to date')}catch(e){say(e.message,true)}});
+$('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load();await dmLoad();warsLoad();postsLoad();say('Up to date')}catch(e){say(e.message,true)}});
 
 const stat=(u,b,cls)=>'<div class="stat"><u>'+esc(u)+'</u><b class="'+(cls||'')+'">'+esc(b)+'</b></div>';
 
@@ -906,7 +945,7 @@ document.addEventListener('click',async e=>{
 
 $('in').onclick=async()=>{
   PW=$('pw').value;
-  try{ await load(); showTab(TAB); dmLoad().then(()=>attention(D)); warsLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
+  try{ await load(); showTab(TAB); dmLoad().then(()=>attention(D)); warsLoad(); postsLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
     /* unlock ready posts on the map, in this browser */
     try{localStorage.setItem('pb_op','1')}catch(_){}
     opState(); }

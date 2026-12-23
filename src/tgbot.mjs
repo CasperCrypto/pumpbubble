@@ -46,7 +46,8 @@ import { TIERS as BOOST_TIERS, AD_TIERS } from './boosts.mjs';
 import { UNSUB, MAX_FOLLOWS } from './audience.mjs';
 import { smartWallets, topSmart, smartSignal, SMART_WATCH } from './smartset.mjs';
 import { buyCardSpec } from './buycard.mjs';
-import { BOT_BONUS, AD_MIN, GOLD_MIN } from './taps.mjs';
+import { BOT_BONUS, AD_MIN, GOLD_MIN, ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE } from './taps.mjs';
+import { POSTS_KEY, REMIND_DAYS, ROTA, tapLine, remindText, planAlerts, alertText, tapTweet } from './groupnews.mjs';
 import { TOP_N as CALL_TOP_N } from './callers.mjs';
 
 /* Said at every Start, because pressing Start is what puts somebody on the
@@ -618,7 +619,7 @@ export async function moveGroup(store, from, to) {
    were on neither, so running /setup again quietly reset them. */
 export function keptChoices(prev, same) {
   const p = prev || {}, out = { emoji: p.emoji || '🟢', step: p.step || 20, minBuy: p.minBuy || 0, media: (same && p.media) || null };
-  for (const k of ['guard', 'style', 'react', 'card', 'whaleMin', 'thread', 'wars']) if (p[k] !== undefined) out[k] = p[k];
+  for (const k of ['guard', 'style', 'react', 'card', 'whaleMin', 'thread', 'wars', 'news']) if (p[k] !== undefined) out[k] = p[k];
   if (same && p.whaleMedia) out.whaleMedia = p.whaleMedia;
   return out;
 }
@@ -1305,10 +1306,11 @@ export function tapInviteText(sym, { granted = 0, taps = null, rank = null } = {
     : `👆 <b>Tap for ${S}</b> in Tap wars on pumpbubble.fun`;
   const now = taps != null ? `\n${S} has <b>${Math.round(taps).toLocaleString('en-US')} taps</b>${rank ? ` · #${rank} in the arena` : ''}.` : '';
   return head + now
-    + '\n\nTapping is free — every tap counts for ' + S + ':\n'
+    + '\n\nTapping is free, and every tap counts for ' + S + ':\n'
+    + `• most taps by ${ROUND_HOUR}:00 UTC → a free ad slot for a day (from ${CROWN_TAPS} taps and ${CROWN_PEOPLE} people)\n`
     + `• ${AD_MIN.toLocaleString('en-US')} taps → a free ad slot on the map\n`
     + `• ${GOLD_MIN.toLocaleString('en-US')} taps → a golden bubble on the map\n\n`
-    + 'The tokens with the most taps take the spots, and taps fade over a day — tap now and keep ' + S + ' on top.';
+    + 'Taps fade over a day, so tap now and keep ' + S + ' on top. While it is boosted, every tap counts double.';
 }
 async function tapInvite(ctx, chatId, tok, granted, state = {}) {
   return say(ctx.env, chatId, tapInviteText(tok.sym, { granted, ...state }),
@@ -1832,6 +1834,7 @@ This also switches the 🛡 Guard off. To track a different token instead, just 
       [{ text: '💵 Min buy', callback_data: 'cfg:min' }, { text: '📊 $ per emoji', callback_data: 'cfg:step' }],
       [{ text: '🧪 Test alert', callback_data: 'cfg:test' }, { text: '🔗 Links', callback_data: 'cfg:links' }],
       [{ text: '🛡 Guard', callback_data: 'cfg:guard' }, ...(g.token ? [] : [{ text: (g.wars === false ? '⬜' : '✅') + ' ⚔️ Buy wars', callback_data: 'cfg:wars' }])],
+      [{ text: (g.news === false ? '⬜' : '✅') + ' 📣 Tap wars & offers', callback_data: 'cfg:news' }],
       [{ text: '⏹ Stop alerts', callback_data: 'cfg:stop' }],
       /* only where it would change something: opened in a topic the buys do not go to */
       ...(here !== null && here !== num(g.thread) ? [[{ text: '📍 Post buys in this topic', callback_data: 'cfg:topic' }]] : []),
@@ -1890,6 +1893,7 @@ async function onSettings(ctx0, q, act) {
     return show(settingsView(g, 'guard'));
   }
   if (what === 'wars') return save({ wars: g.wars === false }, g.wars === false ? 'Buy wars on: your place, once a day at ' + WAR_HOUR + ':00 UTC' : 'Buy wars off');
+  if (what === 'news') return save({ news: g.news === false }, g.news === false ? 'On: a reminder every few days at most, and when your token wins or is passed' : 'Tap wars and offer posts off');
   if (what === 'topic') return save({ thread: here }, here ? 'Buys post in this topic now' : 'Buys post in the main chat now');
   if (what === 'wmin' && val != null && WHALES[i]) {
     g = { ...g, whaleMin: WHALES[i] };
@@ -2732,11 +2736,12 @@ export async function topCallers(ctx, now = Date.now()) {
 
 /* The buttons under a ranking. Gold is the map's and does not move a place here,
    so the button says what it does. */
-export function warButtons(env, war, mint, botName) {
+export function warButtons(env, war, mint, botName, tap = false) {
   const r = mint && (war.rows || []).find(x => x.mint === mint), origin = site(env);
   const kb = [];
   if (r) kb.push([{ text: `⚡ Make $${r.sym} gold on the map`, url: botName ? 'https://t.me/' + botName + '?start=boost_' + mint : origin + '/?boost=' + mint }]);
-  else if (botName) kb.push([{ text: '➕ Put your token in — free', url: 'https://t.me/' + botName + '?startgroup=setup' }]);
+  if (r && tap) kb.push([{ text: `👆 Tap for $${r.sym} — free`, url: tapUrl(env, { mint }) }]);
+  if (!r && botName) kb.push([{ text: '➕ Put your token in — free', url: 'https://t.me/' + botName + '?startgroup=setup' }]);
   kb.push([...(r && war.day ? [{ text: '𝕏 Share it', url: warTweet(war, mint, origin) }] : []), { text: '🏆 Full ranking', url: origin + '/wars' }]);
   return { inline_keyboard: kb };
 }
@@ -2766,32 +2771,44 @@ async function sendWars(ctx, chatId, g) {
    doing a part each time. A group leaves the queue before its post goes out:
    a tick cut off in the middle costs somebody a post, never gives it twice. */
 export const WAR_BATCH = 18;
-export async function warsTick(env, store, { now = Date.now(), http, png = buyCardPng } = {}) {
+export async function warsTick(env, store, { now = Date.now(), http, png = buyCardPng, arena = null } = {}) {
   if (!enabled(env)) return { ok: true, off: true };
   const day = warDay(now), h = new Date(now).getUTCHours();
   let w = (await store.get(WARS_KEY)) || {};
-  if (w.off) return { ok: true, off: true };
+  const line = async rows => {
+    const ids = rows.length >= WAR_COINS ? (await store.get(K.groups)) || [] : [], ranked = new Set(rows.map(r => r.mint)), cfgs = await configs(store, ids);
+    return ids.filter((id, i) => { const g = cfgs[i]; return g && !g.token && g.wars !== false && ranked.has(g.mint); });
+  };
   if (w.day !== day) {
     if (h < WAR_HOUR || h >= WAR_UNTIL) return { ok: true, waiting: true };
     const rows = await countWars(store, { http });
-    const ids = rows.length >= WAR_COINS ? (await store.get(K.groups)) || [] : [], ranked = new Set(rows.map(r => r.mint));
-    const cfgs = await configs(store, ids);
-    const queue = ids.filter((id, i) => { const g = cfgs[i]; return g && !g.token && g.wars !== false && ranked.has(g.mint); });
-    w = { ...nextWar(w, rows, now), queue, groups: queue.length, sent: 0, failed: 0, why: '', file: '' };
+    /* Counted either way, for the page and its picture. Posted only once the
+       operator has seen the post and turned it on in the console — and turned on
+       later the same evening, it goes out then (`quiet`). */
+    const queue = w.on ? await line(rows) : [];
+    w = { ...nextWar(w, rows, now), on: !!w.on, quiet: !w.on, queue, groups: queue.length, sent: 0, failed: 0, why: '', file: '' };
     await store.put(WARS_KEY, w);
   }
-  if (!(w.queue || []).length) return { ok: true, done: true, sent: w.sent || 0 };
+  if (!w.on) return { ok: true, off: true };
+  if (w.quiet && h < WAR_UNTIL) {
+    const queue = await line(w.rows || []);
+    w = { ...w, quiet: false, queue, groups: queue.length };
+    await store.put(WARS_KEY, w);
+  }
+  if (!(w.queue || []).length) return { ok: true, done: true, sent: 0 };
   const batch = w.queue.slice(0, WAR_BATCH);
   w = { ...w, queue: w.queue.slice(WAR_BATCH) };
   await store.put(WARS_KEY, w);
   const bot = await me(env, store).catch(() => null), cfgs = await configs(store, batch);
   let photo = w.file || (await png(env, boardSpec('wars', w.rows.slice(0, 10).map(r => ({ ...r, rawImg: r.img })), 'h24', { at: w.at })));
+  const st = arena ? await arena('state').catch(() => null) : null;
   for (const [i, id] of batch.entries()) {
     const g = cfgs[i];
     if (!g || g.token || g.wars === false || !w.rows.some(r => r.mint === g.mint)) continue;
     const note = {};
-    const text = warText(w, g.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.` });
-    const sent = await sendAlert(env, store, id, g, text, warButtons(env, w, g.mint, bot && bot.username), { photo: photo || '', note });
+    const extra = g.news === false ? '' : tapLine(st, g.mint);
+    const text = warText(w, g.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.`, extra });
+    const sent = await sendAlert(env, store, id, g, text, warButtons(env, w, g.mint, bot && bot.username, !!extra), { photo: photo || '', note });
     if (sent) {
       w.sent++;
       /* uploaded once; after that Telegram has it, and an id is enough */
@@ -2805,14 +2822,120 @@ export async function warsTick(env, store, { now = Date.now(), http, png = buyCa
 }
 const configs = async (store, ids) => (!ids.length ? [] : store.getMany ? store.getMany(ids.map(id => K.group(id))) : Promise.all(ids.map(id => getGroup(store, id))));
 
+/* ---------------------------------------------- Tap wars and offers, to groups */
+const newsKb = (env, botName, kind, sym, key, evm) => {
+  const S = '$' + clean(sym, 12), bot = p => (botName ? 'https://t.me/' + botName + '?start=' + p : site(env) + '/');
+  const tap = { text: `👆 Tap for ${S} — free`, url: tapUrl(env, evm ? { addr: key } : { mint: key }) };
+  const gold = { text: `⚡ Make ${S} gold — from $${BOOST_TIERS.spark.usd}`, url: bot('boost_' + key) };
+  return { inline_keyboard: kind === 'boost' ? [[gold], [tap]] : kind === 'ad' ? [[{ text: '📣 Get a map ad', url: bot('ads') }], [tap]]
+    : kind === 'pass' ? [[tap], [{ text: `⚡ Boost ${S}: every tap counts double`, url: bot('boost_' + key) }]]
+      : kind === 'taps' ? [[tap], [gold]]
+        : [[tap], [{ text: '𝕏 Share it', url: tapTweet(clean(sym, 12), key, site(env), kind === 'gold' ? 'went gold' : kind === 'crown' ? 'won the round' : 'won a free ad slot') }]] };
+};
+const NEWS_BATCH = 16, HOME_BATCH = 6;
+
+/* Every five minutes, in the audience's object: the groups' tokens keep their
+   place in the arena (whether or not anything is posted); then what happened to
+   them, then the reminders, after the hour of the daily post and only to a group
+   that did not get that one. Each plan is written down before it is sent, so a
+   restart in the middle forgets a message rather than sending it twice. */
+export async function postsTick(env, store, arena, { now = Date.now(), resolve = resolveAnyToken } = {}) {
+  if (!enabled(env) || !arena) return { ok: true, off: true };
+  let p = (await store.get(POSTS_KEY)) || {}, groups = null;
+  const read = async () => {
+    if (groups) return groups;
+    const ids = (await store.get(K.groups)) || [], cfgs = await configs(store, ids);
+    const hid = new Set(((await store.get('hidden').catch(() => null)) || []).map(h => h.key));
+    groups = ids.map((id, i) => ({ id, g: cfgs[i] })).filter(x => x.g && (x.g.token || x.g.mint))
+      .map(x => ({ id: x.id, g: x.g, key: x.g.token || x.g.mint, evm: !!x.g.token, sym: x.g.sym || '', news: x.g.news, wars: x.g.wars, at: num(x.g.at) })).filter(x => !hid.has(x.key));
+    return groups;
+  };
+  if (now - (p.homeAt || 0) > 3600_000) {
+    const r = await arena('home', { keys: [...new Set((await read()).map(g => g.key))] }).catch(() => null);
+    const miss = (r && r.missing) || [], from = Math.floor(now / 3600_000) % Math.max(1, miss.length), toks = [];
+    for (const k of [...miss.slice(from), ...miss.slice(0, from)].slice(0, HOME_BATCH)) {
+      const t = await resolve(k, env.IMG_SECRET).catch(() => null);
+      if (t) toks.push({ mint: t.mint || '', addr: t.addr || '', chain: t.chain || 'solana', sym: t.sym, name: t.name, img: t.img || '', mcap: t.mcap || 0 });
+    }
+    if (toks.length) await arena('home', { toks }).catch(() => null);
+    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - 3300_000 : now };
+    await store.put(POSTS_KEY, p);
+  }
+  if (!p.on) return { ok: true, off: true };
+
+  const st = await arena('state').catch(() => null);
+  if (!st) return { ok: false, error: 'the arena did not answer' };
+  const send = async (list) => {
+    const bot = await me(env, store).catch(() => null);
+    let sent = 0, failed = 0, why = '';
+    for (const x of list) {
+      const g = (await read()).find(y => y.id === x.id), note = {};
+      if (g && await sendAlert(env, store, x.id, g.g, x.text, newsKb(env, bot && bot.username, x.kind, g.sym, g.key, g.evm), { photo: '', note })) sent++;
+      else { failed++; why = note.why || 'no answer'; }
+    }
+    return { sent, failed, why };
+  };
+  const count = async r => { p = { ...p, sent: (p.sent || 0) + r.sent, failed: (p.failed || 0) + r.failed, ...(r.why ? { why: r.why } : {}) }; await store.put(POSTS_KEY, p); };
+
+  /* what happened since the last look; the first look only starts the clock */
+  const news = p.seen ? (st.events || []).filter(e => e.at > p.seen) : [], seen = Math.max(p.seen || now, ...(st.events || []).map(e => e.at));
+  const plan = news.length ? planAlerts(news, st, await read(), p.last, now).slice(0, NEWS_BATCH) : [];
+  if (seen !== p.seen || plan.length) {
+    p = { ...p, seen, last: { ...(p.last || {}), ...Object.fromEntries(plan.map(x => [x.id, { ...((p.last || {})[x.id] || {}), a: now }])) } };
+    await store.put(POSTS_KEY, p);
+  }
+  if (plan.length) { const r = await send(plan); await count(r); return { ok: true, alerts: r.sent, ...r }; }
+
+  /* the reminders */
+  const day = warDay(now), h = new Date(now).getUTCHours(), dn = Math.floor(now / 864e5);
+  if (p.day !== day) {
+    if (h < WAR_HOUR) return { ok: true, waiting: true };
+    const w = (await store.get(WARS_KEY)) || {};
+    if (w.on && h < WAR_HOUR + 2 && (w.day !== day || (w.queue || []).length)) return { ok: true, waiting: true };
+    const ranked = new Set(w.on && w.day === day && (w.groups || 0) > 0 ? w.rows.map(r => r.mint) : []);
+    const queue = (await read()).filter(g => g.news !== false && !(ranked.has(g.key) && !g.evm && g.wars !== false)
+      && now - g.at > 2 * 864e5 && dn - num((((p.last || {})[g.id]) || {}).d) >= REMIND_DAYS).map(g => g.id);
+    p = { ...p, day, queue };
+    await store.put(POSTS_KEY, p);
+  }
+  if (!(p.queue || []).length) return { ok: true, done: true };
+  const batch = p.queue.slice(0, NEWS_BATCH), list = [], last = { ...(p.last || {}) };
+  for (const id of batch) {
+    const g = (await read()).find(x => x.id === id), l = last[id] || {}, kind = ROTA[num(l.i) % ROTA.length];
+    const text = g && g.news !== false ? remindText(kind, g.sym, st, g.key) : '';
+    if (text) { list.push({ id, kind, text }); last[id] = { ...l, d: dn, i: num(l.i) + 1 }; }
+  }
+  p = { ...p, queue: p.queue.slice(NEWS_BATCH), last };
+  await store.put(POSTS_KEY, p);
+  const r = await send(list);
+  await count(r);
+  console.log(JSON.stringify({ ev: 'group-news', ...r, left: p.queue.length }));
+  return { ok: true, ...r, left: p.queue.length };
+}
+
+/* every kind of post, to the operator alone, as one of the groups would see it */
+export async function postsPreview(env, store, arena, chatId) {
+  const st = arena ? await arena('state').catch(() => null) : null;
+  const ids = (await store.get(K.groups)) || [], cfgs = await configs(store, ids);
+  const all = cfgs.filter(g => g && (g.token || g.mint)), of = g => g.token || g.mint;
+  const g = all.sort((a, b) => ((((st || {}).tokens || []).find(r => r.key === of(b)) || {}).taps || 0) - ((((st || {}).tokens || []).find(r => r.key === of(a)) || {}).taps || 0))[0];
+  if (!g) return { ok: false, error: 'no group follows a token yet' };
+  const key = of(g), bot = await me(env, store).catch(() => null), other = all.find(x => of(x) !== key), out = [];
+  const list = ['taps', 'boost', 'ad'].map(k => [k, remindText(k, g.sym, st, key)]);
+  if (other) list.push(['pass', '<i>Example, with made-up numbers:</i>\n' + alertText({ kind: 'pass', sym: other.sym, key: of(other), from: g.sym, fromKey: key, taps: 140, than: 126 }, key, st)]);
+  const note = {};
+  for (const [kind, text] of list) if (text && await sendAlert(env, { get: async () => null, put: async () => {} }, chatId, {}, text, newsKb(env, bot && bot.username, kind, g.sym, key, !!g.token), { photo: '', note })) out.push(kind);
+  return out.length ? { ok: true, sym: g.sym, sent: out.length } : { ok: false, error: 'Telegram refused it: ' + (note.why || 'no answer') };
+}
+
 /* the same post, to the operator alone, from a count made now */
-export async function warPreview(env, store, chatId, { http, png = buyCardPng } = {}) {
+export async function warPreview(env, store, chatId, { http, png = buyCardPng, arena = null } = {}) {
   const w = nextWar((await store.get(WARS_KEY)) || {}, await countWars(store, { http }));
   if (w.rows.length < WAR_COINS) return { ok: false, error: 'only ' + w.rows.length + ' coins have enough buyers today, and it takes ' + WAR_COINS };
   const r = w.rows[Math.min(3, w.rows.length - 1)], bot = await me(env, store).catch(() => null), note = {};
   const photo = await png(env, boardSpec('wars', w.rows.slice(0, 10).map(x => ({ ...x, rawImg: x.img })), 'h24', { at: w.at }));
-  const sent = await sendAlert(env, { get: async () => null, put: async () => {} }, chatId, {}, warText(w, r.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.` }),
-    warButtons(env, w, r.mint, bot && bot.username), { photo: photo || '', note });
+  const sent = await sendAlert(env, { get: async () => null, put: async () => {} }, chatId, {}, warText(w, r.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.`, extra: tapLine(arena ? await arena('state').catch(() => null) : null, r.mint) }),
+    warButtons(env, w, r.mint, bot && bot.username, true), { photo: photo || '', note });
   return sent ? { ok: true, sym: r.sym, coins: w.rows.length, picture: !!photo } : { ok: false, error: 'Telegram refused it: ' + (note.why || 'no answer') };
 }
 

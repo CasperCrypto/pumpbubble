@@ -9,7 +9,8 @@
    ========================================================================== */
 
 import { Arena, decayed, HALF_LIFE_MS, AD_MIN, GOLD_MIN, AD_SLOTS, GOLD_SLOTS, KEEP,
-         TAP_MAX_PER_REQ, IP_PER_10S, IP_PER_DAY, ADD_PER_IP_DAY, MAX_TOKENS, BOT_BONUS } from '../src/taps.mjs';
+         TAP_MAX_PER_REQ, IP_PER_10S, IP_PER_DAY, ADD_PER_IP_DAY, MAX_TOKENS, BOT_BONUS,
+         roundOf, roundEnds, nameOf, STREAK_BONUS, LUCKY, BONUS_IP_DAY, HOME_MS } from '../src/taps.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -183,7 +184,7 @@ console.log('\nround trip');
   const b = Arena.from(JSON.parse(JSON.stringify(a.toJSON())));
   is('taps survive serialisation', b.state(T0).tokens[0].taps, 1234);
   is('awards survive serialisation', b.state(T0).tokens[0].award, 'ad');
-  is('events survive serialisation', b.state(T0).events.length, 1);
+  is('events survive serialisation', b.state(T0).events.map(e => e.kind + (e.kind === 'rung' ? e.taps : '')).join(' '), a.state(T0).events.map(e => e.kind + (e.kind === 'rung' ? e.taps : '')).join(' '));
 }
 
 console.log('\nthe 24-hour rule');
@@ -194,8 +195,9 @@ console.log('\nthe 24-hour rule');
   crowd(a, MINT(1), GOLD_MIN, T0, 100);
   is('a token tapped within the day stays', a.state(T0 + 20 * 36e5).tokens.some(r => r.sym === 'T1'), true);
   is('a token added and never tapped leaves after a day', a.state(T0 + 25 * 36e5).tokens.some(r => r.sym === 'T2'), false);
-  is('…and so does gold nobody defends', a.state(T0 + 25 * 36e5).tokens.some(r => r.sym === 'T1'), false);
-  is('…and says so in the feed', a.state(T0 + 25 * 36e5).events.some(e => e.kind === 'expired' && e.sym === 'T1'), true);
+  is('the round it won keeps its slot to the end of the next one', a.state(T0 + 25 * 36e5).ad.map(r => r.sym).join(), 'T1');
+  is('…and then gold nobody defends is gone', a.state(T0 + 35 * 36e5).tokens.some(r => r.sym === 'T1'), false);
+  is('…and says so in the feed', a.state(T0 + 35 * 36e5).events.some(e => e.kind === 'expired' && e.sym === 'T1'), true);
 
   const b = new Arena();
   b.add(tok(3), '1.1.1.3', T0);
@@ -237,6 +239,87 @@ console.log('\nthe buybot head start');
   is('server-side, so no address limit applies', b.grant({ addr: '0x' + 'ab'.repeat(20), chain: 'base', sym: 'B' }, BOT_BONUS, T0).granted, BOT_BONUS);
   is('the head start alone is under a rail slot', BOT_BONUS < AD_MIN, true);
   is('nonsense is refused', a.grant({ mint: 'nope' }, 10, T0).ok, false);
+}
+
+console.log('\nthe round');
+{
+  const H = 36e5, start = 1_800_000_000_000 - 14 * H + 24 * H;      // 18:00 UTC
+  is('rounds turn at 18:00 UTC', [roundOf(start - 1), roundOf(start)].join(), [roundOf(start) - 1, roundOf(start)].join());
+  is('and end a day later', roundEnds(start) - start, 24 * H);
+  const a = new Arena(); a.add(tok(1), 'a', start); a.add(tok(2), 'b', start); a.add(tok(3), 'c', start);
+  for (const ip of ['1.1.1.1', '2.2.2.2', '3.3.3.3']) for (let i = 0; i < 2; i++) a.tap(MINT(1), 50, ip, start + H + i * 11_000);
+  for (let i = 0; i < 10; i++) a.tap(MINT(2), 50, '9.9.9.9', start + H + i * 11_000);      // more taps, one person
+  let st = a.state(start + 2 * H);
+  is('taps this round, and how many people', st.tokens.find(r => r.sym === 'T1').today + '/' + st.tokens.find(r => r.sym === 'T1').people, '300/3');
+  is('nobody is crowned before it ends', st.round.crown, null);
+  st = a.state(start + 24 * H + 1000);
+  is('the crown goes to the most tapped by three or more people', st.round.crown.sym + ' ' + st.round.crown.taps + ' ' + st.round.crown.people, 'T1 300 3');
+  is('…and takes a free rail slot under the 1,000 floor', st.ad.map(r => r.sym + (r.crown ? '*' : '')).join(), 'T1*');
+  is('…says so once', st.events.filter(e => e.kind === 'crown').length + ':' + st.events.filter(e => e.kind === 'ad').length, '1:0');
+  is('the round’s table is kept', st.round.last.rows.map(r => r.sym + r.n).join(), 'T2500,T1300');
+  is('a new round starts at nothing', st.tokens.every(r => r.today === 0), true);
+  is('the slot goes with the next round', a.state(start + 48 * H + 1000).ad.length, 0);
+  const b = new Arena(); b.add(tok(1), 'a', start); for (const ip of ['1', '2', '3']) for (let i = 0; i < 2; i++) b.tap(MINT(1), 50, ip, start + i * 11_000);
+  is('a round nobody looked at the end of crowns nobody', b.state(start + 60 * H).round.crown, null);
+}
+
+console.log('\na tapper');
+{
+  const P = '0123456789abcdef', Q = 'fedcba9876543210', seq = () => 0;       // the shortest wait for luck: 6, then 20
+  const now = 1_800_000_000_000, D = 864e5;
+  const a = new Arena(null, null, seq); a.add(tok(1), 'x', now); const k = MINT(1);
+  let r = a.tap(k, 5, 'ip1', now, { pid: P });
+  is('the first taps of a round bring the day’s bonus', r.won.streak + ' ' + r.gained, STREAK_BONUS + ' ' + (5 + STREAK_BONUS));
+  is('a name nobody typed', /^[A-Z][a-z]+ [A-Z][a-z]+ \d\d$/.test(r.me.name) && nameOf(P) !== nameOf(Q), true);
+  is('and never their id', JSON.stringify([r, a.state(now)]).includes(P), false);
+  is('the page knows when the lucky one is', r.me.luck, 1);
+  r = a.tap(k, 5, 'ip1', now + 1000, { pid: P });
+  is('it lands, worth ten, and the tenth tap is level 2', [r.won.lucky, r.won.up, r.won.level, r.gained].join(), [1, 2, 20, 5 + LUCKY - 1 + 20].join());
+  is('levels count the taps made, not the bonuses', r.me.taps + ' ' + r.me.title, '10 Bubble');
+  is('the score is the same sum', r.score, 5 + STREAK_BONUS + 5 + LUCKY - 1 + 20);
+  is('without an id a tap is a tap', a.tap(k, 5, 'ip2', now + 1000).gained, 5);
+  is('…nor with a made-up one', a.tap(k, 5, 'ip2', now + 1000, { pid: '<script>' }).gained, 5);
+  is('a boosted token counts double', a.tap(k, 5, 'ip2', now + 1000, { x2: true }).gained, 10);
+  r = a.tap(k, 1, 'ip1', now + D, { pid: P });
+  is('a second round in a row: a streak of two, and twice the bonus', r.me.streak + ' ' + r.won.streak, '2 ' + 2 * STREAK_BONUS);
+  is('still standing the morning after', a.me(P, 'ip1', now + 2 * D).streak + ' ' + a.me(P, 'ip1', now + 2 * D).played, '2 false');
+  is('gone after a missed one', a.me(P, 'ip1', now + 3 * D).streak, 0);
+  /* one address with many made-up ids */
+  const f = new Arena(null, null, seq); f.add(tok(1), 'x', now); let taps = 0, got = 0;
+  for (let i = 0; i < 60; i++) { const x = f.tap(k, 25, 'farm', now + i * 11_000, { pid: i.toString(16).padStart(16, '0') }); taps += x.counted; got += x.gained; }
+  is('sixty ids from one address gain a fifth, not a multiple', got - taps, BONUS_IP_DAY);
+  is('and are one person to the round', f.state(now + 700_000).tokens[0].people, 1);
+  is('the best of the round, by name', f.state(now + 700_000).round.tappers.length <= 5 && !!f.state(now + 700_000).round.tappers[0].name, true);
+  const back = Arena.from(JSON.parse(JSON.stringify(a.toJSON())), JSON.parse(JSON.stringify(a.players)));
+  is('a restarted object knows them', back.me(P, 'ip1', now + D).taps, 11);
+  is('…saved apart from the tokens', JSON.stringify(a.toJSON()).includes('"luck"'), false);
+}
+
+console.log('\nrivals');
+{
+  const now = 1_800_000_000_000, a = new Arena(); a.add(tok(1), 'x', now); a.add(tok(2), 'y', now);
+  crowd(a, MINT(1), 40, now, 1); crowd(a, MINT(2), 39, now, 10);
+  is('level is not past', a.state(now).events.length, 0);
+  a.tap(MINT(2), 5, 'z', now + 1000);
+  const e = a.state(now + 1000).events[0];
+  is('who passed whom, and the two counts', [e.kind, e.sym, e.from, e.taps, e.than].join(), 'pass,T2,T1,44,40');
+  a.tap(MINT(1), 10, 'z', now + 2000); a.tap(MINT(2), 10, 'w', now + 3000);
+  is('back and forth inside ten minutes is one event', a.state(now + 3000).events.filter(x => x.kind === 'pass').length, 1);
+  a.tap(MINT(1), 20, 'v', now + 700_000);
+  is('later it is news again', a.state(now + 700_000).events[0].kind + ' ' + a.state(now + 700_000).events[0].sym, 'pass T1');
+}
+
+console.log('\nthe groups’ tokens');
+{
+  const now = 1_800_000_000_000, H = 36e5, a = new Arena();
+  is('who is missing', a.home({ keys: [MINT(1), 'junk'] }, now).missing.join(), MINT(1));
+  a.home({ toks: [tok(1)], keys: [MINT(1)] }, now);
+  crowd(a, MINT(1), 90, now, 1);
+  let st = a.state(now + 30 * H);
+  is('nobody tapped for a day: its taps go, its place stays', st.tokens.map(r => r.sym + r.taps).join(), 'T10');
+  a.home({ keys: [MINT(1)] }, now + 90 * H);
+  is('as long as its group is there', a.state(now + 100 * H).tokens.length, 1);
+  is('and three days after, it leaves', a.state(now + 90 * H + HOME_MS + H).tokens.length, 0);
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);

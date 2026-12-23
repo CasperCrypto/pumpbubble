@@ -1024,6 +1024,38 @@ The client: a click on this tab is a tap (`tapHit`), the card is one button away
 kick the bubble for a few frames (`t.kick`, decayed in `draw()`), and a poll never eats what
 somebody is typing into the add box. `?source=taps|tap|tapwars|arena`.
 
+### The game on top of the counter (2026-12-23)
+
+Asked as "make Tap wars more engaging, more dopamine, like TikTok, gamification; remind everyone who added
+the bot about Tap wars and ads; increase sales". The live arena held **three tokens and 61 taps**: a token
+left after one untapped day (so a group following the bot's link found its token gone), and the first prize
+was 1,000 taps away with nothing before it.
+
+- **A round a day, ending at 18:00 UTC** (`_round`), the hour of the groups' daily post. Most taps wins the
+  *crown*: the first of the two tap-won rail slots until the next round ends. From 200 taps and **three
+  addresses** — one person's day is 1,500 taps. Gold is untouched: no free gold.
+- **`home`**: the tokens of groups that run the bot are listed to the arena hourly (`postsTick`) and keep
+  their place; untapped for a day they lose their taps, not the place.
+- **A tapper** is a random id in their browser (`pb_tap_id`), sent in a body and never published. Level by
+  lifetime taps, streak by rounds, a name made from the id (nobody types one: nothing to moderate, nothing to
+  escape). Players are their own storage value.
+- **Taps worth more**: a lucky one (10, every 20–60; the page is told how many taps away so it can answer at
+  once), the round's first (10 × streak, to 70), a new level (10 × level), and **×2 while the token is boosted
+  with money** — the sale's perk, said in the boost window; gold won by taps does not earn it. Bonuses are
+  capped at 300 a day per address, so made-up ids gain a fifth, not a multiple. An IPv6 /64 is one address.
+- **A combo is only for the thumb** and adds nothing. No count is invented: every number is the arena's.
+- **Full screen** (`public/tapwars.js`): one token a screen, swipe for the next, phones open on it. The order is
+  fixed while it is open, or a re-sort would put another token under a tapping thumb. A tap is a finger down
+  and up in one place, so a swipe starting on the bubble scrolls. The canvas rests underneath.
+- Batches go every 1.5 s, not 0.7: a tap costs a Worker request per batch.
+
+**Group posts** (`src/groupnews.mjs`, `postsTick()`): a reminder every three days at most, taking turns (Tap
+wars, boost, Tap wars, map ad), never on an evening the group got the Buy wars post, which carries a Tap wars
+line instead; and one alert a day at most when the token won or was passed, "passed" only where two or more
+people are playing. A plan is written down before it is sent. **Both Buy wars and these are off until the
+operator turns them on in the console**, after "Send me a preview". `g.news === false` is a group's own switch.
+The Buy wars ranking is counted either way, for `/wars`.
+
 ## Traders
 
 `src/traders.mjs`, sources `traders-daily|weekly|monthly`, the 💰 Traders tab. pump.fun's own PnL

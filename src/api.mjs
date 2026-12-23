@@ -73,7 +73,7 @@ import { creds as xCreds, KEY as XBOT_KEY, topMovers, build as buildPost } from 
 import {
   enabled as tgEnabled, webhookSecret as tgWebhookSecret, handleUpdate as tgUpdate,
   onTrade as tgTrade, ensureWebhook as tgEnsure, status as tgStatus, broadcast as tgBroadcast, notifyPaid as tgNotifyPaid, tokenLinks as tgTokenLinks, setChannel as tgSetChannel,
-  warPreview as tgWarPreview, syncHelius as tgSyncHelius, groupList as tgGroups, dmResult as tgDmResult, tracked as tgTracked,
+  warPreview as tgWarPreview, postsPreview as tgPostsPreview, syncHelius as tgSyncHelius, groupList as tgGroups, dmResult as tgDmResult, tracked as tgTracked,
 } from './tgbot.mjs';
 import { leads as outreachLeads } from './outreach.mjs';
 import { deliveryAuth as heliusAuth } from './helius.mjs';
@@ -89,6 +89,7 @@ import { buildTrending, mergeMovers, TREND_SOURCES } from './trending.mjs';
 import { buildSignals, signalStats, briefFacts, SIG_SOURCES } from './signals.mjs';
 import { getBrief, briefOn } from './aibrief.mjs';
 import { pumpTrending } from './pumptrend.mjs';
+import { POSTS_KEY } from './groupnews.mjs';
 import { GOLD_USD as TAP_GOLD_USD, AD_SLOTS as TAP_AD_SLOTS, BOT_BONUS } from './taps.mjs';
 import { adminEnabled, adminPath, authed, adminPage,
          lockedOut, noteFailure, clearFailures } from './admin.mjs';
@@ -464,6 +465,11 @@ async function arenaState(ctx) {
 function ipOf(req) {
   return req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'local';
 }
+/* one IPv6 home is a whole /64, and would otherwise be as many tappers as it likes */
+function ipNet(req) {
+  const ip = ipOf(req);
+  return ip.includes(':') && !ip.includes(',') ? ip.split('::')[0].split(':').slice(0, 4).join(':') + '::/64' : ip;
+}
 const TAP_KEY = /^[1-9A-HJ-NP-Za-km-z]{32,44}$|^0x[0-9a-f]{40}$/;
 function tapUrl(r) {
   return r.mint ? 'https://pump.fun/coin/' + r.mint
@@ -485,7 +491,7 @@ async function tapsSnapshot(ctx) {
     mcap: r.mcap || 0, vol: 0, liq: 0, price: 0,
     pc: { m5: null, h1: null, h6: null, h24: null, d7: null, d30: null, y1: null },
     grad: true, solid: true, flags: [], copies: 1,
-    taps: r.taps, tapsTotal: r.tapsTotal, tapRank: r.rank, award: r.award || '',
+    taps: r.taps, tapsTotal: r.tapsTotal, today: r.today || 0, people: r.people || 0, top: r.top || [], ...(r.crown ? { crown: true } : {}), tapRank: r.rank, award: r.award || '',
     goldSince: r.goldSince || 0, adSince: r.adSince || 0, added: r.added || 0,
     via: 'taps', boost: 0,
   }));
@@ -514,7 +520,7 @@ async function tapsSnapshot(ctx) {
     source: 'taps', sourceLabel: 'Tap wars', boostable: true,
     tokens,
     events: (st && st.events) || [],
-    arena: { n: rows.length, gold: ((st && st.gold) || []).map(r => r.sym), ad: ((st && st.ad) || []).map(r => r.sym) },
+    arena: { round: (st && st.round) || null, n: rows.length, gold: ((st && st.gold) || []).map(r => r.sym), ad: ((st && st.ad) || []).map(r => r.sym) },
   };
 }
 
@@ -1922,10 +1928,20 @@ export async function handle(req, ctx) {
         mint: t.mint || '', addr: t.addr || '', chain: t.chain || 'solana',
         sym: t.sym, name: t.name, img: t.img || '', mcap: t.mcap || 0,
       };
-      const r = await ctx.arena('add', { tok, ip: ipOf(req) });
+      const r = await ctx.arena('add', { tok, ip: ipNet(req) });
       /* the next poll from this isolate sees the new row, not a 5s-old list */
       arenaCache.at = 0; cacheFor('taps').at = 0;
       return json(r, r.ok ? 200 : 400);
+    }
+
+    /* who is tapping: level, streak, what is left today. Their id is a random
+       one made in their browser, sent in a body so it is in no log. */
+    if (path === '/api/tap/me' && req.method === 'POST') {
+      if (!ctx.arena) return json({ ok: false }, 503);
+      const limited = rateLimit(req, 'tapme', 20, 60_000);
+      if (limited) return limited;
+      const body = await req.json().catch(() => ({}));
+      return json(await ctx.arena('me', { pid: String(body.p || ''), ip: ipNet(req) }), 200, { 'cache-control': 'no-store' });
     }
 
     /* A batch of taps. The page counts locally and sends every second or
@@ -1958,7 +1974,10 @@ export async function handle(req, ctx) {
       const key = String(body.key || '');
       const n = Math.floor(+body.n || 0);
       if (!TAP_KEY.test(key) || n <= 0) return json({ ok: false, error: 'bad tap' }, 400);
-      const r = await ctx.arena('tap', { key, n, ip: ipOf(req) });
+      /* While a token is boosted its taps count double: a sale's perk, so gold
+         won by taps does not earn it. A failed read is an ordinary tap. */
+      const paid = await activeBoosts(ctx.store).catch(() => null);
+      const r = await ctx.arena('tap', { key, n, ip: ipNet(req), pid: String(body.p || ''), x2: !!(paid && paid.byMint.get(key)) });
       arenaCache.at = 0; cacheFor('taps').at = 0;
       return json(r, r.ok ? 200 : 400);
     }
@@ -3186,15 +3205,28 @@ export async function handle(req, ctx) {
         /* Buy wars: today's count and its posts, the switch, and the post itself sent to one person first */
         if (action === 'wars.status' || action === 'wars.toggle') {
           let w = (await ctx.store.get(WARS_KEY)) || {};
-          if (action === 'wars.toggle') { w = { ...w, off: !w.off }; await ctx.store.put(WARS_KEY, w); }
-          return json({ ok: true, off: !!w.off, hour: WAR_HOUR, day: w.day || '', coins: (w.rows || []).length, top: (w.rows || []).slice(0, 5), streak: w.streak || 0,
+          if (action === 'wars.toggle') { const { off, ...rest } = w; w = { ...rest, on: !w.on }; await ctx.store.put(WARS_KEY, w); }
+          return json({ ok: true, off: !w.on, hour: WAR_HOUR, day: w.day || '', coins: (w.rows || []).length, top: (w.rows || []).slice(0, 5), streak: w.streak || 0,
             groups: w.groups || 0, sent: w.sent || 0, failed: w.failed || 0, why: w.why || '', left: (w.queue || []).length });
         }
         if (action === 'wars.preview') {
           if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
           const t = await dmTarget(ctx, body.id);
           if (t.error) return json({ ok: false, error: t.error }, 400);
-          const r = await tgWarPreview(ctx.env, ctx.store, t.id).catch(e => ({ ok: false, error: 'could not count the buyers: ' + String(e.message).slice(0, 80) }));
+          const r = await tgWarPreview(ctx.env, ctx.store, t.id, { arena: ctx.arena }).catch(e => ({ ok: false, error: 'could not count the buyers: ' + String(e.message).slice(0, 80) }));
+          return json(r.ok ? { ...r, to: t.to } : r, r.ok ? 200 : 400);
+        }
+        /* Tap wars and offers to groups: the switch, what went out, each kind sent to one person first */
+        if (action === 'posts.status' || action === 'posts.toggle') {
+          let p = (await ctx.store.get(POSTS_KEY)) || {};
+          if (action === 'posts.toggle') { p = { ...p, on: !p.on, ...(p.on ? {} : { seen: Date.now() }) }; await ctx.store.put(POSTS_KEY, p); }
+          return json({ ok: true, off: !p.on, day: p.day || '', sent: p.sent || 0, failed: p.failed || 0, why: p.why || '', left: (p.queue || []).length, groups: Object.keys(p.last || {}).length });
+        }
+        if (action === 'posts.preview') {
+          if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
+          const t = await dmTarget(ctx, body.id);
+          if (t.error) return json({ ok: false, error: t.error }, 400);
+          const r = await tgPostsPreview(ctx.env, ctx.store, ctx.arena, t.id).catch(e => ({ ok: false, error: String(e.message).slice(0, 100) }));
           return json(r.ok ? { ...r, to: t.to } : r, r.ok ? 200 : 400);
         }
         /* every group the bot is in, set up or not, and the ones it left */

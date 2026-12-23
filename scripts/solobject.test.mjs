@@ -227,18 +227,33 @@ console.log('\n  a mass DM whose alarm was lost');
 
 console.log('\n  Buy wars, from the cron through the audience object');
 {
-  const { AudienceDO, default: worker } = await import('../worker/index.js');
+  const { AudienceDO, TapArena, default: worker } = await import('../worker/index.js');
   const kv4 = new Map([['tg:mints', [1, 2, 3, 4, 5, 6].map(i => ({ mint: 'War' + i }))], ['tg:groups', [-1, -2]], ['tg:group:-1', { chatId: -1, mint: 'War6' }], ['tg:group:-2', { chatId: -2, mint: 'War1', wars: false }]]);
   const env2 = { ...env, BUBBLE_KV: { async get(k, t) { const v = kv4.get(k); return v === undefined ? null : t ? structuredClone(v) : JSON.stringify(v); }, async put(k, v) { try { kv4.set(k, JSON.parse(v)); } catch { kv4.set(k, v); } }, async delete(k) { kv4.delete(k); } } };
   const o = new AudienceDO({ storage: { get: async () => undefined, put: async () => {}, getAlarm: async () => null, setAlarm: async () => {} } }, env2), ops = [];
   env2.AUDIENCE = { idFromName: n => n, get: () => ({ fetch: async (u, init) => { ops.push(JSON.parse(init.body).op); return o.fetch(new Request(u, init)); } }) };
+  const mem = new Map(), alarm = { at: null }, box = () => new TapArena({ storage: { get: async ks => new Map(ks.filter(k => mem.has(k)).map(k => [k, structuredClone(mem.get(k))])), put: async v => { for (const [k, x] of Object.entries(v)) mem.set(k, structuredClone(x)); }, getAlarm: async () => alarm.at, setAlarm: async t => { alarm.at = t; } } });
+  let arena = box();
+  env2.ARENA = { idFromName: n => n, get: () => ({ fetch: (u, init) => arena.fetch(new Request(u, init)) }) };
   const cron = async at => { clock = at; const jobs = []; await quiet(async () => { await worker.scheduled({ scheduledTime: at }, env2, { waitUntil: p => jobs.push(p) }); await Promise.all(jobs); }); };
   const n0 = sent.length, d = Date.UTC(2027, 0, 5);
   await cron(d + 17 * 3600e3 + 58 * 60e3);
-  ok('before its hour the cron does not even ask', !ops.includes('wars'), ops.join());
-  await cron(d + 18 * 3600e3 + 3 * 60e3); await cron(d + 18 * 3600e3 + 8 * 60e3);
-  const got = sent.slice(n0).filter(s => /BUY WARS/.test(s.body));
-  ok('at its hour the group is told, once, and the one that opted out is not', got.length === 1 && JSON.parse(got[0].body).chat_id === -1 && /W6 wins the day/.test(got[0].body), JSON.stringify([ops, got]).slice(0, 300));
+  ok('before its hour nothing is counted', ops.includes('wars') && !kv4.get('tg:wars'), ops.join());
+  ok('…but the groups’ tokens are listed to the arena', !!(kv4.get('tg:posts') || {}).homeAt, JSON.stringify(kv4.get('tg:posts')));
+  await cron(d + 18 * 3600e3 + 3 * 60e3);
+  const posts = () => sent.slice(n0).filter(s => /BUY WARS|Tap wars/.test(s.body));
+  ok('at its hour it is counted for the page, and nobody is told before the operator says so', (kv4.get('tg:wars') || {}).rows.length === 6 && posts().length === 0, JSON.stringify(kv4.get('tg:wars')).slice(0, 200));
+  kv4.set('tg:wars', { ...kv4.get('tg:wars'), on: true });
+  await cron(d + 18 * 3600e3 + 8 * 60e3); await cron(d + 18 * 3600e3 + 13 * 60e3);
+  const got = posts();
+  ok('turned on, the group is told, once, and the one that opted out is not', got.length === 1 && JSON.parse(got[0].body).chat_id === -1 && /W6 wins the day/.test(got[0].body), JSON.stringify([ops, got]).slice(0, 300));
+  ok('with the round’s line in the same post', /Tap wars:/.test(got[0].body) && /source=taps&pin=War6/.test(got[0].body), got[0] && got[0].body.slice(0, 400));
+  /* the arena through its object: a player outlives a restart */
+  const ask = async b => (await arena.fetch(new Request('https://a/', { method: 'POST', body: JSON.stringify(b) }))).json(), key = 'M'.padEnd(36, 'x') + 'pump', pid = '0123456789abcdef';
+  await ask({ op: 'add', tok: { mint: key, sym: 'M' }, ip: '1' }); const r = await ask({ op: 'tap', key, n: 12, ip: '1', pid });
+  await arena.alarm(); arena = box();
+  const m = await ask({ op: 'me', pid, ip: '1' });
+  ok('levels and streaks are saved, apart from the tokens', r.me.level === 2 && m.me.taps === 12 && m.me.streak === 1 && mem.has('players') && !JSON.stringify(mem.get('arena')).includes('"luck"'), JSON.stringify([r, m]).slice(0, 300));
 }
 
 Date.now = realNow;

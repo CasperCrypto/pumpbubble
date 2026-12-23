@@ -76,7 +76,7 @@ const line = (r, me) => `${r.rank}. ${me ? '<b>$' + r.sym + ' · ' + n0(r.buyers
 
 /* What one group reads. `mint` empty or not ranked: the table alone. A symbol
    was stripped of markup by rankWars, so nothing here needs escaping. */
-export function warText(war, mint = '', { live = false, note = '' } = {}) {
+export function warText(war, mint = '', { live = false, note = '', extra = '' } = {}) {
   const rows = war.rows || [], i = rows.findIndex(r => r.mint === mint), me = rows[i], L = [];
   L.push(`⚔️ <b>BUY WARS</b> · ${live ? 'right now' : warDate(war.day)}`, '');
   if (me) {
@@ -88,6 +88,7 @@ export function warText(war, mint = '', { live = false, note = '' } = {}) {
   const show = new Set([0, 1, 2, ...(me ? [i - 1, i, i + 1] : [3, 4])]);
   let last = -1;
   rows.forEach((r, k) => { if (!show.has(k)) return; if (last >= 0 && k > last + 1) L.push('…'); L.push(line(r, k === i)); last = k; });
+  if (extra) L.push('', extra);
   L.push('', '<i>Buyers: wallets that bought more than they sold.' + (note ? ' ' + note : '') + '</i>');
   return L.join('\n');
 }

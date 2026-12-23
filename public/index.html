@@ -391,7 +391,20 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:12px;
 }
 #tapbar input:focus{outline:none;border-color:rgba(255,201,60,.5)}
-#tapbar .rules{opacity:.6;font-size:11px}
+#tapbar .foot .who{opacity:.85;font-size:11.5px}#tapbar .foot .who .ic{color:#ff9a3c;margin:0 1px 0 0}
+#tapbar button.full{background:rgba(40,224,140,.16);border-color:rgba(40,224,140,.45);color:var(--mint2)}
+#tapbar .rung{position:relative;height:14px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+#tapbar .rung i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,#ff9a3c,var(--gold));transition:width .18s}
+#tapbar .rung span{position:absolute;inset:0;text-align:center;font-size:10px;line-height:14px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.tapN{position:fixed;z-index:96;pointer-events:none;font-style:normal;font-weight:700;font-size:20px;color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6);transform:translate(-50%,-50%);animation:tapUp .7s ease-out forwards}
+.tapN.big{font-size:32px;color:var(--gold);animation-duration:1.1s}
+@keyframes tapUp{0%{opacity:0;transform:translate(-50%,-50%) scale(.6)}18%{opacity:1;transform:translate(-50%,-90%) scale(1.15)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),-420%) scale(1)}}
+#tapCombo{position:fixed;left:50%;top:22%;z-index:95;pointer-events:none;transform:translateX(-50%) scale(.7);opacity:0;transition:.15s;text-align:center;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.7)}
+#tapCombo.on{opacity:1;transform:translateX(-50%) scale(1)}#tapCombo b{display:block;font-size:40px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}#tapCombo span{font-size:12px;font-weight:600;letter-spacing:.14em}
+#tapCombo.h1{color:#ffe08a}#tapCombo.h2{color:#ff9a3c}#tapCombo.h2 b{font-size:50px}#tapCombo.h3{color:#ff5c76}#tapCombo.h3 b{font-size:62px}
+#tapSay{position:fixed;left:50%;top:86px;z-index:97;transform:translate(-50%,-20px);opacity:0;pointer-events:none;transition:.22s;max-width:min(420px,92vw);padding:10px 16px;border-radius:14px;background:rgba(14,17,25,.96);border:1px solid var(--line);font-size:13px;line-height:1.35;text-align:center}
+#tapSay.on{opacity:1;transform:translate(-50%,0)}#tapSay b{font-weight:600}#tapSay.win{border-color:rgba(255,201,60,.6);box-shadow:0 0 30px rgba(255,201,60,.22)}#tapSay.loss{border-color:rgba(255,77,106,.6)}
+@media (prefers-reduced-motion:reduce){.tapN{animation:tapStill .7s forwards}@keyframes tapStill{0%,70%{opacity:1}100%{opacity:0}}#tapCombo,#tapSay{transition:none}}
 #tapbar .ev{opacity:.85;font-size:11px}
 #tapbar .msg{color:var(--gold);font-weight:600}
 @media(min-width:820px){
@@ -1728,6 +1741,7 @@ body.embed #brandbadge.on{display:flex}
   <canvas id="cv"></canvas>
   <div id="tip"></div>
   <div id="tapbar"></div>
+  <div id="tapCombo" aria-hidden="true"></div><div id="tapSay" role="status"></div>
   <div id="smTable" hidden></div>
   <div id="cmView" hidden></div>
   <!-- Phone dock (≤819px): the timeframe and the View sheet within thumb
@@ -1849,7 +1863,7 @@ body.embed #brandbadge.on{display:flex}
 
     <!-- 2. the size -->
     <div class="bx-step">
-      <div class="bx-lab"><span>2</span>Size</div>
+      <div class="bx-lab"><span>2</span>Size <small>taps count double in Tap wars while it lasts</small></div>
       <div class="bx-tiers" id="bxTiers"></div>
       <div class="bx-prev">
         <div class="bp-row"><span class="bp-a" id="bpA"></span><span class="bp-arrow">&rarr;</span><span class="bp-b" id="bpB"></span></div>
@@ -2408,7 +2422,7 @@ async function fetchLive(){
     signals:Array.isArray(t.signals)?t.signals.slice(0,4).map(g=>({type:String(g.type||''),dir:String(g.dir||''),why:String(g.why||'')})):[],
     sigDir:String(t.sigDir||''),
     smartWho:Array.isArray(t.smartWho)?t.smartWho.slice(0,6).map(w=>({name:String(w.name||''),xh:String(w.xh||''),realized:+w.realized||0})):[],
-    key:t.addr||t.mint||'', taps:+t.taps||0, tapsTotal:+t.tapsTotal||0, tapRank:+t.tapRank||0, award:t.award||'', tapGold:+t.tapGold||0, goldSince:+t.goldSince||0, adSince:+t.adSince||0,
+    key:t.addr||t.mint||'', taps:+t.taps||0, tapsTotal:+t.tapsTotal||0, tapRank:+t.tapRank||0, today:+t.today||0, people:+t.people||0, top:Array.isArray(t.top)?t.top:[], crown:!!t.crown, award:t.award||'', tapGold:+t.tapGold||0, goldSince:+t.goldSince||0, adSince:+t.adSince||0,
     kind:t.kind||'', slug:t.slug||'', vol7d:+t.vol7d||0, grp:t.grp||'',
     /* a call and its caller, or a caller's record: objects from our own API,
        escaped wherever they are written */
@@ -4665,7 +4679,7 @@ function loop(now){
 
   if((++frameN%30)===0)resize();
   /* under the Smart money table the canvas is hidden; do not animate it */
-  if(!TABLE_MODES.has(S.mode)&&!mapOn()){step();draw();}
+  if(!TABLE_MODES.has(S.mode)&&!mapOn()&&!S.feedOpen){step();draw();}
   requestAnimationFrame(loop);
 }
 
@@ -4712,7 +4726,8 @@ cv.addEventListener('pointermove',e=>{
   if(S.drag){S.drag.x=p.x;S.drag.y=p.y;S.drag.vx=0;S.drag.vy=0;S.dragged=true;return}
   if(TOUCH)return;
   const t=hitTest(p.x,p.y);S.hover=t;cv.style.cursor=t?'pointer':'default';
-  if(!t){tip.classList.remove('on');return}
+  /* a bubble being tapped is not being asked about */
+  if(!t||(S.mode==='taps'&&Date.now()-TAP.comboAt<2500)){tip.classList.remove('on');return}
   const av=t.img?`<img class="im" src="${esc(t.img)}" alt="">`
     :`<div class="im" style="background:hsl(${hue(t.sym)},38%,50%)">${esc(initial(t))}</div>`;
   /* the preview, at a glance: who, the move that matters, every window as a
@@ -6436,72 +6451,176 @@ function openTen(){
 }
 
 /* --------------------------------------------------------------- tap wars */
-/* Taps are counted here first and sent in batches — every ~700ms or 25 taps,
+/* Taps are counted here first and sent in batches — every 1.5 s or 25 taps,
    whichever comes first — so a thumb never waits on the network. The server
    answers with the score as it stands after its per-address caps, and that
    number wins. What a bubble shows between flushes is optimistic by at most
    one batch. */
 const fmtTaps=n=>n>=1000?(n/1000).toFixed(n>=10000?0:1)+'k':String(Math.round(n||0));
 const ago=ts=>{const m=Math.max(0,Math.round((Date.now()-ts)/60000));return m<1?'just now':m<60?m+'m ago':m<1440?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
-const TAP={key:'',n:0,timer:0,sel:null,msg:'',msgAt:0,busy:false,left:null,addOpen:false};
-function tapHit(t){
+const TAP={key:'',n:0,gain:0,timer:0,sel:null,msg:'',msgAt:0,busy:false,left:null,addOpen:false,id:'',me:null,combo:0,comboAt:0,evAt:0,asked:0};
+const RUNGS=[25,50,100,250,500,1000,2500,5000];
+/* a random id kept in this browser: a level and a streak need somebody to belong
+   to, and nothing else is known about them. Their name is made from it. */
+function tapId(){
+  if(TAP.id)return TAP.id;
+  let v='';try{v=localStorage.getItem('pb_tap_id')||''}catch(e){}
+  if(!/^[0-9a-f]{16}$/.test(v)){v=[...crypto.getRandomValues(new Uint8Array(8))].map(b=>b.toString(16).padStart(2,'0')).join('');try{localStorage.setItem('pb_tap_id',v)}catch(e){}}
+  return TAP.id=v;
+}
+async function tapMe(){
+  if(Date.now()-TAP.asked<60000)return;TAP.asked=Date.now();
+  try{const r=await fetch('/api/tap/me',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({p:tapId()})});
+    const j=await r.json();if(j&&j.me&&!TAP.n){TAP.me=j.me;tapbar()}}catch(e){}
+}
+/* paid gold counts every tap twice; gold won by taps does not */
+const tapX2=t=>t.boost>0&&!t.tapGold;
+const byRank=()=>S.tokens.filter(t=>t.via==='taps').sort((a,b)=>b.taps-a.taps||(a.added||0)-(b.added||0));
+/* whom it is chasing, or who is chasing it */
+function rivalOf(t){
+  const l=byRank(),i=l.indexOf(t);if(i<0||l.length<2)return null;
+  const o=i?l[i-1]:l[1];
+  return{o,ahead:i===0,gap:Math.max(0,Math.round(Math.abs(o.taps-t.taps))),rank:i+1,of:l.length};
+}
+function rungOf(n){const to=RUNGS.find(v=>n<v);if(!to)return null;const k=RUNGS.indexOf(to),from=k?RUNGS[k-1]:0;return{to,from,p:Math.max(0,Math.min(1,(n-from)/(to-from)))}}
+function roundLeft(){const e=S.arena&&S.arena.round&&S.arena.round.ends,ms=e?e-Date.now():0;return ms>0?(ms>=36e5?Math.floor(ms/36e5)+'h ':'')+Math.max(1,Math.floor(ms%36e5/6e4))+'m':''}
+const comboWord=n=>n>=100?'LEGENDARY':n>=50?'UNSTOPPABLE':n>=25?'ON FIRE':n>=10?'NICE':'';
+
+/* A tap answers at once, on the map and in the full-screen view: a number that
+   floats up, a combo that builds while the thumb keeps going, a buzz. A combo is
+   for the thumb and adds nothing; what does add is told by the server: the lucky
+   tap, the round's first, a new level, a boosted token. */
+function tapFx(x,y,gain,lucky){
+  const f=document.createElement('i');
+  f.className='tapN'+(lucky?' big':'');f.textContent=(lucky?'LUCKY +':'+')+gain;
+  f.style.left=x+'px';f.style.top=y+'px';f.style.setProperty('--dx',(Math.random()*70-35).toFixed(0)+'px');
+  document.body.appendChild(f);setTimeout(()=>f.remove(),lucky?1100:700);
+  const old=document.querySelectorAll('.tapN');if(old.length>14)old[0].remove();
+  /* over the map, not over the toolbar above it */
+  const top=S.feedOpen?0:document.getElementById('stage').getBoundingClientRect().top;
+  const c=document.getElementById('tapCombo'),n=TAP.combo;c.style.top=top?top+16+'px':'';
+  document.getElementById('tapSay').style.top=top?top+14+'px':'';
+  if(n>=5){
+    const w=comboWord(n);
+    c.innerHTML='<b>'+n+'</b><span>'+(w||'COMBO')+'</span>';c.className='on'+(n>=50?' h3':n>=25?' h2':n>=10?' h1':'');
+    clearTimeout(tapFx.t);tapFx.t=setTimeout(()=>{c.className=''},700);
+  }
+  if(navigator.vibrate)try{navigator.vibrate(lucky?[20,30,40]:n===10||n===25||n===50||n===100?[12,20,12]:5)}catch(e){}
+}
+function tapSay(html,cls){
+  const el=document.getElementById('tapSay');
+  el.innerHTML=html;el.className='on '+(cls||'');
+  clearTimeout(tapSay.t);tapSay.t=setTimeout(()=>{el.className=''},cls==='win'?3600:2600);
+}
+function tapHit(t,at){
   if(!t.key)return;
+  const now=Date.now();
+  if(TAP.me&&TAP.me.left-TAP.n<=0){tapSay('That is your 1,500 taps for today. Bring friends: they each have their own.');return}
   if(TAP.key&&TAP.key!==t.key)flushTaps();
-  TAP.key=t.key;TAP.n++;TAP.sel=t;
-  t.taps=(t.taps||0)+1;t.kick=1;
+  TAP.combo=now-TAP.comboAt<550?TAP.combo+1:1;TAP.comboAt=now;
+  let gain=tapX2(t)?2:1,lucky=false;
+  if(TAP.me&&TAP.me.luck>0&&--TAP.me.luck===0){gain+=9;lucky=true}
+  const before=t.taps||0;
+  TAP.key=t.key;TAP.n++;TAP.gain+=gain;TAP.sel=t;
+  t.taps=before+gain;t.today=(t.today||0)+gain;t.kick=1;
   /* every tap lands somewhere you can see and feel */
-  if(t.x!=null)for(let i=0;i<4;i++){const g=Math.random()*TAU,v=1.5+Math.random()*2.5;
-    S.parts.push({x:t.x,y:t.y,vx:Math.cos(g)*v,vy:Math.sin(g)*v-1.5,r:1+Math.random()*1.6,life:22,max:22,c:Math.random()<.5?'#ffd75e':'#fff'})}
-  if(TOUCH&&navigator.vibrate)try{navigator.vibrate(5)}catch(e){}
+  if(t.x!=null&&!S.feedOpen)for(let i=0;i<(lucky?26:4);i++){const g=Math.random()*TAU,v=1.5+Math.random()*(lucky?6:2.5);
+    S.parts.push({x:t.x,y:t.y,vx:Math.cos(g)*v,vy:Math.sin(g)*v-1.5,r:1+Math.random()*1.6,life:lucky?40:22,max:lucky?40:22,c:Math.random()<.5?'#ffd75e':'#fff'})}
+  tip.classList.remove('on');
+  const box=document.getElementById('stage').getBoundingClientRect();
+  tapFx(at?at.x:box.left+(t.x||0),at?at.y:box.top+(t.y||0)-(t.dr||t.r||20)*.5,gain,lucky);
+  const r=RUNGS.find(v=>before<v&&t.taps>=v);
+  if(r)tapSay('<b>$'+esc(t.sym)+'</b> reached '+nf0(r)+' taps'+(r===5000?': in line for gold':r===1000?': in line for a free ad slot':''),'win');
   if(TAP.n>=25)flushTaps();
-  else if(!TAP.timer)TAP.timer=setTimeout(flushTaps,700);
+  else if(!TAP.timer)TAP.timer=setTimeout(flushTaps,lucky||!TAP.me||!TAP.me.played?400:1500);
   tapbar();
 }
 async function flushTaps(){
   clearTimeout(TAP.timer);TAP.timer=0;
-  const key=TAP.key,n=TAP.n;
+  const key=TAP.key,n=TAP.n,gain=TAP.gain;
   if(!key||!n)return;
-  TAP.n=0;
+  TAP.n=0;TAP.gain=0;
   try{
-    const r=await fetch('/api/tap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,n})});
+    const r=await fetch('/api/tap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key,n,p:tapId()})});
     const j=await r.json().catch(()=>({}));
     const t=S.tokens.find(x=>x.key===key);
     if(!r.ok||!j.ok){
       /* taps that did not land are taken back */
-      if(t)t.taps=Math.max(0,(t.taps||0)-n);
+      if(t){t.taps=Math.max(0,(t.taps||0)-gain);t.today=Math.max(0,(t.today||0)-gain)}
       TAP.msg=j.error||'taps did not land';TAP.msgAt=Date.now();
     }else{
       /* the server's count, plus whatever has been tapped since this batch left */
-      if(t){t.taps=j.score+(TAP.key===key?TAP.n:0);t.tapRank=j.rank||t.tapRank;t.award=j.award||''}
+      const more=TAP.key===key?TAP.gain:0,was=TAP.me;
+      if(t){t.taps=j.score+more;t.today=(j.today||0)+more;t.tapRank=j.rank||t.tapRank;t.award=j.award||''}
       TAP.left=j.left;
-      if(j.limited){TAP.msg=j.left===0?'that is your 1,500 for today — bring friends':'slow down — ten a second is the cap';TAP.msgAt=Date.now()}
+      if(j.me){
+        const p=TAP.n;TAP.me=j.me;                         // taps made since it left are already behind the lucky one's count
+        if(p&&TAP.me.luck)TAP.me.luck=Math.max(1,TAP.me.luck-p);
+        try{const l=JSON.parse(localStorage.getItem('pb_tap_mine')||'[]').filter(k=>k!==key);l.unshift(key);localStorage.setItem('pb_tap_mine',JSON.stringify(l.slice(0,5)))}catch(e){}
+      }
+      const w=j.won||{};
+      if(w.up)tapSay('<b>Level '+w.up+': '+esc(j.me.title)+'</b>'+(w.level?' · +'+w.level+' taps for $'+esc(t?t.sym:''):''),'win');
+      else if(w.streak&&!(was&&was.played))tapSay('<b>'+(j.me.streak>1?j.me.streak+' rounds in a row':'First taps of the round')+'</b> · +'+w.streak+' bonus taps','win');
+      if(j.limited){TAP.msg=j.left===0?'that is your 1,500 for today, bring friends':'slow down, ten a second is the cap';TAP.msgAt=Date.now()}
     }
-  }catch(e){TAP.msg='offline — taps not counted';TAP.msgAt=Date.now()}
+  }catch(e){TAP.msg='offline, taps not counted';TAP.msgAt=Date.now()}
   tapbar();
 }
-addEventListener('pagehide',()=>{if(TAP.key&&TAP.n){try{navigator.sendBeacon&&navigator.sendBeacon('/api/tap',new Blob([JSON.stringify({key:TAP.key,n:TAP.n})],{type:'application/json'}))}catch(_){}}});
+addEventListener('pagehide',()=>{if(TAP.key&&TAP.n){try{navigator.sendBeacon&&navigator.sendBeacon('/api/tap',new Blob([JSON.stringify({key:TAP.key,n:TAP.n,p:tapId()})],{type:'application/json'}))}catch(_){}}});
+/* Your token was passed while you were looking elsewhere: said once, from the
+   arena's own events, about the tokens this browser has tapped. */
+function tapRivals(){
+  const ev=(S.events||[]).filter(e=>e.kind==='pass'&&e.at>TAP.evAt);
+  const first=!TAP.evAt;TAP.evAt=Math.max(TAP.evAt,...(S.events||[]).map(e=>e.at),1);
+  if(first||!ev.length)return;
+  let mine=[];try{mine=JSON.parse(localStorage.getItem('pb_tap_mine')||'[]')}catch(e){}
+  const e=ev.find(x=>mine.includes(x.fromKey));
+  if(e){tapSay('<b>$'+esc(e.sym)+' just passed $'+esc(e.from)+'</b> · take it back','loss');if(navigator.vibrate)try{navigator.vibrate([40,30,40])}catch(_){}}
+}
+const evText=e=>{const a='<b>$'+esc(e.sym)+'</b>';return e.kind==='pass'?a+' passed <b>$'+esc(e.from)+'</b>':e.kind==='crown'?a+' won the round':e.kind==='gold'?a+' went gold':e.kind==='ad'?a+' won a free ad slot':e.kind==='rung'?a+' reached '+nf0(e.taps)+' taps':e.kind==='lost'?a+' lost its slot':a+' left'};
+function tapShare(t){
+  const m=TAP.me,u='https://pumpbubble.fun/?source=taps&pin='+encodeURIComponent(t.key),tag=/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(t.sym)?'$'+t.sym:t.sym;
+  const txt=(m&&m.today?'I gave '+tag+' '+nf0(m.today)+' taps today'+(m.streak>1?', '+m.streak+' rounds in a row':'')+'. ':'')+tag+' is #'+(rivalOf(t)||{rank:t.tapRank}).rank+' in Tap wars on @pumpbubblefun. Tap for it, it’s free:';
+  return'https://twitter.com/intent/tweet?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent(u);
+}
+/* the full-screen view (public/tapwars.js): one token a screen, swipe for the next */
+function tapFeed(open){
+  if(open&&!S.feedOpen){
+    S.feedOpen=true;
+    if(window.TapFeed){window.TapFeed.open();return}
+    if(!tapFeed.loading){tapFeed.loading=true;const sc=document.createElement('script');sc.src='/tapwars.js';
+      sc.onload=()=>{if(S.feedOpen)window.TapFeed.open()};sc.onerror=()=>{S.feedOpen=false;tapFeed.loading=false};document.head.appendChild(sc)}
+  }else if(!open&&S.feedOpen){S.feedOpen=false;if(window.TapFeed)window.TapFeed.close()}
+}
 
 function tapbar(){
   const el=document.getElementById('tapbar');
-  if(S.mode!=='taps'){el.classList.remove('on');return}
-  el.classList.add('on');
+  if(S.mode!=='taps'){el.classList.remove('on');tapbar.in=false;tapFeed(false);return}
+  el.classList.add('on');tapMe();
+  /* a phone opens on the full-screen view, and so does a link to one token; closed, it stays closed */
+  if(!tapbar.in&&S.tokensFor==='taps'){
+    tapbar.in=true;let shut='';try{shut=sessionStorage.getItem('pb_tf_shut')||''}catch(e){}
+    if(!EMBED&&S.tokens.length&&(tapbar.link||(innerWidth<820&&!shut)))tapFeed(true);
+    tapbar.link=false;
+  }
+  tapRivals();
   /* the arena is empty and the trending list has not been read yet: ask once */
   if(!S.tokens.length&&!FILL.length&&!tapbar.askedFill){tapbar.askedFill=true;loadAds()}
   const was=document.getElementById('tapCa');
   const typing=was&&(was.value||document.activeElement===was)?{value:was.value,focus:document.activeElement===was,sel:was.selectionStart}:null;
   const t=TAP.sel&&S.tokens.find(x=>x.key===TAP.sel.key)||null;
   if(t)TAP.sel=t;
-  const n=S.tokens.length;
-  const ev=(S.events||[])[0];
-  const evLine=ev?`<div class="ev">${ev.kind==='gold'?ic('medal','gold'):ev.kind==='ad'?ic('ticket'):'\u2193'} <b>$${esc(ev.sym)}</b> ${ev.kind==='gold'?'took gold':ev.kind==='ad'?'won a rail slot':'lost its slot'}${ev.from?' from <b>$'+esc(ev.from)+'</b>':''} · ${ago(ev.at)}</div>`:'';
+  const n=S.tokens.length,ev=(S.events||[])[0],m=TAP.me,left=roundLeft();
+  const evLine=ev?`<div class="ev">${ic(ev.kind==='pass'?'swap':ev.kind==='rung'?'tap':'medal')} ${evText(ev)} · ${ago(ev.at)}</div>`:'';
   const msg=TAP.msg&&Date.now()-TAP.msgAt<6000?`<span class="msg">${esc(TAP.msg)}</span>`:'';
   const av=t?(t.img?`<img class="av" src="${esc(t.img)}" alt="">`:`<span class="av">${esc((t.sym||'?')[0])}</span>`):'';
-  const badge=t?(t.award==='gold'?'<span class="badge gold">GOLD</span>':t.award==='ad'?'<span class="badge ad">FREE AD</span>':''):'';
-  const next=t?(t.award==='gold'?'':t.taps>=5000?'in line for gold':t.taps>=1000?'in line for a rail slot':fmtTaps(1000-t.taps)+' to a free ad'):'';
+  const badge=t?(t.award==='gold'?'<span class="badge gold">GOLD</span>':t.crown?'<span class="badge gold">WON THE ROUND</span>':t.award==='ad'?'<span class="badge ad">FREE AD</span>':''):'';
+  const rv=t&&rivalOf(t),rg=t&&rungOf(t.taps);
   const sel=t
-    ?`<div class="row">${av}<b>$${esc(t.sym)}</b><span class="cnt">${ic('tap')} ${nf0(t.taps)}</span><span class="dim">#${t.tapRank||'—'}</span>${badge}${next?'<span class="dim">'+esc(next)+'</span>':''}
-        <button type="button" data-card="1">details</button><button type="button" data-boost="1">boost</button>${msg}</div>`
-    :`<div class="row"><b>${n?'Tap a bubble.':'The arena is empty.'}</b><span class="dim">${n?'Every tap counts for that token — 1,000 wins a free ad slot, 5,000 a golden bubble on every tab.':'Add the first token and start tapping.'}</span>${msg}</div>`;
+    ?`<div class="row">${av}<b>$${esc(t.sym)}</b><span class="cnt">${ic('tap')} ${nf0(t.taps)}</span>${badge}${rv?`<span class="dim">#${rv.rank} · ${rv.gap} ${rv.ahead?'ahead of':'behind'} $${esc(rv.o.sym)}</span>`:''}
+        <button type="button" data-boost="1" title="While a token is boosted, every tap for it counts double">${ic('bolt')}${tapX2(t)?'×2 on':'×2 taps'}</button><button type="button" data-tshare="1">share</button><button type="button" data-card="1">details</button>${msg}</div>`
+      +(rg?`<div class="rung" title="${nf0(rg.to-t.taps)} to ${nf0(rg.to)} taps"><i style="width:${(rg.p*100).toFixed(1)}%"></i><span>${nf0(Math.ceil(rg.to-t.taps))} to ${nf0(rg.to)}</span></div>`:'')
+    :`<div class="row"><b>${n?'Tap a bubble.':'The arena is empty.'}</b><span class="dim">${n?'The most taps in the round win a free ad slot.':'Add the first token and start tapping.'}</span>${msg}</div>`;
   /* An empty arena is a blank map, and a blank map reads as a broken one. Offer
      what is trending right now, one tap each, beside the box for any address. */
   const seeds=n?[]:FILL.filter(x=>x&&x.key&&x.sym).slice(0,5);
@@ -6511,16 +6630,19 @@ function tapbar(){
   const add=(TAP.addOpen||!n)
     ?`<div class="row"><input id="tapCa" placeholder="paste a contract address — any chain" autocomplete="off" spellcheck="false"><button type="button" class="go" data-add="1" ${TAP.busy?'disabled':''}>${TAP.busy?'adding…':'add to the arena'}</button></div>`
     :'';
-  el.innerHTML=sel+seedRow+add+`<div class="row"><button type="button" data-open="1">${TAP.addOpen||!n?'':'+ add a token'}</button><span class="rules">top 3 over 5,000 taps wear gold · next 2 over 1,000 take the rail · taps halve every day · ${S.arena?S.arena.n:n} in the arena</span></div>`+evLine;
-  el.querySelectorAll('[data-open]').forEach(b=>{if(!b.textContent)b.remove()});
+  const meRow=`<div class="row foot">${n?`<button type="button" class="full" data-feed="1">${ic('tap')} Full screen</button>`:''}${TAP.addOpen||!n?'':'<button type="button" data-open="1">+ add a token</button>'}${m?`<span class="who" title="${esc(m.name)}: a name made for this browser">${esc(m.name)} · Level ${m.level}${m.streak>1?' · '+ic('flame')+m.streak:''}</span>`:''}${left?`<span class="dim">round ends in ${left}</span>`:''}</div>`;
+  el.innerHTML=sel+seedRow+add+meRow+evLine;
   /* A poll must not eat what somebody is typing into the add box. */
   if(typing){const i=document.getElementById('tapCa');if(i){i.value=typing.value;if(typing.focus){i.focus();try{i.setSelectionRange(typing.sel,typing.sel)}catch(_){}}}}
+  if(S.feedOpen&&window.TapFeed)window.TapFeed.sync();
 }
 const nf0=n=>Math.round(n||0).toLocaleString('en-US');
 document.getElementById('tapbar').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.card&&TAP.sel){openCard(TAP.sel);return}
   if(b.dataset.boost&&TAP.sel){openBoost(TAP.sel);return}
+  if(b.dataset.tshare&&TAP.sel){open(tapShare(TAP.sel),'_blank','noopener');return}
+  if(b.dataset.feed){tapFeed(true);return}
   if(b.dataset.open){TAP.addOpen=true;tapbar();const i=document.getElementById('tapCa');if(i)i.focus();return}
   if(b.dataset.seed){if(!TAP.busy)addToArena(b.dataset.seed);return}
   if(b.dataset.add){
@@ -6656,7 +6778,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
      the contract in hand and should not be asked to paste it again. */
   const CA=/^[1-9A-HJ-NP-Za-km-z]{32,44}$|^0x[0-9a-fA-F]{40}$/;
   const pin=q.get('pin');
-  if(pin&&CA.test(pin))S.pin=pin;
+  if(pin&&CA.test(pin)){S.pin=pin;tapbar.link=true}
   const bo=q.get('boost');
   if(bo&&CA.test(bo))S.boostOnLoad=bo;
   /* Light the pills the link actually chose. Setting S.mode alone left the map
