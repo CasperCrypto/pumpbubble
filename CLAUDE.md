@@ -3351,7 +3351,9 @@ they can't copy them inside the pump.fun app"):
   looked into. Limits: 24 wallets (`/track` says when it is full), 15,000 blocks a day for all of them
   and 10,000 before the top traders stop, charged apart from the coins and read after them, so a
   trader who never stops cannot silence a group. Trades that do not fit in an alarm's fifty requests
-  wait in `wq` for the next. Against Solana's own list from a cloud machine: three ordinary wallets
+  wait in `wq` for the next. The console's "last trade" is the watcher's `wtradeAt`; until 2026-12-29 it was
+  the audience object's clock, which moves only for wallets followed by name, and one quiet wallet read as a
+  tracker dead for 63 hours. Against Solana's own list from a cloud machine: three ordinary wallets
   3 of 3, 6–14 s after the trade; twelve bots trading non-stop, 25 of 48.
 - **The public Smart money channel** (console → Smart money channel): top traders' buys of 0.5 SOL
   or more, posted with Copy buy — the free alpha feed that brings people to the bot. The console

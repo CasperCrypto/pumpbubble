@@ -351,6 +351,7 @@ export class SolWatch {
       if (tell.length) {
         const res = await solTrade({ env, store, callers: callersClient(env), audience: audienceClient(env), smartMap: new Map(((this.wal && this.wal.smart) || []).map(t => [t.wallet, t])) },
           tell, await this.solUsd(store), { buys: false });
+        if (res.wallets && res.wallets.swaps) this.stat.wtradeAt = Date.now();
         this.stat.wtrades = (this.stat.wtrades || 0) + ((res.wallets && res.wallets.swaps) || 0); this.stat.wsent = (this.stat.wsent || 0) + ((res.wallets && res.wallets.dms) || 0);
         await this.save(true);
       }

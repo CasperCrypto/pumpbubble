@@ -200,6 +200,7 @@ console.log('\n  the wallet tracker, on the same object');
   dead = true; n0 = sent.length; await ask({ op: 'track' }); trade('sigDead', WALLET, 1); slot += 20; await poll();
   ok('the list of followers out of reach: still watched', (await ask({ op: 'status' })).wallets === 2);
   dead = false; const s4 = await ask({ op: 'status' });
+  ok('and says when the last of them traded', s4.wtradeAt > 0 && Date.now() - s4.wtradeAt < 600_000, s4.wtradeAt);
   ok('the status counts what came of it', s4.wtrades >= 2 && s4.wsent === 2, JSON.stringify([s4.wtrades, s4.wsent]));
   await aud({ op: 'unfollow', id: 501, wallet: WALLET }); await aud({ op: 'smart', id: 502, on: false }); await ask({ op: 'track' }); await poll();
   ok('nobody follows anyone: nothing is watched', (await ask({ op: 'status' })).wallets === 0);

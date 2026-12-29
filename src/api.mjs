@@ -1281,6 +1281,9 @@ async function tgStatusFull(ctx) {
          stopped looks like quiet wallets otherwise */
       if (solPolling(ctx.env)) {
         const s = ctx.sol ? await ctx.sol('status').catch(() => null) : null, live = !!(s && s.okAt && Date.now() - s.okAt < 300_000);
+        /* the audience object's own clock moves only for a wallet followed by
+           name: one quiet wallet read as a tracker dead for 63 hours (2026-12-29) */
+        st.tracker.heardAt = Math.max(st.tracker.heardAt, (s && s.wtradeAt) || 0);
         Object.assign(st.tracker, { feed: live ? 'ok' : 'error', watched: (s && s.wallets) || 0, trades: (s && s.wtrades) || 0, sent: (s && s.wsent) || 0,
           error: live ? '' : String((s && s.err) || 'the Solana watcher is not answering').slice(0, 160) });
       } else {
