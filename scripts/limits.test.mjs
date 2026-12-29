@@ -173,6 +173,24 @@ console.log('\nthe smallest size');
   is('the rest in the next; one that cannot be counted is let be', [(await w.store.get('tg:paused')).length, (await w.store.get('tg:paused')).includes(ids[0])], [ids.length - 1, false]);
 }
 
+console.log('\ncoins read for nobody');
+{
+  const w = await world(), hour = h => postsTick(w.ctx.env, w.store, w.ctx.arena, { now: NOW + h * 3601e3, resolve: async () => null });
+  const coins = async () => (await w.store.get('tg:mints')).map(m => m.mint[0]).join('');
+  await w.store.put('tg:mints', [...(await w.store.get('tg:mints')), { mint: M('Z'), pool: '' }]); await w.store.put('tg:mint:' + M('Z'), [-99]);
+  await hour(1); const one = await coins(); await hour(2);
+  is('gone at the second look, with its list of groups', [one, await coins(), await w.store.get('tg:mint:' + M('Z'))], ['ACZ', 'AC', null]);
+  await w.store.put('tg:mints', [{ mint: M('A'), pool: 'PA' }]); await w.store.put('tg:mint:' + M('A'), [w.a]);
+  await hour(3);
+  is('a running group’s coin that fell off is read again', [(await coins()), (await w.store.get('tg:mint:' + M('A'))).sort(), (await w.store.get('tg:mints')).find(m => m.mint === M('C')).pool], ['AC', [w.a, w.b].sort(), 'PC']);
+  const many = w.store.getMany; w.store.getMany = async ks => ks.map(() => null);
+  await hour(4); await hour(5); await hour(6);
+  is('groups that could not be read cost nobody a coin', await coins(), 'AC');
+  w.store.getMany = many;
+  await pauseGroup(w.ctx, w.c); await hour(7);
+  is('and a paused group’s stays off', await coins(), 'A');
+}
+
 console.log('\nwhat a paused group is left out of');
 {
   const w = await world();

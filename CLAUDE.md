@@ -2760,6 +2760,8 @@ tgbot.mjs, console → Bot & groups). Every coin a group follows is read all day
 - **The smallest group that gets alerts** is off (0) until the operator sets it. Acted on in `limitPass()`, a few a run, on a
   count made that moment; three days' grace from the first setup (`g.first`, which /setup does not restart); a coin that paid in
   the last 7 days is never small; told why once; back by itself. *Resume* by hand sets `g.keep`: the size rule leaves it alone.
+- **Coins read for nobody** are dropped by `tidyCoins()` in the hourly count (25 coins were read for 24 groups), after two looks
+  an hour apart, and a running group whose coin fell off the list gets it back.
 - The table says what each coin costs: its part of today's block reads (`uses` on the SolWatch). `scripts/limits.test.mjs`.
 
 **Measured 2026-10-01 from the account's KV analytics**: 933 writes on 2026-09-29, 1,661 on

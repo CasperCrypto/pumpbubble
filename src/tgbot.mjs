@@ -3018,6 +3018,31 @@ const NEWS_BATCH = 16, HOME_BATCH = 6, COUNT_BATCH = 8;
 /* more to list: the next five-minute run takes them, though it starts a few seconds early */
 const HOME_AGAIN = 3600_000 - 200_000;
 
+/* The list of coins to read, held against the groups that asked for them: a coin
+   nobody follows any more is read all day for nobody (25 coins for 24 groups on
+   2026-12-29), and a running group whose coin fell off the list would wait for
+   buys that never come. A coin goes only when two looks an hour apart agree, and
+   not at all when the groups themselves could not be read. */
+async function tidyCoins(store, before = {}) {
+  const ids = (await store.get(K.groups)) || [], cfgs = await configs(store, ids);
+  if (!ids.length || cfgs.filter(Boolean).length < ids.length * .8) return {};
+  const run = ids.map((id, i) => ({ id, g: cfgs[i] })).filter(x => x.g && !x.g.off && x.g.mint), want = new Set(run.map(x => x.g.mint));
+  const list = (await store.get(K.mints)) || [], loose = {}, gone = [];
+  for (const { mint } of list) if (!want.has(mint)) { loose[mint] = (before[mint] || 0) + 1; if (loose[mint] > 1) gone.push(mint); }
+  if (gone.length) {
+    await store.put(K.mints, list.filter(r => !gone.includes(r.mint)));
+    for (const m of gone) { await store.put(K.mint(m), null); delete loose[m]; }
+    mintsMem = { at: 0, v: null };
+  }
+  let back = 0;
+  const have = new Set(list.map(r => r.mint)), names = [...want], chats = new Map();
+  const rows = store.getMany ? await store.getMany(names.map(m => K.mint(m))) : await Promise.all(names.map(m => store.get(K.mint(m))));
+  names.forEach((m, i) => chats.set(m, rows[i] || []));
+  for (const { id, g } of run) if (!have.has(g.mint) || !chats.get(g.mint).includes(id)) { await addTracking(store, g.mint, g.pool, id); back++; }
+  if (gone.length || back) console.log(JSON.stringify({ ev: 'coins-tidy', gone: gone.length, back }));
+  return loose;
+}
+
 /* Groups under the operator's smallest size are paused and those that have grown
    come back, a few a run. The size used to decide is asked for now: the daily
    count only says whom to look at. */
@@ -3089,7 +3114,7 @@ export async function postsTick(env, store, arena, { now = Date.now(), resolve =
       if (t) toks.push({ mint: t.mint || '', addr: t.addr || '', chain: t.chain || 'solana', sym: t.sym, name: t.name, img: t.img || '', mcap: t.mcap || 0 });
     }
     if (toks.length) await arena('home', { toks }).catch(() => null);
-    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - HOME_AGAIN : now, limGo: true };
+    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - HOME_AGAIN : now, limGo: true, loose: await tidyCoins(store, p.loose).catch(() => p.loose || {}) };
     await store.put(POSTS_KEY, p);
   }
   if (!p.on) return { ok: true, off: true };
