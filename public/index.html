@@ -6652,14 +6652,14 @@ function tapbar(){
     :`<div class="row"><b>${n?'Tap a bubble.':'The arena is empty.'}</b><span class="dim">${n?'The most taps in the round win a free ad slot.':'Add the first token and start tapping.'}</span>${msg}</div>`;
   /* An empty arena is a blank map, and a blank map reads as a broken one. Offer
      what is trending right now, one tap each, beside the box for any address. */
-  const seeds=n?[]:FILL.filter(x=>x&&x.key&&x.sym).slice(0,5);
+  const seeds=n||tapRest()?[]:FILL.filter(x=>x&&x.key&&x.sym).slice(0,5);
   const seedRow=seeds.length
     ?`<div class="row"><span class="dim">trending now:</span>${seeds.map(x=>`<button type="button" data-seed="${esc(x.key)}" ${TAP.busy?'disabled':''}>+ $${esc(x.sym)}</button>`).join('')}</div>`
     :'';
-  const add=(TAP.addOpen||!n)
+  const add=tapRest()?'':(TAP.addOpen||!n)
     ?`<div class="row"><input id="tapCa" placeholder="paste a contract address — any chain" autocomplete="off" spellcheck="false"><button type="button" class="full" data-add="1" ${TAP.busy?'disabled':''}>${TAP.busy?'adding…':'add to the arena'}</button></div>`
     :'';
-  const meRow=`<div class="row foot">${n?`<button type="button" class="full" data-feed="1">${ic('tap')} Full screen</button>`:''}${TAP.addOpen||!n?'':'<button type="button" data-open="1">+ add a token</button>'}${m?`<span class="who" title="${esc(m.name)}: a name made for this browser">${esc(m.name)} · Level ${m.level}${m.streak>1?' · '+ic('flame')+m.streak:''}</span>`:''}${left?`<span class="dim">round ends in ${left}</span>`:''}</div>`;
+  const meRow=`<div class="row foot">${n?`<button type="button" class="full" data-feed="1">${ic('tap')} Full screen</button>`:''}${TAP.addOpen||!n||tapRest()?'':'<button type="button" data-open="1">+ add a token</button>'}${m?`<span class="who" title="${esc(m.name)}: a name made for this browser">${esc(m.name)} · Level ${m.level}${m.streak>1?' · '+ic('flame')+m.streak:''}</span>`:''}${left?`<span class="dim">round ends in ${left}</span>`:''}</div>`;
   el.innerHTML=sel+seedRow+add+meRow+evLine;
   /* A poll must not eat what somebody is typing into the add box. */
   if(typing){const i=document.getElementById('tapCa');if(i){i.value=typing.value;if(typing.focus){i.focus();try{i.setSelectionRange(typing.sel,typing.sel)}catch(_){}}}}

@@ -100,9 +100,11 @@ export function tapGate({ notes = null, now = () => Date.now() } = {}) {
         /* out of reach: the last board anybody read, saying so. Asked again in
            a minute, not by every visitor. */
         const last = n && n.v && n.at > boardAt ? n : board ? { v: board, at: boardAt } : null;
-        if (!last) return null;
+        const free = FREE_TIER.test(String((e && e.message) || e));
+        /* nobody has read one: paused is what it is, not empty */
+        if (!last) return free ? { tokens: [], gold: [], ad: [], events: [], round: null, rest: nextDay(t) } : null;
         const on = l => (l || []).filter(r => !r.until || r.until > t);
-        board = { ...last.v, gold: on(last.v.gold), ad: on(last.v.ad), rest: FREE_TIER.test(String((e && e.message) || e)) ? nextDay(t) : last.v.rest || 0, stale: last.at };
+        board = { ...last.v, gold: on(last.v.gold), ad: on(last.v.ad), rest: free ? nextDay(t) : last.v.rest || 0, stale: last.at };
         boardAt = last.at; staleAt = t;
         return board;
       }

@@ -81,7 +81,9 @@ console.log('\nwhen the object cannot be asked');
   is('asked once a minute, not by every visitor', o.n - a, 1);
   const cold = tapGate({ notes: n, now: () => t }); is('a new copy of the site shows it too', (await cold.state(o.call)).tokens.length, 1);
   o.down = ''; t += 61_000; is('and it recovers by itself', !!(await g.state(o.call)).stale, false);
-  is('no board anywhere is no board', await tapGate({ now: () => t }).state(async () => { throw new Error(FREE); }), null);
+  const none = await tapGate({ now: () => t }).state(async () => { throw new Error(FREE); });
+  is('no board anywhere is paused, not empty', [none.tokens.length, none.rest], [0, Date.UTC(2026, 11, 30)]);
+  is('and any other trouble is no board', await tapGate({ now: () => t }).state(async () => { throw new Error('x'); }), null);
 }
 
 console.log('\nthrough the site');
