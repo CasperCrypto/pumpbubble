@@ -134,6 +134,8 @@ export class EvmWatch {
     if (!t) return;
     t.chats = (t.chats || []).filter(c => c !== chatId);
     if (!t.chats.length) delete this.tokens[token];
+    const { chats, ...meta } = t;
+    return meta;
   }
   async fetch(req) {
     await this.load();
@@ -151,7 +153,8 @@ export class EvmWatch {
         await this.save(true);
       }
     } else if (b.op === 'untrack') {
-      this.drop(b.token, b.chatId);
+      const meta = this.drop(b.token, b.chatId);            // what a paused group needs to come back
+      if (meta) out.meta = meta;
       await this.save(true);
     } else if (b.op === 'status') {
       out = { ok: true, chain: this.chain, tokens: Object.keys(this.tokens).length, last: this.last, ethUsd: this.eth.v, backoffMs: this.back, ...this.stat };
@@ -270,6 +273,7 @@ export class SolWatch {
     let out = { ok: true };
     if (b.op === 'status') out = { ok: true, ...this.stat, eps: this.eps.report(), own: this.own ? solHost(this.own) : '', backoffMs: this.back };
     if (b.op === 'setRpc') out = await this.setRpc(b.url);
+    if (b.op === 'uses') out = { ok: true, day: (this.st.blk && this.st.blk.day) || 0, by: (this.st.blk && this.st.blk.by) || {} };     // blocks read today, coin by coin
     if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err };
     if (b.op === 'track') { this.fresh = true; if (this.wal) { this.wal.at = 0; await this.save(true); } }     // stored: it may sleep before the next look
     if (solPolling(this.env)) await rearm(this.state);
@@ -765,7 +769,7 @@ export class AudienceDO {
         const env = { ...this.env, IMG_SECRET: await imgSecret(this.env) }, arena = arenaClient(this.env);
         r = await warsTick(env, makeStore(this.env), { arena });
         /* Tap wars and offers in the calls that are left, never beside a batch of the daily post */
-        if (!(r.sent > 0 || r.failed > 0)) r = { wars: r, ...(await postsTick(env, makeStore(this.env), arena)) };
+        if (!(r.sent > 0 || r.failed > 0)) r = { wars: r, ...(await postsTick(env, makeStore(this.env), arena, { evm: evmClient(this.env), sol: solClient(this.env) })) };
       }
       catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 160) }; console.log(JSON.stringify({ ev: 'wars-error', error: r.error })); }
       finally { this.warring = false; }

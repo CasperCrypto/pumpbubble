@@ -2747,6 +2747,21 @@ and posts it, `Audience` (audience.mjs) keeps the queue, the pictures and the la
   `npm run dev` cannot draw.
 - Button colours are Telegram's own (`style`: primary, success, danger).
 
+**Groups can be paused, left and blocked, and a size can be asked of them** (2026-12-29, "someone made a fake group, 4 members,
+and buys showing there wasting our resources"; `src/limits.mjs`, `pauseGroup` / `resumeGroup` / `leaveGroup` / `barred` in
+tgbot.mjs, console → Bot & groups). Every coin a group follows is read all day out of one allowance all groups share.
+- **Paused** (`g.off`: `op` by hand, `small` for its size) means nothing is posted *and the coin is not read*, unless another
+  group follows it. A paused group is on `tg:paused`, not on `tg:groups`: `putGroup()` keeps the two apart, so what reads
+  `tg:groups` (posts, Buy wars, what an alert ad reaches) needs no check of its own. An EVM coin's pools are kept in
+  `g.watch`, or coming back would need DexScreener. Its coin loses its seat and its right to win in Tap wars (`home` → `drop`).
+- **Remove** is `leaveChat` and everything the group had; **Remove and block** also names the group and whoever added the bot
+  (`tg:limits`). A blocked one that adds it again is left without a word. Telegram's shared accounts (the anonymous admin's id)
+  are never blocked: they stand for everybody.
+- **The smallest group that gets alerts** is off (0) until the operator sets it. Acted on in `limitPass()`, a few a run, on a
+  count made that moment; three days' grace from the first setup (`g.first`, which /setup does not restart); a coin that paid in
+  the last 7 days is never small; told why once; back by itself. *Resume* by hand sets `g.keep`: the size rule leaves it alone.
+- The table says what each coin costs: its part of today's block reads (`uses` on the SolWatch). `scripts/limits.test.mjs`.
+
 **Measured 2026-10-01 from the account's KV analytics**: 933 writes on 2026-09-29, 1,661 on
 2026-09-30 (and 194,000 reads, past the 100,000 free — the Helius flood). Background jobs alone
 spent most of the 1,000: history saved every five minutes by the cron *and* by every isolate, and

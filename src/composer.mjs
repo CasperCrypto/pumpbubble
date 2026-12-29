@@ -412,7 +412,7 @@ $('cBtns').onclick=e=>{if(!e.target.closest('[data-x]'))return;BT.splice(+e.targ
 $('cAdd').onchange=()=>{const l=LINKS[$('cAdd').value];$('cAdd').value='';if(!l)return;BT.push({text:l[1],url:l[2],style:'',beside:false});drawBtns();sync();const w=$('cBtns').lastElementChild;if(w&&!l[2])w.querySelector('input').focus()};
 
 /* ------------------------------------------------------------- who gets it */
-const can=g=>g.status!=='removed'&&g.news!==false;
+const can=g=>g.status!=='removed'&&g.status!=='paused'&&g.news!==false;
 const runs=()=>GR.groups.filter(g=>g.status==='tracking'),idle=()=>GR.groups.filter(g=>g.status==='not set up');
 const chosen=()=>GR.groups.filter(g=>SEL.has(String(g.id))&&can(g));
 function groups(){
@@ -422,7 +422,7 @@ function groups(){
   const f=$('cFind').value.trim().toLowerCase().replace(/^[@$]/,'');
   $('cRows').innerHTML=GR.groups.filter(g=>g.status!=='removed'&&(!f||[g.title,g.username,g.token&&g.token.sym].some(v=>String(v||'').toLowerCase().includes(f)))).map(g=>
     '<label'+(can(g)?'':' class="no"')+'><input type="checkbox" value="'+esc(g.id)+'"'+(can(g)?SEL.has(String(g.id))?' checked':'':' disabled')+'><span>'+esc(g.title||'(no title)')+(g.token?' <span class="dim">$'+esc(String(g.token.sym).replace(/^\$+/,''))+'</span>':'')+'</span><small class="dim">'
-    +(can(g)?g.members!=null?g.members.toLocaleString()+' members':g.status==='tracking'?'':'not set up':'turned our posts off')+'</small></label>').join('')||'<div class="dim" style="padding:10px">no group matches</div>';
+    +(can(g)?g.members!=null?g.members.toLocaleString()+' members':g.status==='tracking'?'':'not set up':g.status==='paused'?'paused':'turned our posts off')+'</small></label>').join('')||'<div class="dim" style="padding:10px">no group matches</div>';
   const c=chosen(),known=c.filter(g=>g.members!=null),off=GR.groups.filter(g=>g.status!=='removed'&&g.news===false).length;
   $('cGsum').innerHTML='<b class="'+(c.length?'up':'dn')+'">'+c.length+(c.length===1?' group':' groups')+' chosen</b>'+(known.length?' · '+known.reduce((n,g)=>n+g.members,0).toLocaleString()+' members'+(known.length<c.length?' in the '+known.length+' counted so far':''):'')+(off?' · '+off+' turned our posts off and '+(off===1?'is':'are')+' left out':'');
   sync();

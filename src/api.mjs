@@ -75,7 +75,7 @@ import { creds as xCreds, KEY as XBOT_KEY, topMovers, build as buildPost } from 
 import {
   enabled as tgEnabled, webhookSecret as tgWebhookSecret, handleUpdate as tgUpdate,
   onTrade as tgTrade, ensureWebhook as tgEnsure, status as tgStatus, broadcast as tgBroadcast, notifyPaid as tgNotifyPaid, tokenLinks as tgTokenLinks, setChannel as tgSetChannel,
-  warPreview as tgWarPreview, postsPreview as tgPostsPreview, syncHelius as tgSyncHelius, groupList as tgGroups, tracked as tgTracked,
+  warPreview as tgWarPreview, postsPreview as tgPostsPreview, syncHelius as tgSyncHelius, groupList as tgGroups, limits as tgLimits, putLimits as tgPutLimits, pauseGroup as tgPauseGroup, resumeGroup as tgResumeGroup, leaveGroup as tgLeaveGroup, tracked as tgTracked,
 } from './tgbot.mjs';
 import { leads as outreachLeads } from './outreach.mjs';
 import { deliveryAuth as heliusAuth } from './helius.mjs';
@@ -92,6 +92,7 @@ import { buildSignals, signalStats, briefFacts, SIG_SOURCES } from './signals.mj
 import { getBrief, briefOn } from './aibrief.mjs';
 import { pumpTrending } from './pumptrend.mjs';
 import { POSTS_KEY } from './groupnews.mjs';
+import { withoutBlock } from './limits.mjs';
 import { GOLD_USD as TAP_GOLD_USD, AD_SLOTS as TAP_AD_SLOTS, BOT_BONUS } from './taps.mjs';
 import { adminEnabled, adminPath, authed, adminPage,
          lockedOut, noteFailure, clearFailures } from './admin.mjs';
@@ -3225,7 +3226,7 @@ export async function handle(req, ctx) {
           if (c.error) return json({ ok: false, error: c.error }, 400);
           const want = new Set((Array.isArray(body.ids) ? body.ids : []).map(String));
           /* only groups the bot is in, and never one whose admins turned these off */
-          const chosen = groups ? (await tgGroups(ctx, { live: false })).filter(g => want.has(String(g.id)) && g.status !== 'removed' && g.news !== false) : [];
+          const chosen = groups ? (await tgGroups(ctx, { live: false })).filter(g => want.has(String(g.id)) && g.status !== 'removed' && g.status !== 'paused' && g.news !== false) : [];
           if (groups && !chosen.length) return json({ ok: false, error: 'choose at least one group' }, 400);
           if (action === 'msg.send') return json(await ctx.audience('start', { ...c.m, label: 'console', to: groups ? 'groups' : 'people', ids: chosen.map(g => g.id), seg: groups ? null : body.seg || null }));
           const t = await dmTarget(ctx, body.id);
@@ -3285,8 +3286,27 @@ export async function handle(req, ctx) {
             for (const g of groups) g.brought = via[String(g.id)] || 0;
             events = (ev && ev.list) || [];
           }
-          return json({ ok: true, groups, events });
+          /* what each coin costs: its part of today's reading, which every group shares */
+          const u = ctx.sol ? await ctx.sol('uses').catch(() => null) : null, by = (u && u.by) || {}, all = Object.values(by).reduce((n, v) => n + (+v || 0), 0);
+          if (all > 0) for (const g of groups) if (g.token && by[g.token.addr]) g.reads = by[g.token.addr] / all;
+          return json({ ok: true, groups, events, limits: await tgLimits(ctx.store) });
         }
+        /* One group: paused, brought back, or left for good; and the rule for all
+           of them (src/limits.mjs). The id must be a group the bot knows. */
+        if (action === 'grp.pause' || action === 'grp.resume' || action === 'grp.remove') {
+          if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
+          const g = (await tgGroups(ctx, { live: false })).find(x => String(x.id) === String(body.id));
+          if (!g) return json({ ok: false, error: 'the bot does not know that group' }, 400);
+          const r = action === 'grp.pause' ? await tgPauseGroup(ctx, g.id) : action === 'grp.resume' ? await tgResumeGroup(ctx, g.id, { keep: true })
+            : await tgLeaveGroup(ctx, g.id, { block: !!body.block, title: g.title, by: g.by });
+          return json({ ...r, limits: await tgLimits(ctx.store) }, r.ok ? 200 : 400);
+        }
+        if (action === 'grp.min') {
+          const n = typeof body.min === 'number' ? Math.round(body.min) : NaN;
+          if (!(n >= 0 && n <= 1e6)) return json({ ok: false, error: 'put a number of members, or 0 for no limit' }, 400);
+          return json({ ok: true, limits: await tgPutLimits(ctx.store, { ...(await tgLimits(ctx.store)), min: n }) });
+        }
+        if (action === 'grp.unblock') return json({ ok: true, limits: await tgPutLimits(ctx.store, withoutBlock(await tgLimits(ctx.store), body.id)) });
         /* the public smart-money channel the tracker posts top traders' buys to */
         if (action === 'tg.channel') {
           if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);

@@ -172,6 +172,9 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 .days b:hover{opacity:1;background:#8ff7b4}
 .sub{font-size:11px;color:var(--dim)}
 .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
+#gMinSay b{font-size:inherit;color:var(--ink)}
+.mini{padding:3px 9px;font-size:11.5px;font-weight:600;border-radius:7px}.acts{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.ask{margin-top:7px;padding:9px 11px;border:1px solid #5a2029;border-radius:10px;background:#1a1216;white-space:normal;min-width:250px;max-width:360px}
 .pill.up{border-color:#1d5b36}.pill.gold{color:var(--gold);border-color:#5b4a1d}
 ${COMPOSER_CSS}</style></head><body>
 
@@ -332,9 +335,15 @@ ${COMPOSER_CSS}</style></head><body>
     <h2>Groups — where the bot is, who added it, when</h2>
     <div class="dim" style="font-size:12px;margin-bottom:6px">Every group that added the bot. <b style="color:var(--gold)">Not set up</b> means an admin added it and never ran /setup — those are the ones worth a message.
       <b>On DM list</b> is how many people that group's captcha brought onto your list (only when the captcha verifies in private chat — Telegram lets a bot DM only people who pressed Start).</div>
+    <div class="stat" style="margin-bottom:10px">
+      <div class="row" style="margin-top:0"><b style="font-size:14px">Smallest group that gets buy alerts</b>
+        <input id="gMin" style="width:84px" inputmode="numeric" aria-label="members"><span class="dim">members</span><button class="go" id="gMinSave">Save</button></div>
+      <div class="dim" id="gMinSay" style="font-size:12px;margin-top:6px"></div>
+      <div id="gBlocks"></div>
+    </div>
     <div class="row" style="margin-top:0">
       <button id="gRefresh">Refresh</button>
-      <select id="gStatus"><option value="">every group</option><option value="tracking">tracking</option><option value="not set up">not set up</option><option value="removed">removed</option></select>
+      <select id="gStatus"><option value="">every group</option><option value="tracking">tracking</option><option value="paused">paused</option><option value="small">small groups</option><option value="not set up">not set up</option><option value="removed">removed</option></select>
       <input id="gFind" placeholder="filter: group, @username, token, who added it" style="flex:1;min-width:180px">
       <button id="gCsv">Export CSV</button>
       <button class="go" id="gSay">Write to these groups</button>
@@ -459,7 +468,7 @@ const ago=t=>{if(!t)return '—';const s=(Date.now()-t)/1000;
   return s<3600?Math.max(1,Math.round(s/60))+'m ago':s<86400?Math.round(s/3600)+'h ago':Math.round(s/86400)+'d ago'};
 const when=t=>{if(!t)return '—';const d=new Date(t);return d.toLocaleString(undefined,{day:'numeric',month:'short',...(d.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'}),hour:'2-digit',minute:'2-digit'})};
 const whenCell=t=>t?esc(when(t))+'<div class="sub">'+esc(ago(t))+'</div>':'<span class="dim">—</span>';
-let GR={groups:[],events:[]};
+let GR={groups:[],events:[]},GL=null,GASK='';
 const first=(...a)=>{a=a.filter(Boolean);return a.length?Math.min(...a):0};
 const titleOf=id=>{const g=GR.groups.find(x=>String(x.id)===String(id))||GR.events.find(x=>String(x.id)===String(id));
   return g&&g.title?g.title:'group '+id};
@@ -468,20 +477,39 @@ const byCell=b=>!b?'<span class="dim">—</span>':(b.user?tgLink(b.user,'@'+esc(
   +'<div class="sub">'+(b.user&&b.name?esc(b.name)+' · ':'')+'id '+esc(b.id)+(b.id?' <button data-uid="'+esc(b.id)+'" style="padding:1px 6px;font-size:10px">use for test</button>':'')+'</div>';
 function grpRows(){
   const st=$('gStatus').value,f=$('gFind').value.trim().toLowerCase().replace(/^[@$]/,'');
-  return GR.groups.filter(x=>(!st||x.status===st)&&(!f||[x.title,x.username,String(x.id),x.token&&x.token.sym,x.by&&x.by.user,x.by&&x.by.name].some(v=>String(v||'').toLowerCase().includes(f))));
+  return GR.groups.filter(x=>(!st||(st==='small'?x.status!=='removed'&&x.members!=null&&x.members<gSmall():x.status===st))&&(!f||[x.title,x.username,String(x.id),x.token&&x.token.sym,x.by&&x.by.user,x.by&&x.by.name].some(v=>String(v||'').toLowerCase().includes(f))));
+}
+/* the size the operator is thinking of: the one typed, else the one saved, else ten */
+const gSmall=()=>{const v=$('gMin').value.trim();return +v>0?+v:(GL&&GL.min)||10};
+function limRender(){
+  if(!GL)return;
+  const n=gSmall(),run=GR.groups.filter(x=>x.status==='tracking'),under=run.filter(x=>x.members!=null&&x.members<n&&!x.keep&&Date.now()-first(x.addedAt,x.setupAt)>3*864e5),un=run.filter(x=>x.members==null).length,off=GR.groups.filter(x=>x.off==='small').length;
+  $('gStatus').querySelector('[value=small]').textContent='under '+n.toLocaleString()+' members';
+  const names=under.slice(0,6).map(x=>esc(x.token?'$'+String(x.token.sym).replace(/^\\$+/,''):x.title)).join(', ')+(under.length>6?', …':''),same=GL.min>0&&n===GL.min;
+  $('gMinSay').innerHTML=(GL.min?'<b>On, under '+GL.min.toLocaleString()+'.</b> '+off+' paused now.':'<b>Off.</b>')
+    +(same&&!under.length?'':' '+(same?'Next':'At '+n.toLocaleString()+' it pauses')+': '+(under.length?names:'none')+'.')+(un?' '+un+' not counted yet.':'')
+    +'<br>New groups get 3 days to grow. A coin that bought a boost or an ad this week is never paused.';
+  const b=GL.groups.map(x=>['group',x.id,x.title||'group '+x.id,x.at]).concat(GL.users.map(x=>['person',x.id,x.user?'@'+x.user:x.name||'id '+x.id,x.at]));
+  $('gBlocks').innerHTML=b.length?'<div class="sub" style="margin-top:9px">Blocked</div>'+b.map(x=>'<div class="row" style="margin-top:4px"><span>'+esc(x[2])+' <span class="dim">'+x[0]+' · '+esc(ago(x[3]))+'</span></span><button class="mini" data-gunblock="'+esc(x[1])+'">Unblock</button></div>').join(''):'';
 }
 function grpRender(){
+  limRender();
   const g=GR.groups,n=s=>g.filter(x=>x.status===s).length,rows=grpRows();
   const members=g.filter(x=>x.status!=='removed').reduce((t,x)=>t+(x.members||0),0);
   const brought=g.reduce((t,x)=>t+(x.brought||0),0);
-  $('gSum').textContent=g.length+' groups ever · '+n('tracking')+' tracking · '+n('not set up')+' not set up · '+n('removed')+' removed · '
+  $('gSum').textContent=g.length+' groups ever · '+n('tracking')+' tracking · '+(n('paused')?n('paused')+' paused · ':'')+n('not set up')+' not set up · '+n('removed')+' removed · '
     +members.toLocaleString()+' members in the ones read (20 more on each Refresh) · '+brought.toLocaleString()+' people on the DM list via their captchas';
-  $('gTable').innerHTML=rows.length?'<tr><th>Group</th><th>Status</th><th>Token</th><th>Members</th><th>Captcha</th><th>On DM list</th><th>Added</th><th>Added by</th></tr>'+rows.map(x=>{
+  $('gTable').innerHTML=rows.length?'<tr><th>Group</th><th>Status</th><th title="% of reading: this coin&#39;s part of what the bot read from Solana today, out of one allowance all groups share">Token</th><th>Members</th><th>Captcha</th><th>On DM list</th><th>Added</th><th>Added by</th></tr>'+rows.map(x=>{
     const nm=esc(x.title||'(no title)');
-    const name=(x.username?tgLink(x.username,nm):nm)+'<div class="sub">'+(x.username?'@'+esc(x.username)+' · ':'')+esc(x.type||'group')+' · <code>'+esc(x.id)+'</code>'+(x.status==='removed'?'':x.news===false?' · turned our posts off':' <button data-gsay="'+esc(x.id)+'" style="padding:1px 6px;font-size:10px">write</button>')+'</div>';
+    const name=(x.username?tgLink(x.username,nm):nm)+'<div class="sub">'+(x.username?'@'+esc(x.username)+' · ':'')+(x.members!=null?x.members.toLocaleString()+(x.members===1?' member':' members'):esc(x.type||'group'))+' · <code>'+esc(x.id)+'</code>'+(x.news===false&&x.status!=='removed'?' · turned our posts off':'')+'</div>'
+      +(x.status==='removed'?'':String(GASK)===String(x.id)?'<div class="ask">Take the bot out of this group? Its alerts stop at once.<div class="acts"><button class="mini bad" data-gout="'+esc(x.id)+'">Remove</button><button class="mini bad" data-gout="'+esc(x.id)+'" data-block="1">Remove and block</button><button class="mini" data-gask="">Cancel</button></div>'
+        +'<div class="sub" style="margin-top:6px">Block: this group'+(x.by&&(x.by.user||x.by.name)?' and '+esc(x.by.user?'@'+x.by.user:x.by.name)+', who added it,':'')+' cannot add the bot again.</div></div>'
+      :'<div class="acts">'+(x.status==='paused'?'<button class="mini" data-gon="'+esc(x.id)+'">Resume</button>':x.status==='tracking'?'<button class="mini" data-goff="'+esc(x.id)+'">Pause</button>':'')
+        +(x.news===false||x.status==='paused'?'':'<button class="mini" data-gsay="'+esc(x.id)+'">Write</button>')+'<button class="mini bad" data-gask="'+esc(x.id)+'">Remove</button></div>');
     const st=x.status==='tracking'?'<span class="pill up">tracking</span>'+(x.setupAt?'<div class="sub">set up '+esc(ago(x.setupAt))+'</div>':'')
+      :x.status==='paused'?'<span class="pill">paused</span><div class="sub">'+(x.off==='small'?'too small':'by you')+(x.offAt?' · '+esc(ago(x.offAt)):'')+'</div>'
       :x.status==='not set up'?'<span class="pill gold">not set up</span>':'<span class="pill">removed</span>'+(x.leftAt?'<div class="sub">'+esc(when(x.leftAt))+'</div>':'');
-    const tok=x.token?'$'+esc(x.token.sym||'?')+'<div class="sub">'+esc(x.token.chain)+'</div>':'<span class="dim">—</span>';
+    const tok=x.token?'$'+esc(x.token.sym||'?')+'<div class="sub">'+esc(x.token.chain)+(x.reads>=.005?' · '+Math.round(x.reads*100)+'% of reading':'')+'</div>':'<span class="dim">—</span>';
     const cap=x.captcha==='private'?'<span class="up">private chat</span>':x.captcha==='in group'?'<span style="color:var(--gold)">in group</span><div class="sub">brings nobody</div>':'<span class="dim">off</span>';
     return '<tr><td>'+name+'</td><td>'+st+'</td><td>'+tok+'</td><td>'+(x.members!=null?x.members.toLocaleString():'<span class="dim">—</span>')+'</td><td>'+cap+(x.welcome?'<div class="sub">welcome on</div>':'')+'</td>'
       +'<td>'+(x.brought?'<b>'+x.brought.toLocaleString()+'</b> <button data-segvia="'+esc(x.id)+'" style="padding:1px 6px;font-size:10px">DM them</button>':'<span class="dim">0</span>')+'</td>'
@@ -492,18 +520,29 @@ function grpRender(){
     :e.status==='member'?(e.was==='administrator'?'took admin away':'<span class="up">added the bot</span>'):esc(e.status);
   $('gEvents').innerHTML=GR.events.length?'<tr><th>When</th><th>What</th><th>Group</th><th>Who</th></tr>'+GR.events.map(e=>
     '<tr><td>'+whenCell(e.at)+'</td><td>'+what(e)+'</td><td>'+(e.username?tgLink(e.username,esc(e.title||'group')):esc(e.title||'group'))+'<div class="sub"><code>'+esc(e.id)+'</code></div></td>'
-    +'<td>'+(e.by?byCell({id:e.by,name:e.byName,user:e.byUser}):'<span class="dim">—</span>')+'</td></tr>').join('')
+    +'<td>'+(e.by?byCell({id:e.by,name:e.byName,user:e.byUser}):e.byName?esc(e.byName):'<span class="dim">—</span>')+'</td></tr>').join('')
     :'<tr><td class="dim">nothing recorded yet — every add and removal from now on lands here</td></tr>';
 }
 async function grpLoad(fresh){
   try{
     const r=await api('tg.groups',{fresh:!!fresh});
-    GR={groups:r.groups||[],events:r.events||[]};grpRender();aRender();cmp.groups();
+    GR={groups:r.groups||[],events:r.events||[]};GL=r.limits||null;if(GL&&document.activeElement!==$('gMin'))$('gMin').value=GL.min||'';grpRender();aRender();cmp.groups();
   }catch(e){$('gSum').textContent=e.message}
 }
 $('gRefresh').onclick=()=>grpLoad(true);
 $('gSay').onclick=()=>cmp.toGroups(grpRows().filter(x=>x.status!=='removed').map(x=>x.id));
 $('gStatus').onchange=grpRender;
+$('gMin').oninput=grpRender;
+$('gMinSave').onclick=()=>busy($('gMinSave'),'Saving…',async()=>{const v=$('gMin').value.trim().replace(/[ ,]/g,'');if(v&&!/^\\d+$/.test(v))return say('Put a number of members, or 0 for no limit.',true);
+  try{const r=await api('grp.min',{min:+v||0});GL=r.limits;$('gMin').value=GL.min||'';grpRender();
+  say(GL.min?'Saved. Groups under '+GL.min.toLocaleString()+' members are paused over the next few minutes.':'Saved. No limit: paused small groups come back over the next few minutes.')}catch(e){say(e.message,true)}});
+/* pause, resume, take out: done on the server first, then shown, without asking for the whole list again */
+async function grpDo(b,act,id,word,x){const g=GR.groups.find(y=>String(y.id)===String(id));if(!g)return;
+  await busy(b,word,async()=>{const r=await api(act,{id,...x});g.status=r.status;GL=r.limits||GL;GASK='';
+    if(act==='grp.pause'){g.off='op';g.offAt=Date.now()}else{delete g.off;if(act==='grp.resume')g.keep=true;else g.leftAt=Date.now()}});
+  grpRender();cmp.groups();
+  const n=g.title||'the group';
+  say(act==='grp.pause'?'Paused in '+n+'. The bot stays there and posts nothing.':act==='grp.resume'?'Alerts are back on in '+n+'.':'The bot left '+n+(x&&x.block?', and cannot be added there again.':'.'))}
 $('gFind').oninput=grpRender;
 /* a spreadsheet of what the table holds, in this browser — nothing is uploaded */
 function csv(name,head,rows){
@@ -876,6 +915,11 @@ document.addEventListener('click',async e=>{
     if(b.dataset.segvia){const v=JSON.stringify({via:+b.dataset.segvia});
       if(![...$('dmSeg').options].some(o=>o.value===v))$('dmSeg').insertAdjacentHTML('beforeend','<option value="'+esc(v)+'">Verified in: '+esc(titleOf(b.dataset.segvia))+'</option>');
       cmp.toPeople();$('dmSeg').value=v;segCount();say('Audience set. Write the message, then Send.');return}
+    if(b.dataset.goff){await grpDo(b,'grp.pause',b.dataset.goff,'…');return}
+    if(b.dataset.gon){await grpDo(b,'grp.resume',b.dataset.gon,'…');return}
+    if(b.dataset.gout){await grpDo(b,'grp.remove',b.dataset.gout,'Removing…',{block:!!b.dataset.block});return}
+    if(b.dataset.gask!==undefined){GASK=b.dataset.gask;grpRender();return}
+    if(b.dataset.gunblock){GL=(await api('grp.unblock',{id:b.dataset.gunblock})).limits;grpRender();say('Unblocked');return}
     if(b.dataset.gsay){cmp.toGroups([b.dataset.gsay]);return}
     if(b.dataset.uid){cmp.testTo(b.dataset.uid);say('Your test goes to '+b.dataset.uid+'.');return}
     if(b.dataset.delAd){await api('ad.remove',{title:b.dataset.delAd});say('removed');return load()}

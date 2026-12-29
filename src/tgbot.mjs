@@ -49,6 +49,7 @@ import { buyCardSpec } from './buycard.mjs';
 import { BOT_BONUS, AD_MIN, GOLD_MIN, ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE, PRIZE_MS, MIN_MEMBERS } from './taps.mjs';
 import { POSTS_KEY, REMIND_DAYS, ROTA, tapLine, remindText, planAlerts, alertText, tapTweet } from './groupnews.mjs';
 import { TOP_N as CALL_TOP_N } from './callers.mjs';
+import { LIMITS_KEY, LIMIT_BATCH, cleanLimits, blockedGroup, blockedUser, withBlock, sizeStep, smallText, backText, pausedText, growText } from './limits.mjs';
 
 /* Said at every Start, because pressing Start is what puts somebody on the
    list the operator can DM (src/audience.mjs). */
@@ -69,7 +70,8 @@ const site = (env = {}) => String(env.PUBLIC_ORIGIN || SITE).replace(/\/+$/, '')
    listing, and none of these grows past what one JSON value carries. */
 export const K = {
   group: id => 'tg:group:' + id,        // one group's config
-  groups: 'tg:groups',                  // [chatId] — every configured group
+  groups: 'tg:groups',                  // [chatId] — every group its alerts run in
+  paused: 'tg:paused',                  // [chatId] — set up, and paused (limits.mjs)
   mint: m => 'tg:mint:' + m,            // [chatId] — who wants alerts for this mint
   mints: 'tg:mints',                    // [{mint, pool}] — what Helius watches
   user: id => 'tg:user:' + id,          // one opted-in user
@@ -557,9 +559,13 @@ export async function getGroup(store, chatId) {
 export async function putGroup(store, chatId, cfg) {
   await store.put(K.group(chatId), cfg);
   groupMem.set(chatId, { at: Date.now(), v: cfg });
-  let ids = [];
-  try { ids = (await store.get(K.groups)) || []; } catch {}
-  if (!ids.includes(chatId)) { ids.push(chatId); await store.put(K.groups, ids); }
+  /* On one list or the other. What posts, counts or sells reads `groups`, so a
+     paused group is on none of it without anybody having to remember to ask. A
+     list that cannot be read is an error, never an empty one to write over. */
+  for (const [key, on] of [[K.groups, !cfg.off], [K.paused, !!cfg.off]]) {
+    const ids = (await store.get(key)) || [];
+    if (ids.includes(chatId) !== on) await store.put(key, on ? [...ids, chatId] : ids.filter(id => id !== chatId));
+  }
 }
 
 async function addTracking(store, mint, pool, chatId) {
@@ -593,10 +599,87 @@ export async function removeGroup(store, chatId) {
   if (g && g.mint) await dropTracking(store, g.mint, chatId);
   await store.put(K.group(chatId), null);
   groupMem.set(chatId, { at: Date.now(), v: null });
-  let ids = [];
-  try { ids = (await store.get(K.groups)) || []; } catch {}
-  const next = ids.filter(id => id !== chatId);
-  if (next.length !== ids.length) await store.put(K.groups, next);
+  for (const key of [K.groups, K.paused]) {
+    let ids = [];
+    try { ids = (await store.get(key)) || []; } catch {}
+    const next = ids.filter(id => id !== chatId);
+    if (next.length !== ids.length) await store.put(key, next);
+  }
+}
+
+/* ------------------------------------------------- limits (src/limits.mjs) */
+export const limits = async store => cleanLimits(await store.get(LIMITS_KEY));
+export async function putLimits(store, l) { const v = cleanLimits({ ...l, at: Date.now() }); await store.put(LIMITS_KEY, v); return v; }
+
+/* The arena keeps a seat, and a right to win, for a coin whose group runs the
+   bot. When the last such group is paused or gone, both end. */
+async function dropHome(ctx, g, id) {
+  const key = g && (g.token || g.mint);
+  if (!key || !ctx.arena) return;
+  const ids = ((await ctx.store.get(K.groups)) || []).filter(x => x !== id), cfgs = await configs(ctx.store, ids);
+  if (!cfgs.some(x => x && !x.off && (x.token || x.mint) === key)) await ctx.arena('home', { drop: [key] }).catch(() => null);
+}
+
+/* Paused: the bot stays and says nothing, and the coin is not read for this
+   group any more — which is the point, because the reading is what costs. */
+export async function pauseGroup(ctx, id, why = 'op') {
+  const { store } = ctx, g = await store.get(K.group(id));
+  if (!g || !(g.mint || g.token)) return { ok: false, error: 'no coin is set up in that group' };
+  const { keep, ...was } = g, off = { ...was, off: why, offAt: Date.now() };
+  await putGroup(store, id, off);
+  const r = await untrackOld(ctx, id, g, '');
+  if (r && r.meta) await putGroup(store, id, { ...off, watch: r.meta });          // an EVM coin's pools, or coming back would need DexScreener
+  await resync(ctx);
+  await dropHome(ctx, g, id);
+  return { ok: true, status: 'paused' };
+}
+export async function resumeGroup(ctx, id, { keep = false } = {}) {
+  const { store } = ctx, g = await store.get(K.group(id));
+  if (!g || !(g.mint || g.token)) return { ok: false, error: 'no coin is set up in that group' };
+  const { off, offAt, watch, ...on } = g;
+  if (isChain(g.chain) && g.token) {
+    const r = ctx.evm ? await ctx.evm(g.chain, 'track', { token: g.token, chatId: id, ...(watch ? { meta: watch } : {}) }).catch(e => ({ error: String((e && e.message) || e) })) : null;
+    if (!r || !r.ok) return { ok: false, error: 'its coin could not be watched again (' + ((r && r.error) || 'no answer') + '). An admin there can paste the address to set it up anew.' };
+  } else await addTracking(store, g.mint, g.pool, id);
+  await putGroup(store, id, { ...on, ...(keep ? { keep: 1 } : {}) });
+  if (ctx.sol && g.mint) await ctx.sol('track').catch(() => null);
+  await resync(ctx);
+  return { ok: true, status: 'tracking' };
+}
+
+/* Out of the group, from the console. Blocked first when that was asked, so
+   nobody can add it back in between. */
+export async function leaveGroup(ctx, id, { block = false, title = '', by = null } = {}) {
+  const { env, store } = ctx;
+  if (block) await putLimits(store, withBlock(await limits(store), { id, title, by }));
+  try { await tg(env, 'leaveChat', { chat_id: id }); }
+  catch (e) {
+    const why = String((e && (e.description || e.message)) || '').replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 160);
+    if (!LEFT_GROUP.test(why)) return { ok: false, error: 'Telegram did not take the bot out: ' + (why || 'no answer') };
+  }
+  if (ctx.audience) await ctx.audience('seenGroup', { group: { id, title, status: 'left', byName: 'you, from the console' } }).catch(() => null);
+  const g = await store.get(K.group(id));
+  await untrackOld(ctx, id, g, '');
+  await removeGroup(store, id);
+  await resync(ctx);
+  await dropHome(ctx, g, id);
+  return { ok: true, status: 'removed' };
+}
+
+/* Before a group is set up: is it allowed to be? Says so itself when not. The
+   operator's pause and a block hold; a group paused for its size is counted
+   again now, which is what pasting the address again is for. */
+async function barred(ctx, msg) {
+  const { env, store } = ctx, chatId = msg.chat.id, l = await limits(store).catch(() => cleanLimits(null));
+  if (blockedGroup(l, chatId)) { await tg(env, 'leaveChat', { chat_id: chatId }).catch(() => null); return true; }
+  const g = await getGroup(store, chatId);
+  if ((msg.from && blockedUser(l, msg.from.id)) || (g && g.off === 'op')) { await say(env, chatId, pausedText(community(env))); return true; }
+  if (!g || g.off !== 'small' || !(l.min > 0)) return false;
+  const n = await tg(env, 'getChatMemberCount', { chat_id: chatId }).then(num, () => null);
+  const paid = new Map(await paidKeys(store).catch(() => [])).has(g.token || g.mint);
+  if (n === null || sizeStep(g, n, { min: l.min, paid }) === 'back') return false;
+  await say(env, chatId, smallText(n, l.min));
+  return true;
 }
 
 /* A group that became a supergroup has a new id. Telegram says so once, in an
@@ -608,7 +691,7 @@ export async function moveGroup(store, from, to) {
   const v = { ...g, chatId: to };
   await putGroup(store, to, v);
   await removeGroup(store, from);
-  if (g.mint) await addTracking(store, g.mint, g.pool, to);
+  if (g.mint && !g.off) await addTracking(store, g.mint, g.pool, to);
   return v;
 }
 
@@ -845,7 +928,7 @@ export async function handleUpdate(ctx, update) {
   if (msg.migrate_to_chat_id) {
     const g = await getGroup(store, msg.chat.id);
     await moveGroup(store, msg.chat.id, msg.migrate_to_chat_id);
-    if (g && isChain(g.chain) && g.token && ctx.evm) {
+    if (g && !g.off && isChain(g.chain) && g.token && ctx.evm) {
       await ctx.evm(g.chain, 'untrack', { token: g.token, chatId: msg.chat.id }).catch(() => null);
       await ctx.evm(g.chain, 'track', { token: g.token, chatId: msg.migrate_to_chat_id }).catch(() => null);
     }
@@ -876,6 +959,14 @@ async function onMembership(ctx, m) {
     await removeGroup(store, chat.id);
     await resync(ctx);
     return;
+  }
+  /* added back by somebody the operator blocked, or to a group that is */
+  if (status === 'member' || status === 'administrator') {
+    const l = await limits(store).catch(() => null);
+    if (l && (blockedGroup(l, chat.id) || (m.from && blockedUser(l, m.from.id) && !(await getGroup(store, chat.id))))) {
+      await tg(env, 'leaveChat', { chat_id: chat.id }).catch(() => null);
+      return;
+    }
   }
   if (status === 'administrator' && ctx.launch && (m.old_chat_member && m.old_chat_member.status) !== 'administrator') {
     const p = await ctx.launch('pending', { chat: chat.id }).catch(() => null);
@@ -943,7 +1034,8 @@ async function onGroup(ctx0, msg) {
      group's members can share addresses without moving the bot. */
   if (!c) {
     const pasted = text.trim();
-    if (isCA(pasted) && !(await getGroup(store, chatId)) && await isAdmin(env, msg)) return runSetup(ctx, msg, pasted, '');
+    const g = isCA(pasted) ? await getGroup(store, chatId) : null;
+    if (isCA(pasted) && (!g || g.off) && await isAdmin(env, msg)) return runSetup(ctx, msg, pasted, '');
     return;
   }
 
@@ -985,6 +1077,10 @@ async function onGroup(ctx0, msg) {
   if (c.cmd === 'status') {
     const g = await getGroup(store, chatId);
     if (!g) return say(env, chatId, 'Not tracking anything here yet. /setup <code>&lt;contract address&gt;</code>');
+    if (g.off) {
+      const min = (await limits(store).catch(() => ({ min: 0 }))).min, n = g.off === 'small' && min ? await tg(env, 'getChatMemberCount', { chat_id: chatId }).then(num, () => null) : null;
+      return say(env, chatId, n === null ? pausedText(community(env)) : smallText(n, min));
+    }
     const feed = await feedState(ctx, g);
     return say(env, chatId,
       `Tracking <b>${tgEsc(g.sym)}</b> on ${tgEsc((CHAINS[g.chain] && CHAINS[g.chain].name) || 'Solana')}\n<code>${tgEsc(g.token || g.mint)}</code>\n`
@@ -1026,6 +1122,7 @@ async function feedState(ctx, g) {
    it is asked a few times), and the group becomes the token's official one. */
 async function launchGroup(ctx, msg, code) {
   const { env } = ctx, chatId = msg.chat.id;
+  if (await barred(ctx, msg)) return;
   const r = ctx.launch ? await ctx.launch('useClaim', { code }).catch(() => null) : null;
   if (!r || !r.ok) return say(env, chatId, 'This launch link was used already or has expired. <code>/setup &lt;address&gt;</code> sets me up for any token.');
   for (let i = 0; i < 4 && !(await resolveAnyToken(r.mint, env.IMG_SECRET).catch(() => null)); i++) await new Promise(ok => setTimeout(ok, 2500));
@@ -1076,6 +1173,7 @@ export async function bindGroup(ctx, chatId, mint) {
 async function runSetup(ctx, msg, addr, wantChain) {
   const { env } = ctx, chatId = msg.chat.id;
   try {
+    if (await barred(ctx, msg)) return;
     return await setupToken(ctx, msg, addr, wantChain);
   } catch (e) {
     const why = String((e && e.message) || e).replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 200);
@@ -1108,7 +1206,7 @@ async function setupToken(ctx, msg, addr, wantChain) {
       socials: { ...socials, ...(same && prev.socials || {}) },
       ...keptChoices(prev, same),
       ...(topicOf(msg) ? { thread: topicOf(msg) } : {}),
-      by: msg.from && msg.from.id, at: Date.now(),
+      by: msg.from && msg.from.id, at: Date.now(), ...sinceSet(prev),
     };
     await putGroup(store, chatId, cfg);
     await addTracking(store, addr, pool, chatId);
@@ -1128,11 +1226,22 @@ async function setupToken(ctx, msg, addr, wantChain) {
       + `MCap ${fmtUsd(t.mcap)} · ${t.grad === false ? 'bonding curve' : 'graduated'}\n\n`
       + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
       + `⚔️ Once a day at ${WAR_HOUR}:00 UTC I also post its place in Buy wars, and now and then our news. The settings turn both off.\n`
-      + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
+      + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + await sizeNote(ctx, chatId) + warn,
       settingsMarkup());
     if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
     return out;
   }
+}
+
+/* when this group first set a coin up: running /setup again does not restart
+   the days a new group has to grow, nor undo the operator's word on its size */
+const sinceSet = prev => ({ first: (prev && (num(prev.first) || num(prev.at))) || Date.now(), ...(prev && prev.keep ? { keep: 1 } : {}) });
+/* a new group under the smallest size is told on the day, not after three */
+async function sizeNote(ctx, chatId) {
+  const { min } = await limits(ctx.store).catch(() => ({ min: 0 }));
+  if (!(min > 0)) return '';
+  const n = await tg(ctx.env, 'getChatMemberCount', { chat_id: chatId }).then(num, () => null);
+  return n !== null && n < min ? '\n' + growText(min) : '';
 }
 
 /* Every admin command but /setup, on a group that has run it. */
@@ -1276,7 +1385,7 @@ async function setupEvm(ctx, msg, addr, want) {
     socials: { ...socials, ...(same && prev.socials || {}) },
     ...keptChoices(prev, same),
     ...(topicOf(msg) ? { thread: topicOf(msg) } : {}),
-    by: msg.from && msg.from.id, at: Date.now(),
+    by: msg.from && msg.from.id, at: Date.now(), ...sinceSet(prev),
   };
   await putGroup(store, chatId, cfg);
   const r = await ctx.evm(chain, 'track', { token: addr, chatId, meta: { sym: cfg.sym, dec: facts.dec, supply: facts.supply, pools } })
@@ -1290,7 +1399,7 @@ async function setupEvm(ctx, msg, addr, want) {
     + `MCap ${fmtUsd(num(top.marketCap) || num(top.fdv))} · watching ${pools.length} pool${pools.length > 1 ? 's' : ''}${dexes ? ' (' + tgEsc(dexes) + ')' : ''}\n\n`
     + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
     + 'Now and then I also post our news. The settings turn that off.\n'
-    + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
+    + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + await sizeNote(ctx, chatId) + warn,
     settingsMarkup());
   if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
   return out;
@@ -1341,7 +1450,7 @@ async function untrackOld(ctx, chatId, prev, key) {
   const evm = isChain(prev.chain) && prev.token;
   const prevKey = evm ? prev.chain + ':' + prev.token : prev.mint ? 'solana:' + prev.mint : '';
   if (!prevKey || prevKey === key) return;
-  if (evm) { if (ctx.evm) await ctx.evm(prev.chain, 'untrack', { token: prev.token, chatId }).catch(() => null); }
+  if (evm) return ctx.evm ? ctx.evm(prev.chain, 'untrack', { token: prev.token, chatId }).catch(() => null) : null;
   else { await dropTracking(ctx.store, prev.mint, chatId); if (key) await resync(ctx); }
 }
 
@@ -1357,7 +1466,7 @@ export async function onEvmBuys(ctx, chain, buys, chatsByToken, ethPrice) {
   for (const b of buys || []) {
     for (const chatId of (chatsByToken && chatsByToken[b.token]) || []) {
       const g = await getGroup(store, chatId);
-      if (!g || g.chain !== chain || g.token !== b.token) { stale.push({ token: b.token, chatId }); continue; }
+      if (!g || g.off || g.chain !== chain || g.token !== b.token) { stale.push({ token: b.token, chatId }); continue; }
       if (num(g.minBuy) > 0 && b.usd < num(g.minBuy)) continue;
       if (!allowed(chatId)) continue;
       const buy = { sol: b.eth, usd: b.usd, tokens: b.tokens, buyer: b.buyer || '', sig: b.tx };
@@ -1864,7 +1973,7 @@ This also switches the 🛡 Guard off. To track a different token instead, just 
   };
   const classic = g.style !== 'bubble';
   return {
-    text: `⚙️ <b>${sym}</b> buy alerts\n\n`
+    text: `⚙️ <b>${sym}</b> buy alerts\n\n` + (g.off ? '⏸ <b>Paused here.</b> /status says why.\n\n' : '')
       + `Style ${classic ? 'Classic — a row of emoji' : 'Bubble — buy size and a meter'}\n`
       + `Emoji ${tgEsc(g.emoji || '🟢')} · one per $${step}${classic ? '' : ' (classic style)'}\n`
       + `Whales from ${fmtUsd(whaleAt(g))} · reactions ${g.react !== false ? 'on' : 'off'}${g.whaleMedia ? ' · own media' : ''}\n`
@@ -2239,11 +2348,14 @@ export function refusal(e) {
    up or not), and Telegram's own title, @username and member count, read
    live — for the first 20, since the free plan allows a Worker invocation 50
    subrequests and each group costs two — and kept for five minutes. */
-let groupListMem = { at: 0, v: null }, groupLive = new Map();   // id → { at, title, username, type, members, lost }
+let groupListAt = 0, groupLive = new Map();   // id → { at, title, username, type, members, lost }
 export async function groupList(ctx, { fresh = false, live: ask = true } = {}) {
-  if (!fresh && groupListMem.v && Date.now() - groupListMem.at < 300_000) return groupListMem.v;
+  /* what Telegram said is kept five minutes; what the operator can change with a
+     button is read every time, or a removed group would still be on the list */
+  if (!fresh && Date.now() - groupListAt < 300_000) ask = false;
   const { env, store } = ctx;
-  const ids = (await store.get(K.groups)) || [];
+  const [run, paused, posts] = await Promise.all([store.get(K.groups), store.get(K.paused), store.get(POSTS_KEY).catch(() => null)]);
+  const ids = [...new Set([...(run || []), ...(paused || [])])], counted = (posts && posts.mem) || {};
   const seen = ctx.audience ? (((await ctx.audience('groups').catch(() => null)) || {}).list || []) : [];
   const by = new Map();
   for (const s of seen) by.set(String(s.id), { id: s.id, seen: s });
@@ -2268,14 +2380,16 @@ export async function groupList(ctx, { fresh = false, live: ask = true } = {}) {
     }));
   }
   for (const r of rows) { const m = groupLive.get(String(r.id)); if (m && r.members === undefined && !r.title) Object.assign(r, { title: m.title, username: m.username, type: m.type, members: m.members, lost: m.lost }); }
-  const rank = s => (s === 'tracking' ? 0 : s === 'not set up' ? 1 : 2);
+  const rank = s => ['tracking', 'paused', 'not set up', 'removed'].indexOf(s);
   const out = rows.map(r => {
     const s = r.seen || {}, c = r.cfg || null;
-    const status = r.lost || gone(r) ? 'removed' : r.configured ? 'tracking' : 'not set up';
+    const status = r.lost || gone(r) ? 'removed' : c && c.off ? 'paused' : r.configured ? 'tracking' : 'not set up';
+    const daily = (counted[r.id] || [null])[0];                    // the once-a-day count, until Telegram is asked again
     return {
       id: r.id, status,
       title: clean(r.title || s.title || '', 80), username: r.username || s.username || '', type: r.type || s.type || '',
-      members: Number.isFinite(+r.members) ? +r.members : null,
+      members: r.members != null && Number.isFinite(+r.members) ? +r.members : daily,
+      ...(c && c.off ? { off: c.off, offAt: c.offAt || 0 } : c && c.keep ? { keep: true } : {}),
       token: c ? { sym: c.sym || '', chain: c.chain || 'solana', addr: c.mint || c.token || '' } : null,
       guard: !!(c && c.guard && (c.guard.captcha || c.guard.welcome || c.guard.clean)),
       captcha: c && c.guard && c.guard.captcha ? (c.guard.dm ? 'private' : 'in group') : 'off',
@@ -2285,7 +2399,7 @@ export async function groupList(ctx, { fresh = false, live: ask = true } = {}) {
       by: s.by ? { id: s.by, name: s.byName || '', user: s.byUser || '' } : (c && c.by ? { id: c.by, name: '', user: '' } : null),
     };
   }).sort((a, b) => rank(a.status) - rank(b.status) || (b.members || 0) - (a.members || 0) || (b.addedAt || 0) - (a.addedAt || 0));
-  if (ask) groupListMem = { at: Date.now(), v: out };
+  if (ask) groupListAt = Date.now();
   return out;
 }
 
@@ -2872,7 +2986,7 @@ export async function warsTick(env, store, { now = Date.now(), http, png = buyCa
   const st = arena ? await arena('state').catch(() => null) : null;
   for (const [i, id] of batch.entries()) {
     const g = cfgs[i];
-    if (!g || g.token || g.wars === false || !w.rows.some(r => r.mint === g.mint)) continue;
+    if (!g || g.off || g.token || g.wars === false || !w.rows.some(r => r.mint === g.mint)) continue;
     const note = {};
     const extra = g.news === false ? '' : tapLine(st, g.mint);
     const text = warText(w, g.mint, { note: `Every day at ${WAR_HOUR}:00 UTC. Admins can turn it off in /settings.`, extra });
@@ -2904,12 +3018,41 @@ const NEWS_BATCH = 16, HOME_BATCH = 6, COUNT_BATCH = 8;
 /* more to list: the next five-minute run takes them, though it starts a few seconds early */
 const HOME_AGAIN = 3600_000 - 200_000;
 
+/* Groups under the operator's smallest size are paused and those that have grown
+   come back, a few a run. The size used to decide is asked for now: the daily
+   count only says whom to look at. */
+async function limitPass(ctx, p, lim, now) {
+  const { env, store } = ctx, paused = (await store.get(K.paused)) || [], mem = { ...(p.mem || {}) };
+  const done = more => ({ ...p, mem, limAt: lim.at, limGo: more });
+  let todo = [];
+  if (lim.min > 0 || paused.length) {
+    const ids = [...((await store.get(K.groups)) || []), ...paused], cfgs = await configs(store, ids);
+    const paid = new Map(await paidKeys(store, now)), rule = g => ({ min: lim.min, now, paid: paid.has(g.token || g.mint) });
+    todo = ids.map((id, i) => ({ id, g: cfgs[i] })).filter(x => sizeStep(x.g, (mem[x.id] || [null])[0], rule(x.g)));
+    for (const { id, g } of todo.slice(0, LIMIT_BATCH)) {
+      const n = await tg(env, 'getChatMemberCount', { chat_id: id }).then(num, () => null);
+      if (n !== null) mem[id] = [n, now];
+      const step = sizeStep(g, n, rule(g));
+      if (!step) continue;
+      const r = step === 'pause' ? await pauseGroup(ctx, id, 'small') : await resumeGroup(ctx, id);
+      console.log(JSON.stringify({ ev: 'group-size', step, members: n, min: lim.min, ok: r.ok, ...(r.error ? { error: r.error } : {}) }));
+      if (!r.ok) continue;
+      const key = g.token || g.mint, bot = await me(env, store).catch(() => null);
+      await sendAlert(env, store, id, (await store.get(K.group(id))) || g, step === 'pause' ? smallText(n, lim.min) : backText,
+        step === 'pause' && bot && bot.username ? { inline_keyboard: [[{ text: '⚡ Boost $' + clean(g.sym || '', 12), url: 'https://t.me/' + bot.username + '?start=boost_' + key }]] } : undefined, { photo: '' });
+    }
+  }
+  const out = done(todo.length > LIMIT_BATCH);
+  await store.put(POSTS_KEY, out);
+  return out;
+}
+
 /* Every five minutes, in the audience's object: the groups' tokens keep their
    place in the arena (whether or not anything is posted); then what happened to
    them, then the reminders, after the hour of the daily post and only to a group
    that did not get that one. Each plan is written down before it is sent, so a
    restart in the middle forgets a message rather than sending it twice. */
-export async function postsTick(env, store, arena, { now = Date.now(), resolve = resolveAnyToken } = {}) {
+export async function postsTick(env, store, arena, { now = Date.now(), resolve = resolveAnyToken, evm = null, sol = null } = {}) {
   if (!enabled(env) || !arena) return { ok: true, off: true };
   let p = (await store.get(POSTS_KEY)) || {}, groups = null;
   const read = async () => {
@@ -2920,15 +3063,22 @@ export async function postsTick(env, store, arena, { now = Date.now(), resolve =
       .map(x => ({ id: x.id, g: x.g, key: x.g.token || x.g.mint, evm: !!x.g.token, sym: x.g.sym || '', news: x.g.news, wars: x.g.wars, at: num(x.g.at) })).filter(x => !hid.has(x.key));
     return groups;
   };
-  if (now - (p.homeAt || 0) > 3600_000) {
-    /* how many people each group has: once a day each, the most overdue first */
+  /* The size limit, in a run that is not also counting: this one's requests are
+     its own. After every count, and as soon as the operator changes the number. */
+  const lim = await limits(store).catch(() => null), counting = now - (p.homeAt || 0) > 3600_000;
+  /* a limit once saved and now not there was not read, and must not bring everybody back */
+  if (!counting && lim && (lim.at || !p.limAt) && (p.limGo || (p.limAt || 0) !== lim.at)) p = await limitPass({ env, store, arena, evm, sol }, p, lim, now);
+  if (counting) {
+    /* how many people each group has: once a day each, the most overdue first,
+       the paused ones too, or none would ever come back */
     const list = await read(), mem = { ...(p.mem || {}) };
-    const due = new Date(now).getUTCHours() === WAR_HOUR ? [] : list;          // that hour's requests are the daily post's
+    const all = [...list, ...((await store.get(K.paused)) || []).map(id => ({ id }))];
+    const due = new Date(now).getUTCHours() === WAR_HOUR ? [] : all;          // that hour's requests are the daily post's
     for (const g of due.filter(g => now - ((mem[g.id] || [])[1] || 0) > 864e5).sort((a, b) => ((mem[a.id] || [])[1] || 0) - ((mem[b.id] || [])[1] || 0)).slice(0, COUNT_BATCH)) {
       const n = await tg(env, 'getChatMemberCount', { chat_id: g.id }).then(num, () => null);
       mem[g.id] = [n === null ? (mem[g.id] || [null])[0] : n, now];
     }
-    for (const id of Object.keys(mem)) if (!list.some(g => String(g.id) === id)) delete mem[id];
+    for (const id of Object.keys(mem)) if (!all.some(g => String(g.id) === id)) delete mem[id];
     const most = new Map();
     for (const g of list) { const n = (mem[g.id] || [null])[0]; most.set(g.key, n === null ? most.get(g.key) ?? null : Math.max(n, most.get(g.key) || 0)); }
     p = { ...p, mem };
@@ -2939,7 +3089,7 @@ export async function postsTick(env, store, arena, { now = Date.now(), resolve =
       if (t) toks.push({ mint: t.mint || '', addr: t.addr || '', chain: t.chain || 'solana', sym: t.sym, name: t.name, img: t.img || '', mcap: t.mcap || 0 });
     }
     if (toks.length) await arena('home', { toks }).catch(() => null);
-    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - HOME_AGAIN : now };
+    p = { ...p, homeAt: miss.length > HOME_BATCH ? now - HOME_AGAIN : now, limGo: true };
     await store.put(POSTS_KEY, p);
   }
   if (!p.on) return { ok: true, off: true };
@@ -3050,7 +3200,7 @@ export async function onTrade(ctx, payload, solUsd, { wallets = true, buys: with
     const caller = (await topCallers(ctx).catch(() => null))?.get(buy.buyer) || null;
     for (const chatId of chats) {
       const g = await getGroup(store, chatId);
-      if (!g || g.mint !== buy.mint) continue;
+      if (!g || g.off || g.mint !== buy.mint) continue;
       if (num(g.minBuy) > 0 && usd < num(g.minBuy)) { small++; continue; }
       if (!allowed(chatId)) { skipped++; continue; }
       const { caption, keyboard } = formatBuy({ buy, token, group: g, solUsd, botName: bot.username, env, ad: await alertAd(store), smart, caller,

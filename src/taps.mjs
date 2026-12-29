@@ -231,7 +231,9 @@ export class Arena {
   /* The tokens of the groups that run the bot always have a place: their link
      used to open an arena their token had left after one quiet day. `keys` are
      refreshed, `toks` (resolved, never typed) are added; answers who is missing. */
-  home({ keys = null, toks = [], paid = null } = {}, now = Date.now()) {
+  home({ keys = null, toks = [], paid = null, drop = [] } = {}, now = Date.now()) {
+    /* its last group was paused, or the bot taken out of it: no seat, no right to win */
+    for (const k of drop || []) { delete this.sup.bot[String(k)]; if (this.tokens[k]) this.tokens[k].seat = 0; }
     for (const tok of toks) {
       const key = String((tok && (tok.addr || tok.mint)) || '');
       if (!KEY_RE.test(key) || this.tokens[key]) continue;
