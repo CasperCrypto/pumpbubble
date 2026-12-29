@@ -23,6 +23,7 @@
    so in `error` and the rest still show.
    ========================================================================== */
 
+import { once } from './once.mjs';
 import { tfetch } from './tfetch.mjs';
 import { rpc, paymentRpcs } from './boosts.mjs';
 
@@ -35,7 +36,7 @@ const KNOWN = {
 };
 const MAX_DECODE = 12;     // fee transactions decoded per read, newest first
 const TTL = 10 * 60_000;
-const mem = { at: 0, v: null, inflight: null };
+const mem = { at: 0, v: null };
 
 const usdOf = (sym, amt, sol) => sym === 'USDC' || sym === 'USDT' ? amt : sym === 'SOL' && sol > 0 ? amt * sol : null;
 
@@ -124,12 +125,10 @@ export function launchFunnel(launches, sold, pending, payments) {
 export async function revenueReport(env, solUsd, force = false) {
   const now = Date.now();
   if (!force && mem.v && now - mem.at < TTL) return mem.v;
-  if (mem.inflight) return mem.inflight;
-  mem.inflight = (async () => {
+  return once(mem, async () => {
     const [jupiter, relay] = await Promise.all([jupiterFees(env, solUsd), relayFees(env)]);
     mem.v = { at: Date.now(), jupiter, relay };
     mem.at = mem.v.at;
     return mem.v;
-  })().finally(() => { mem.inflight = null; });
-  return mem.inflight;
+  }, { wait: 15_000 });
 }

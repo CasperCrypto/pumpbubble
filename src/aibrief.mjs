@@ -20,6 +20,7 @@
    requests share the one in flight.
    ========================================================================== */
 
+import { once } from './once.mjs';
 import { tfetch } from './tfetch.mjs';
 
 export const BRIEF_TTL = 15 * 60_000;
@@ -36,7 +37,7 @@ export const SYSTEM = [
   'Write tickers with a leading $.',
 ].join(' ');
 
-const mem = { at: 0, text: '', model: '', inflight: null, err: '', errAt: 0 };
+const mem = { at: 0, text: '', model: '', err: '', errAt: 0 };
 
 export function briefOn(env) { return !!(env && typeof env.ANTHROPIC_API_KEY === 'string' && env.ANTHROPIC_API_KEY.length > 20); }
 
@@ -91,8 +92,7 @@ export async function getBrief({ env, store, facts, now = Date.now(), http } = {
   }
   /* a failure is not retried for two minutes; the last brief stands meanwhile */
   if (mem.err && now - mem.errAt < 120_000) return mem.text ? { text: mem.text, at: mem.at, model: mem.model, stale: true } : { error: mem.err };
-  if (!mem.inflight) {
-    mem.inflight = (async () => {
+  await once(mem, async () => {
       try {
         const f = await facts();
         if (!f || !f.top || !f.top.length) throw new Error('no signals to summarise');
@@ -101,12 +101,10 @@ export async function getBrief({ env, store, facts, now = Date.now(), http } = {
         if (store) { try { await store.put('ai:brief', { at: mem.at, text: mem.text, model: mem.model }); } catch { /* next time */ } }
       } catch (e) {
         mem.err = String((e && e.message) || e).slice(0, 140); mem.errAt = Date.now();
-      } finally { mem.inflight = null; }
-    })();
-  }
-  await mem.inflight;
+      }
+  }, { wait: 30_000, old: 60_000 });
   if (mem.text) return { text: mem.text, at: mem.at, model: mem.model, stale: now - mem.at >= BRIEF_TTL || undefined };
   return { error: mem.err || 'no brief' };
 }
 
-export function _resetBrief() { Object.assign(mem, { at: 0, text: '', model: '', inflight: null, err: '', errAt: 0 }); }
+export function _resetBrief() { Object.assign(mem, { at: 0, text: '', model: '', run: null, err: '', errAt: 0 }); }

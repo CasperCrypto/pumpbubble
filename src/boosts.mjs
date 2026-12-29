@@ -10,6 +10,7 @@
    production and on a Map in local dev.
    ========================================================================== */
 
+import { once } from './once.mjs';
 import { tfetch } from './tfetch.mjs';
 import { applyBid, bidOrderFields } from './bids.mjs';
 
@@ -320,7 +321,7 @@ async function getTx(rpcUrl, sig) {
    every pending order is looking at the same treasury, the scan is done once
    for everybody and reused: RPC cost becomes constant no matter how many
    people are paying at the same time. */
-const scanCache = { at: 0, payments: [], inflight: null, error: '', okAt: 0 };
+const scanCache = { at: 0, payments: [], error: '', okAt: 0 };
 const SCAN_TTL = 10_000;
 const MAX_DECODES_PER_SCAN = 25;
 
@@ -340,9 +341,8 @@ export function recentPayments() {
 export async function scanTreasury(rpcUrl, treasury, force = false) {
   const now = Date.now();
   if (!force && now - scanCache.at < SCAN_TTL) return scanCache.payments;
-  if (scanCache.inflight) return scanCache.inflight;
 
-  scanCache.inflight = (async () => {
+  return once(scanCache, async () => {
     try {
       const sigs = await rpc(rpcUrl, 'getSignaturesForAddress', [treasury, { limit: 100 }]);
       const fresh = [];
@@ -390,11 +390,8 @@ export async function scanTreasury(rpcUrl, treasury, force = false) {
          but say so: a silent failure here is a paid bubble that never lights */
       scanCache.error = String(e && e.message || e).slice(0, 200);
       return scanCache.payments;
-    } finally {
-      scanCache.inflight = null;
     }
-  })();
-  return scanCache.inflight;
+  }, { wait: 15_000 });
 }
 
 /* Match an order against the shared scan. Exact lamports, and the payment must

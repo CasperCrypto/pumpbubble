@@ -4,6 +4,7 @@
    both provide, so there is exactly one implementation of every route.
    ========================================================================== */
 
+import { once } from './once.mjs';
 import { ownTf } from './traders.mjs';
 import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
@@ -300,7 +301,7 @@ const BOOST_MKT_TTL = 60_000;
 
 const KV_SNAP_EVERY = 15 * 60_000;   // a shared feed's KV copy, at most this often (see snapshot())
 const cacheFor = mode => {
-  if (!caches.has(mode)) caches.set(mode, { at: 0, data: null, inflight: null, err: null });
+  if (!caches.has(mode)) caches.set(mode, { at: 0, data: null, err: null });
   return caches.get(mode);
 };
 
@@ -444,23 +445,18 @@ async function swapList(ctx, chain) {
    request to it. Cached per isolate for five seconds instead, and busted by
    this isolate's own taps so a tapper sees their count land on the next
    poll. */
-let arenaCache = { at: 0, data: null, inflight: null };
+const arenaCache = { at: 0, data: null };
 async function arenaState(ctx) {
   if (!ctx.arena) return null;
   const now = Date.now();
   if (arenaCache.data && now - arenaCache.at < 5000) return arenaCache.data;
-  if (arenaCache.inflight) return arenaCache.inflight;
-  arenaCache.inflight = (async () => {
+  return once(arenaCache, async () => {
     try {
       const st = await ctx.arena('state');
-      arenaCache = { at: Date.now(), data: st, inflight: null };
+      arenaCache.at = Date.now(); arenaCache.data = st;
       return st;
-    } catch {
-      arenaCache.inflight = null;
-      return arenaCache.data;
-    }
-  })();
-  return arenaCache.inflight;
+    } catch { return arenaCache.data; }
+  }, { keep: keepOf(ctx) });
 }
 function ipOf(req) {
   return req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'local';
@@ -534,15 +530,13 @@ const callCache = new Map();
 async function callersRead(ctx, op, body = {}) {
   if (!ctx.callers) return null;
   const key = op + ':' + (body.window || body.period || '');
-  const c = callCache.get(key) || {};
+  if (!callCache.has(key)) callCache.set(key, { at: 0, data: null });
+  const c = callCache.get(key);
   if (c.data && Date.now() - c.at < 20_000) return c.data;
-  if (c.inflight) return c.inflight;
-  c.inflight = (async () => {
-    try { const d = await ctx.callers(op, body); callCache.set(key, { at: Date.now(), data: d }); return d; }
-    catch { callCache.set(key, { at: c.at || 0, data: c.data }); return c.data || null; }
-  })();
-  callCache.set(key, c);
-  return c.inflight;
+  return once(c, async () => {
+    try { const d = await ctx.callers(op, body); c.at = Date.now(); c.data = d; return d; }
+    catch { return c.data || null; }
+  }, { keep: keepOf(ctx) });
 }
 const signMem = new Map();
 async function signedImg(ctx, raw) {
@@ -873,9 +867,9 @@ async function snapshot(ctx, source, force = false) {
   if (!force && cache.data && now - cache.at < ttl) return cache.data;
   /* A build that just failed is not retried by the very next request. */
   if (!force && cache.data && now < (cache.retryAt || 0)) return cache.data;
-  if (cache.inflight) return raceStale(cache, cache.inflight);
-
-  cache.inflight = (async () => {
+  /* one build at a time, shared without waiting on another visitor's promise
+     (src/once.mjs), and kept alive after its own visitor has been answered */
+  return raceStale(cache, once(cache, async () => {
     /* Sources marked `shared` are cached in KV as well as in memory. Isolates
        do not share memory, so a per-isolate cache multiplies our upstream
        request count by however many isolates Cloudflare is running — which is
@@ -1100,11 +1094,8 @@ async function snapshot(ctx, source, force = false) {
         if (last) { cache.data = last; cache.at = Date.now(); return last; }
       }
       throw e;
-    } finally {
-      cache.inflight = null;
     }
-  })();
-  return raceStale(cache, cache.inflight);
+  }, { keep: keepOf(ctx) }));
 }
 
 /* A build that is taking too long must not become a page that never loads.
@@ -1127,24 +1118,20 @@ const BUILD_DEADLINE = 6000;
    the map — four seconds, then the last good board or none, with the read
    carried on by waitUntil. A board with no price at all never replaces one
    that had prices; its errors are reported on the old one. */
-let gpuMem = { at: 0, data: null, good: false, inflight: null };
+const gpuMem = { at: 0, data: null, good: false };
 const GPU_TTL = 10 * 60_000, GPU_RETRY = 60_000, GPU_WAIT = 4000;
 async function gpuBoardCached(ctx) {
   const age = Date.now() - gpuMem.at;
   if (gpuMem.data && age < (gpuMem.good ? GPU_TTL : GPU_RETRY)) return gpuMem.data;
-  if (!gpuMem.inflight || Date.now() - gpuMem.since > 30_000) {
-    const p = gpuBoard({ store: ctx.store }).then(b => {
-      const good = b.gpus.some(r => r.price != null);
-      gpuMem = good || !gpuMem.data
-        ? { at: Date.now(), data: b, good, inflight: null }
-        : { at: Date.now(), data: { ...gpuMem.data, errors: b.errors }, good: false, inflight: null };
-      return gpuMem.data;
-    }).catch(() => { gpuMem.inflight = null; return gpuMem.data; });
-    gpuMem.inflight = p;
-    gpuMem.since = Date.now();
-    if (ctx.waitUntil) ctx.waitUntil(p);
-  }
-  return within(gpuMem.inflight, GPU_WAIT, gpuMem.data);
+  const read = once(gpuMem, async () => {
+    try {
+      const b = await gpuBoard({ store: ctx.store }), good = b.gpus.some(r => r.price != null);
+      gpuMem.data = good || !gpuMem.data ? b : { ...gpuMem.data, errors: b.errors };
+      gpuMem.at = Date.now(); gpuMem.good = good;
+    } catch { /* the last board stands */ }
+    return gpuMem.data;
+  }, { keep: keepOf(ctx) });
+  return within(read, GPU_WAIT, gpuMem.data);
 }
 
 /* Akash's GPU providers for /compute-map, read by the ComputeDO (a 3.8 MB
@@ -1205,6 +1192,9 @@ async function trendCopy(ctx, id) {
   try { const saved = await (src.shared ? ctx.store.get('snap:' + id) : ctx.copies.get(id)); if (ok(saved)) return saved; } catch { /* a miss */ }
   return null;
 }
+
+/* what carries a load past the answer to the request that started it */
+const keepOf = ctx => (ctx && ctx.waitUntil ? p => ctx.waitUntil(p) : null);
 
 function raceStale(cache, inflight) {
   if (!cache.data) return inflight;

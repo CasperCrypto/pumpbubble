@@ -11,20 +11,20 @@
    at startup, so a visitor who never shares anything pays none of it.
    ========================================================================== */
 
+import { once } from './once.mjs';
 import { initWasm, Resvg } from '@resvg/resvg-wasm';
 import wasm from '@resvg/resvg-wasm/index_bg.wasm';
 import FONT from './assets/archivo-black.ttf';
 import TEXT_FONT from './assets/archivo-600.ttf';
 
 /* initWasm throws if called twice, and several requests can land on a cold
-   isolate together, so the promise itself is the lock. */
-let ready = null;
-function boot() {
-  if (!ready) {
-    ready = initWasm(wasm).catch(e => { ready = null; throw e; });
-  }
-  return ready;
-}
+   isolate together. "Already" means a request that has since ended did it. */
+let up = false;
+const slot = {};
+const boot = () => up || once(slot, async () => {
+  try { await initWasm(wasm); } catch (e) { if (!/already/i.test(String(e && e.message))) throw e; }
+  up = true;
+});
 
 export async function svgToPng(svg, width) {
   await boot();

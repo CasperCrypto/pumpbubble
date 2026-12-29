@@ -18,6 +18,7 @@
      quoting a price it cannot deliver.
    ========================================================================== */
 
+import { once } from './once.mjs';
 import { tradersFor } from './traders.mjs';
 import { smartMoney } from './smartmoney.mjs';
 import { fetchPumpFeed, fetchFresh, feedVia, fastImage, clean, txnsOf } from './core.mjs';
@@ -83,16 +84,15 @@ const PAPRIKA = 'https://api.coinpaprika.com/v1/tickers?quotes=USD';
    not kept. Callers get copies, because a build writes into its tokens. */
 const ROWS_MEMO_MS = 120_000;
 function memo(load) {
-  let at = 0, rows = null, inflight = null;
+  let at = 0, rows = null;
+  const slot = {};
   return () => {
     if (rows && Date.now() - at < ROWS_MEMO_MS) return Promise.resolve(rows);
-    if (inflight) return inflight;
-    inflight = load().then(r => {
-      inflight = null;
+    return once(slot, async () => {
+      const r = await load();
       if (r.length) { rows = r; at = Date.now(); }
       return r;
-    }, e => { inflight = null; throw e; });
-    return inflight;
+    });
   };
 }
 
