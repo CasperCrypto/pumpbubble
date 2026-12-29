@@ -162,7 +162,7 @@ Z = {
 "Held by {n} of pump.fun’s top traders by realized profit": "{n} 位 pump.fun 已实现利润顶级交易员持有",
 "traded": "已成交",
 # ---- tap wars
-"Tap a bubble.": "点击一个泡泡。", "The most taps in the round win a free ad slot.": "本轮点击最多的代币赢得免费广告位。",
+"Tap a bubble.": "点击一个泡泡。", "Tap wars is paused.": "点击大战已暂停。", "Tap wars is paused until 00:00 UTC. Your taps so far are kept.": "点击大战暂停至 00:00 UTC，你的点击已保留。", "The most taps in the round win a free ad slot.": "本轮点击最多的代币赢得免费广告位。",
 "×2 taps": "点击 ×2", "×2 on": "×2 已开启", "share": "分享", "details": "详情", "Full screen": "全屏", "round ends in {n} {n}": "本轮还剩 {n} {n}", "round ends in {n}": "本轮还剩 {n}",
 "{n} to {n}": "还差 {n} 到 {n}", "WON THE ROUND": "赢得本轮", "ends in {n} {n} · most taps win a free ad": "还剩 {n} {n} · 点击最多者赢免费广告", "ends in {n} · most taps win a free ad": "还剩 {n} · 点击最多者赢免费广告",
 "{n} more to {n}": "再点 {n} 次到 {n}", "{n} more to {n}: a free ad": "再点 {n} 次到 {n}：免费广告", "{n} more to {n}: gold": "再点 {n} 次到 {n}：金色",
@@ -390,6 +390,8 @@ Z.update({"high": "高", "medium": "中", "low": "低",
 
 # sentences with a token's name in them: [regex source, replacement]; $1 is the name, untouched
 RX = [
+  [r"^Tap wars is paused\. Back in (.{1,12})\.$", "点击大战已暂停，$1 后恢复。"],
+  [r"^Back in (\d+h(?: \d+m)?|\d+m)$", "$1 后恢复"],
   [r"^Free buy alerts for (\$\S+) in your Telegram group →$", "在你的 Telegram 群免费接收 $1 的买单提醒 →"],
   [r"^Boost (\$\S+)$", "助推 $1"],
   [r"^Advertise (\$\S+)$", "推广 $1"],

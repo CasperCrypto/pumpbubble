@@ -16,6 +16,12 @@
    `/__busy` answers the day so far without being metered itself.
    /api/health/do lists them all.
 
+   Requests have an allowance of their own, 100,000 a day for all of them,
+   alarms included. It ran out on 2026-12-29 some time before 20:28 UTC, when
+   run time stood at a tenth of its limit, and the counts of the day went with
+   it: they were cleared by the first request after midnight. So what was asked
+   is counted too (`ops`), and the day before is kept beside today.
+
    What it cannot see: an object that is awake with nothing to do. A pending
    timer keeps one billed after its handler has returned, and that was most of
    the allowance until 2026-12-22 — src/tfetch.mjs has the measurement. So
@@ -24,22 +30,48 @@
    ========================================================================== */
 
 export const DAY_GBS = 13_000;      // the free plan's daily allowance, all objects together
+export const DAY_REQS = 100_000;    // …and its daily requests, alarms included
 export const GB = 0.128;            // what one second of an object costs, in GB-s
 const KEY = '__busy';
 
 export const dayOf = now => new Date(now).toISOString().slice(0, 10);
 
-export function addBusy(b, kind, ms, now) {
+export function addBusy(b, kind, ms, now, op = '') {
   const day = dayOf(now);
-  const cur = b && b.day === day ? { ...b } : { day, alarmMs: 0, fetchMs: 0, alarms: 0, fetches: 0 };
+  let cur;
+  if (b && b.day === day) cur = { ...b };
+  else {
+    const { prev, ...last } = b || {};
+    cur = { day, alarmMs: 0, fetchMs: 0, alarms: 0, fetches: 0, ...(last.day ? { prev: last } : {}) };
+  }
   if (kind === 'alarm') { cur.alarmMs += ms; cur.alarms++; } else { cur.fetchMs += ms; cur.fetches++; }
+  if (kind !== 'alarm' && op) {
+    const ops = { ...(cur.ops || {}) }, k = ops[op] || Object.keys(ops).length < 40 ? op : 'other';
+    ops[k] = (ops[k] || 0) + 1; cur.ops = ops;
+  }
   return cur;
 }
 
+const sum = b => { const s = (b.alarmMs + b.fetchMs) / 1000; return { day: b.day, s: Math.round(s), gbs: Math.round(s * GB), alarms: b.alarms, fetches: b.fetches, ...(b.ops ? { ops: b.ops } : {}) }; };
+
 export function busyReport(b, now = Date.now()) {
-  const today = b && b.day === dayOf(now) ? b : null;
-  const s = today ? (today.alarmMs + today.fetchMs) / 1000 : 0;
-  return { day: dayOf(now), s: Math.round(s), gbs: Math.round(s * GB), alarms: today ? today.alarms : 0, fetches: today ? today.fetches : 0 };
+  const day = dayOf(now), today = b && b.day === day ? b : null;
+  /* the last day it was awake, which is not always yesterday: it says which */
+  const last = today ? today.prev : b;
+  return { ...sum(today || { day, alarmMs: 0, fetchMs: 0, alarms: 0, fetches: 0 }), ...(last && last.day ? { prev: sum(last) } : {}) };
+}
+
+/* What every object together has spent today, and who spent most. */
+export function spent(objects) {
+  const rows = Object.entries(objects || {}).filter(([, b]) => b && !b.error);
+  const tot = (pick, k) => rows.reduce((n, [, b]) => n + (pick(b) ? pick(b)[k] || 0 : 0), 0);
+  const top = pick => rows.map(([id, b]) => ({ id, n: pick(b) ? (pick(b).alarms || 0) + (pick(b).fetches || 0) : 0 })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
+  const days = rows.map(([, b]) => b.prev && b.prev.day).filter(Boolean).sort(), last = days[days.length - 1] || '';
+  const today = b => b, prev = b => (b.prev && b.prev.day === last ? b.prev : null);
+  return {
+    read: rows.length, reqs: tot(today, 'alarms') + tot(today, 'fetches'), gbs: tot(today, 'gbs'), top: top(today),
+    ...(last ? { prev: { day: last, reqs: tot(prev, 'alarms') + tot(prev, 'fetches'), gbs: tot(prev, 'gbs'), top: top(prev) } } : {}),
+  };
 }
 
 /* Wraps a Durable Object class's alarm() and fetch() in place. Every class
@@ -52,9 +84,9 @@ export function meterClass(Cls, { now = () => Date.now(), saveEvery = 300_000 } 
     if (self.__busy !== undefined) return;
     try { self.__busy = (await self.state.storage.get(KEY)) || null; } catch { self.__busy = null; }
   };
-  const add = async (self, kind, ms) => {
+  const add = async (self, kind, ms, op) => {
     await load(self);
-    self.__busy = addBusy(self.__busy, kind, ms, now());
+    self.__busy = addBusy(self.__busy, kind, ms, now(), op);
     if (!self.__busyAt || now() - self.__busyAt >= saveEvery) {
       self.__busyAt = now();
       try { await self.state.storage.put(KEY, self.__busy); } catch { /* the allowance is out: nothing to save into */ }
@@ -70,12 +102,12 @@ export function meterClass(Cls, { now = () => Date.now(), saveEvery = 300_000 } 
   }
   const fetch = P.fetch;
   P.fetch = async function (req, ...a) {
-    let path = '';
-    try { path = new URL(req.url).pathname; } catch { /* not a URL we made */ }
+    let path = '', op = '';
+    try { const u = new URL(req.url); path = u.pathname; op = (u.searchParams.get('op') || path.slice(1)).slice(0, 24); } catch { /* not a URL we made */ }
     if (path === '/__busy') { await load(this); return Response.json(busyReport(this.__busy, now())); }
     const t0 = now();
     try { return await fetch.call(this, req, ...a); }
-    finally { await add(this, 'fetch', now() - t0); }
+    finally { await add(this, 'fetch', now() - t0, op); }
   };
   return Cls;
 }

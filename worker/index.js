@@ -10,7 +10,8 @@
    ========================================================================== */
 
 import { tfetch } from '../src/tfetch.mjs';
-import { edgeCopies } from '../src/edgecopy.mjs';
+import { edgeCopies, edgeNotes } from '../src/edgecopy.mjs';
+import { tapGate, restUntil } from '../src/tapgate.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { audienceTick, previewTo } from '../src/announce.mjs';
 import { guardExpire, onEvmBuys, followed, warsTick, postsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
@@ -32,7 +33,7 @@ import { Arena, arenaOp } from '../src/taps.mjs';
 import { cardSvg } from '../src/cardrender.mjs';
 import { svgToPng } from '../src/png.mjs';
 import { logoDataUri } from '../src/share.mjs';
-import { objectStore, StoreDO } from '../src/dostore.mjs';
+import { objectStore, StoreDO, saveCopy, withCopy } from '../src/dostore.mjs';
 import { meterClass } from '../src/dometer.mjs';
 import { readAkashSites, SITES_TTL } from '../src/computemap.mjs';
 import { PowerKeeper } from '../src/powerlive.mjs';
@@ -172,7 +173,7 @@ export class EvmWatch {
       this.last = head; this.stat.okAt = Date.now(); this.stat.polls++;
       this.back = Math.floor(this.back / 2) < c.every ? 0 : Math.floor(this.back / 2);
       if (buys.length && this.env.TG_BOT_TOKEN) {
-        this.stat.buys += buys.length;
+        this.stat.buys += buys.length; this.buyAt = Date.now();
         const chats = Object.fromEntries(Object.entries(this.tokens).map(([k, t]) => [k, t.chats || []]));
         const r = await onEvmBuys({ env: this.env, store: makeStore(this.env) }, this.chain, buys, chats, this.eth.v);
         this.stat.sent += r.sent;
@@ -190,7 +191,9 @@ export class EvmWatch {
       /* a rate limit backs off; anything else retries at the normal pace */
       if ((e && e.limited) || /429|Too Many/i.test(this.stat.err)) this.back = Math.min(60_000, Math.max(c.every, this.back) * 2);
     }
-    await this.state.storage.setAlarm(Date.now() + (this.back || c.every));
+    /* nothing bought for two minutes: every other look. At four seconds a chain
+       is 21,600 of the 100,000 requests a day every object shares. */
+    await this.state.storage.setAlarm(Date.now() + (this.back || c.every * (Date.now() - (this.buyAt || 0) > 120_000 ? 2 : 1)));
   }
 }
 
@@ -799,7 +802,7 @@ function audienceClient(env) {
   return async (op, body = {}, raw = null) => {
     const r = await (raw
       ? stub().fetch('https://audience/?name=' + encodeURIComponent(body.name || ''), { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: raw })
-      : stub().fetch('https://audience/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }) }));
+      : stub().fetch('https://audience/?op=' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }) }));
     return op === 'media.get' ? r : r.json();
   };
 }
@@ -808,7 +811,7 @@ function evmClient(env) {
   if (!env.EVM) return null;
   return async (chain, op, body = {}) => {
     const stub = env.EVM.get(env.EVM.idFromName(chain));
-    const r = await stub.fetch('https://evm/', {
+    const r = await stub.fetch('https://evm/?op=' + op, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ op, chain, ...body }),
     });
@@ -820,7 +823,7 @@ function solClient(env) {
   if (!env.SOL) return null;
   const stub = () => env.SOL.get(env.SOL.idFromName('solana'));
   return async (op, body = {}) => {
-    const r = await stub().fetch('https://sol/', {
+    const r = await stub().fetch('https://sol/?op=' + op, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ op, ...body }),
     });
@@ -832,7 +835,7 @@ function insidersClient(env) {
   if (!env.INSIDERS) return null;
   const stub = () => env.INSIDERS.get(env.INSIDERS.idFromName('insiders'));
   return async (op, body = {}) => {
-    const r = await stub().fetch('https://insiders/', {
+    const r = await stub().fetch('https://insiders/?op=' + op, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ op, ...body }),
     });
@@ -844,7 +847,7 @@ function guardClient(env) {
   if (!env.GUARD) return null;
   return async (chatId, op, body = {}) => {
     const stub = env.GUARD.get(env.GUARD.idFromName(String(chatId)));
-    const r = await stub.fetch('https://guard/', {
+    const r = await stub.fetch('https://guard/?op=' + op, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ op, chatId, ...body }),
     });
@@ -864,7 +867,12 @@ export class TapArena {
     let body = {};
     try { body = await req.json(); } catch { body = {}; }
     const now = Date.now();
+    /* its share of the day is spent: nothing more is counted until 00:00 UTC,
+       and the answer says so, so that the site stops asking (src/tapgate.mjs) */
+    const rest = restUntil(this.__busy, now);
+    if (rest && body.op === 'tap') return Response.json({ ok: false, error: 'Tap wars is paused until 00:00 UTC. Your taps so far are kept.', rest });
     const out = arenaOp(this.arena, body.op, body, now);
+    if (rest && out) out.rest = rest;
     if (body.op === 'tap' || body.op === 'sweep') this.tapped = true;
     /* state() records slot flips, so every op can dirty the arena */
     this.dirty = true;
@@ -968,7 +976,7 @@ function callersClient(env) {
   if (!env.CALLERS) return null;
   const stub = () => env.CALLERS.get(env.CALLERS.idFromName('callers'));
   return async (op, body = {}) => {
-    const r = await stub().fetch('https://callers/', {
+    const r = await stub().fetch('https://callers/?op=' + op, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ op, ...body }),
     });
@@ -983,7 +991,7 @@ function arenaClient(env) {
   if (!env.ARENA) return null;
   const stub = env.ARENA.get(env.ARENA.idFromName('arena'));
   return async (op, body = {}) => {
-    const r = await stub.fetch('https://arena/', {
+    const r = await stub.fetch('https://arena/?op=' + op, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ op, ...body }),
     });
@@ -1006,17 +1014,19 @@ const HIST_SAVE_EVERY = 15 * 60 * 1000;
    Reads of those keys are kept per isolate for 30 s. */
 export { StoreDO };
 const STORE_MEM = new Map(), STORE_DOWN = { at: 0, err: '' };
-function makeStore(env) {
-  const base = kvStore(env);
-  if (!env.STORE) return base;
-  const call = async body => {
-    const r = await env.STORE.get(env.STORE.idFromName('store')).fetch('https://store/', {
+function storeCall(env) {
+  return async body => {
+    const r = await env.STORE.get(env.STORE.idFromName('store')).fetch('https://store/?op=' + body.op, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error('store ' + r.status + ': ' + (await r.text().catch(() => '')).slice(0, 120));
     return r.json();
   };
-  return objectStore(base, call, { mem: STORE_MEM, down: STORE_DOWN });
 }
+function makeStore(env) {
+  const base = kvStore(env);
+  return env.STORE ? objectStore(base, storeCall(env), { mem: STORE_MEM, down: STORE_DOWN }) : base;
+}
+let GATE = null;
 
 function kvStore(env) {
   const kv = env.BUBBLE_KV;
@@ -1138,9 +1148,11 @@ async function makeCtx(env, execCtx) {
   /* env is a frozen binding object, so hand the API a copy carrying the
      resolved secret rather than trying to write back onto it */
   env = { ...env, IMG_SECRET: await imgSecret(env) };
+  const store = makeStore(env);
   return {
     env,
-    store: makeStore(env),
+    store,
+    gate: GATE ||= tapGate({ notes: edgeNotes(caches.default) }),
     copies: edgeCopies(caches.default),
     hist: await loadHist(env),
     arena: arenaClient(env),
@@ -1148,7 +1160,7 @@ async function makeCtx(env, execCtx) {
     evm: evmClient(env),
     sol: solClient(env),
     insiders: insidersClient(env),
-    audience: audienceClient(env),
+    audience: withCopy(audienceClient(env), store),
     callers: callersClient(env),
     busy: () => doBusy(env),
     launch: launchClient(env),
@@ -1182,7 +1194,7 @@ export class LaunchDO {
 function launchClient(env) {
   if (!env.LAUNCH) return null;
   const stub = () => env.LAUNCH.get(env.LAUNCH.idFromName('launch'));
-  return async (op, body = {}) => (await stub().fetch('https://launch/', {
+  return async (op, body = {}) => (await stub().fetch('https://launch/?op=' + op, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }) })).json();
 }
 
@@ -1486,6 +1498,8 @@ export default {
           /* history on the quarter hours only (see HIST_SAVE_EVERY) */
           if (minute % 15 === 0) await run('hist', () => saveHist(env));
           await run('stats', () => flushStats(makeStore(env)));
+          /* what the objects hold, copied where it can be read without them */
+          if (minute % 30 === 20 && env.STORE) await run('copy', () => saveCopy(kvStore(env), storeCall(env), audienceClient(env)));
           break;
         case 1:
           /* One slice of stock long-windows per tick (~30 requests). */

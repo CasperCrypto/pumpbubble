@@ -47,47 +47,63 @@ const clone = v => v == null ? null : structuredClone(v);
    ledger, a group's settings, the ads. `outage()` says when it last happened,
    so the console can say its figures are not current. */
 export const STALE_MS = 120_000;
+
+/* Read by nearly every request, so asked for together: one request of the
+   object instead of one each (100,000 a day is what every object shares). */
+export const HOT = ['boosts', 'bids', 'hidden', 'ads', 'ourtoken'];
+
+/* What the object holds, copied to KV twice an hour (`saveCopy`), for the hours
+   it cannot be asked. Before this the older copy was KV's own from before
+   2026-10-16: the console opened with one group and no payments, twice, and
+   read as if everything had been wiped. */
+export const COPY_KEY = 'copy:store';
+
 export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = () => Date.now(), down = { at: 0, err: '' } } = {}) {
   const stale = new Map();
+  const fresh = k => { const h = mem.get(k); return h && now() - h.at < ttl ? h : null; };
+  const failed = (e, keys) => { down.at = now(); down.err = String(e && e.message || e).slice(0, 160); for (const k of keys) stale.set(k, now()); };
+  async function copy() {
+    if (!down.copy || now() - down.copy.read > 300_000) {
+      let v = null;
+      try { v = await base.get(COPY_KEY); } catch { /* none */ }
+      down.copy = { read: now(), at: v && v.rows ? v.at : 0, rows: (v && v.rows) || {}, aud: (v && v.aud) || {} };
+    }
+    return down.copy;
+  }
+  const older = async key => { const c = await copy(); return clone(Object.hasOwn(c.rows, key) ? c.rows[key] : await base.get(key)); };
+  /* One request for all of them; false when the object could not be asked. A key
+     written while the answer was on its way keeps what was written. */
+  async function load(keys) {
+    const began = down.writes || 0;
+    let rows;
+    try { rows = keys.length > 1 ? (await call({ op: 'many', keys })).rows : [await call({ op: 'get', key: keys[0] })]; }
+    catch (e) { failed(e, keys); return false; }
+    await Promise.all(keys.map(async (k, i) => {
+      const r = rows[i], v = r && r.has ? (r.v ?? null) : await base.get(k);
+      if (((down.wrote || {})[k] || 0) > began) return;
+      stale.delete(k);
+      mem.set(k, { at: now(), v: clone(v) });
+    }));
+    return true;
+  }
   return {
     available: base.available,
     async get(key) {
       if (!inObject(key)) return base.get(key);
-      const hit = mem.get(key);
-      if (hit && now() - hit.at < ttl) return clone(hit.v);
-      let r = null, err = null;
-      try { r = await call({ op: 'get', key }); } catch (e) { err = e; }
-      if (err) {
-        down.at = now(); down.err = String(err && err.message || err).slice(0, 160);
-        stale.set(key, now());
-        return clone(await base.get(key));
-      }
-      stale.delete(key);
-      const v = r && r.has ? (r.v ?? null) : await base.get(key);
-      mem.set(key, { at: now(), v: clone(v) });
-      return clone(v);
+      const hit = fresh(key);
+      if (hit) return clone(hit.v);
+      if (!(await load(HOT.includes(key) ? [key, ...HOT.filter(k => k !== key && !fresh(k))] : [key]))) return older(key);
+      return clone(mem.get(key).v);
     },
     /* Several of the object's keys in one request: every read is a request of
        the invocation's fifty, and the console lists every group there is. While
-       the object is out of reach they come from KV's older copy, marked as such,
+       the object is out of reach they come from the older copy, marked as such,
        without asking it again for each one. */
     async getMany(keys) {
-      const need = keys.filter(k => inObject(k) && !(mem.get(k) && now() - mem.get(k).at < ttl));
-      if (need.length > 1) {
-        try {
-          const r = await call({ op: 'many', keys: need });
-          need.forEach((k, i) => { if (r.rows[i] && r.rows[i].has) { stale.delete(k); mem.set(k, { at: now(), v: clone(r.rows[i].v ?? null) }); } });
-        } catch (e) {
-          down.at = now(); down.err = String(e && e.message || e).slice(0, 160);
-          const old = new Map();
-          for (const k of need) { stale.set(k, now()); old.set(k, clone(await base.get(k))); }
-          const out = [];
-          for (const k of keys) out.push(old.has(k) ? old.get(k) : await this.get(k));
-          return out;
-        }
-      }
+      const need = [...new Set(keys.filter(k => inObject(k) && !fresh(k)))];
+      const got = !need.length || await load(need);
       const out = [];
-      for (const k of keys) out.push(await this.get(k));
+      for (const k of keys) out.push(!inObject(k) ? await base.get(k) : fresh(k) ? clone(fresh(k).v) : got && mem.get(k) ? clone(mem.get(k).v) : await older(k));
       return out;
     },
     async put(key, value, opts = {}) {
@@ -97,6 +113,8 @@ export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = (
       const exp = opts.ttlSec ? now() + Math.max(60, opts.ttlSec) * 1000 : 0;
       try { await call({ op: 'put', key, v: value ?? null, exp }); }
       catch (e) { down.at = now(); down.err = String(e && e.message || e).slice(0, 160); throw e; }
+      down.writes = (down.writes || 0) + 1; (down.wrote ||= {})[key] = down.writes;
+      stale.delete(key);
       mem.set(key, { at: now(), v: clone(value) });
     },
     /* Add a partial count to a day's record and to the running total. The first
@@ -108,7 +126,38 @@ export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = (
       mem.delete(key); mem.delete('stats:total');
       return r;
     },
-    outage() { return down.at ? { at: down.at, agoS: Math.round((now() - down.at) / 1000), err: down.err } : null; },
+    outage() { return down.at ? { at: down.at, agoS: Math.round((now() - down.at) / 1000), err: down.err, copyAt: (down.copy && down.copy.at) || 0 } : null; },
+    /* what else the copy holds: the DM list's counts and the groups that ever
+       added the bot, which live in an object of their own */
+    copy,
+  };
+}
+
+/* Twice an hour, one KV write. `audience` answers for the DM list's object. A
+   part that could not be read keeps what the last copy had: a copy is never
+   made poorer by the outage it is there for. */
+export const AUD_COPY = { stats: {}, groups: {}, groupEvents: { limit: 300 }, tracker: {} };
+export async function saveCopy(base, call, audience, now = Date.now()) {
+  const d = await call({ op: 'dump' });
+  if (!d || !d.rows || !Object.keys(d.rows).length) return { ok: false, error: 'the store answered with nothing' };
+  let aud = {};
+  if (audience) await Promise.all(Object.entries(AUD_COPY).map(async ([op, body]) => { try { const r = await audience(op, body); if (r && r.ok) aud[op] = r; } catch { /* below */ } }));
+  if (Object.keys(aud).length < Object.keys(AUD_COPY).length) { const was = await Promise.resolve(base.get(COPY_KEY)).catch(() => null); aud = { ...((was && was.aud) || {}), ...aud }; }
+  await base.put(COPY_KEY, { at: now, rows: d.rows, aud });
+  return { ok: true, keys: Object.keys(d.rows).length };
+}
+
+/* The DM list's client, answering from the copy while its object is out of
+   reach: only what the console shows, never what decides who gets a message. */
+export function withCopy(audience, store) {
+  if (!audience) return audience;
+  return async (op, body = {}, raw = null) => {
+    try { return await audience(op, body, raw); }
+    catch (e) {
+      const c = AUD_COPY[op] && store.copy ? await store.copy() : null;
+      if (c && c.aud[op]) return { ...c.aud[op], copyAt: c.at };
+      throw e;
+    }
   };
 }
 
@@ -146,6 +195,14 @@ export class StoreDO {
       await s.put(b.key, { v: next.day, exp: Date.now() + 100 * 864e5 });
       await s.put('stats:total', { v: next.total, exp: 0 });
       return Response.json({ ok: true, views: next.day.views });
+    }
+    if (b && b.op === 'dump') {
+      const rows = {}, old = 'stats:' + new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
+      for (const [k, e] of await s.list()) {
+        if (!inObject(k) || (/^stats:\d/.test(k) && k < old)) continue;
+        rows[k] = e.exp && e.exp < Date.now() ? null : e.v ?? null;
+      }
+      return Response.json({ rows });
     }
     if (b && b.op === 'keys') {
       const m = await s.list({ limit: 1000 });

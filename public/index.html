@@ -2466,6 +2466,7 @@ function merge(fresh){
      two feeds is not a move), not under a table. */
   const same=S.live&&S.tokensFor===feedId()&&!TABLE_MODES.has(S.mode);
   fresh.forEach(t=>{const o=old.get(t.id);
+    if(t.via==='taps'&&t.key===TAP.key&&TAP.gain){t.taps+=TAP.gain;t.today=(t.today||0)+TAP.gain}   // tapped, not sent yet
     if(o){t.x=o.x;t.y=o.y;t.vx=o.vx;t.vy=o.vy;t.r=o.r;t.ph=o.ph;
       if(!S.live)t.boost=o.boost;
       if(same&&o.mcap>0&&t.mcap>0){
@@ -6468,10 +6469,13 @@ function tapId(){
   return TAP.id=v;
 }
 async function tapMe(){
-  if(Date.now()-TAP.asked<60000)return;TAP.asked=Date.now();
+  /* every batch of taps answers this too, so it is asked for once in a while */
+  if(Date.now()-TAP.asked<600000||tapRest())return;TAP.asked=Date.now();
   try{const r=await fetch('/api/tap/me',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({p:tapId()})});
     const j=await r.json();if(j&&j.me&&!TAP.n){TAP.me=j.me;tapbar()}}catch(e){}
 }
+/* the game has spent its share of the day's requests: back at 00:00 UTC */
+const tapRest=()=>{const r=S.arena&&S.arena.rest;return r>Date.now()?r:0};
 /* paid gold counts every tap twice; gold won by taps does not */
 const tapX2=t=>t.boost>0&&!t.tapGold;
 const byRank=()=>S.tokens.filter(t=>t.via==='taps').sort((a,b)=>b.taps-a.taps||(a.added||0)-(b.added||0));
@@ -6531,6 +6535,7 @@ function tapSay(html,cls){
 function tapHit(t,at){
   if(!t.key)return;
   const now=Date.now();
+  if(tapRest()){tapSay('Tap wars is paused. Back in '+hm(tapRest()-now)+'.');return}
   if(TAP.me&&TAP.me.left-TAP.n<=0){tapSay('That is your 1,500 taps for today. Bring friends: they each have their own.');return}
   if(TAP.key&&TAP.key!==t.key)flushTaps();
   TAP.combo=now-TAP.comboAt<550?TAP.combo+1:1;TAP.comboAt=now;
@@ -6547,8 +6552,9 @@ function tapHit(t,at){
   tapFx(at?at.x:box.left+(t.x||0),at?at.y:box.top+(t.y||0)-(t.dr||t.r||20)*.5,gain,lucky);
   const r=RUNGS.find(v=>before<v&&t.taps>=v);
   if(r)tapSay('<b>$'+esc(t.sym)+'</b> reached '+nf0(r)+' taps'+(t.lock||t.used?'':r===5000?': in line for gold':r===1000?': in line for a free ad slot':''),'win');
-  if(TAP.n>=25)flushTaps();
-  else if(!TAP.timer)TAP.timer=setTimeout(flushTaps,lucky||!TAP.me||!TAP.me.played?400:1500);
+  /* every batch is a request out of an allowance the whole site shares */
+  if(TAP.n>=40)flushTaps();
+  else if(!TAP.timer)TAP.timer=setTimeout(flushTaps,lucky||!TAP.me||!TAP.me.played?400:4000);
   tapbar();
 }
 async function flushTaps(){
@@ -6564,6 +6570,8 @@ async function flushTaps(){
       /* taps that did not land are taken back */
       if(t){t.taps=Math.max(0,(t.taps||0)-gain);t.today=Math.max(0,(t.today||0)-gain)}
       TAP.msg=j.error||'taps did not land';TAP.msgAt=Date.now();
+      if(j.left===0&&TAP.me)TAP.me.left=0;
+      if(j.rest){S.arena={...(S.arena||{}),rest:j.rest};tapSay('Tap wars is paused. Back in '+hm(j.rest-Date.now())+'.')}
     }else{
       /* the server's count, plus whatever has been tapped since this batch left */
       const more=TAP.key===key?TAP.gain:0,was=TAP.me;
@@ -6640,6 +6648,7 @@ function tapbar(){
         <button type="button" data-boost="1" title="While a token is boosted, every tap for it counts double">${ic('bolt')}${tapX2(t)?'×2 on':'×2 taps'}</button><button type="button" data-tshare="1">share</button><button type="button" data-card="1">details</button>${msg}</div>`
       +(rg?`<div class="rung" title="${nf0(rg.to-t.taps)} to ${nf0(rg.to)} taps"><i style="width:${(rg.p*100).toFixed(1)}%"></i><span>${nf0(Math.ceil(rg.to-t.taps))} to ${nf0(rg.to)}</span></div>`:'')
       +(pz?`<div class="row pz">${ic(pz.i)}<span>${esc(pz.s)}</span>${prizeBtn(pz)?`<button type="button" class="${pz.act==='bot'?'full':'go'}" data-prize="${pz.act}">${esc(prizeBtn(pz))}</button>`:''}</div>`:'')
+    :tapRest()?`<div class="row"><b>Tap wars is paused.</b><span class="dim">Back in ${hm(tapRest()-Date.now())}</span></div>`
     :`<div class="row"><b>${n?'Tap a bubble.':'The arena is empty.'}</b><span class="dim">${n?'The most taps in the round win a free ad slot.':'Add the first token and start tapping.'}</span>${msg}</div>`;
   /* An empty arena is a blank map, and a blank map reads as a broken one. Offer
      what is trending right now, one tap each, beside the box for any address. */

@@ -4,6 +4,8 @@
    both provide, so there is exactly one implementation of every route.
    ========================================================================== */
 
+import { tapGate, nextDay, FREE_TIER } from './tapgate.mjs';
+import { spent, DAY_REQS, DAY_GBS } from './dometer.mjs';
 import { once } from './once.mjs';
 import { ownTf } from './traders.mjs';
 import { tfetch } from './tfetch.mjs';
@@ -444,22 +446,24 @@ async function swapList(ctx, chain) {
 
 /* ------------------------------------------------------------- Tap wars */
 /* The arena is one Durable Object, and every visitor's map poll would be a
-   request to it. Cached per isolate for five seconds instead, and busted by
-   this isolate's own taps so a tapper sees their count land on the next
-   poll. */
-const arenaCache = { at: 0, data: null };
-async function arenaState(ctx) {
-  if (!ctx.arena) return null;
-  const now = Date.now();
-  if (arenaCache.data && now - arenaCache.at < 5000) return arenaCache.data;
-  return once(arenaCache, async () => {
-    try {
-      const st = await ctx.arena('state');
-      arenaCache.at = Date.now(); arenaCache.data = st;
-      return st;
-    } catch { return arenaCache.data; }
-  }, { keep: keepOf(ctx) });
+   request to it, out of the 100,000 a day every object shares. So the site
+   asks through a gate (src/tapgate.mjs) that keeps the board for a few seconds,
+   shares it between copies of the site, and turns away what would only be
+   refused. A tapper sees their count land: a tap's answer brings the board. */
+const gates = new WeakMap(), arenaSlot = {};
+function gateOf(ctx) {
+  if (ctx.gate) return ctx.gate;
+  if (!gates.has(ctx.arena)) gates.set(ctx.arena, tapGate());
+  return gates.get(ctx.arena);
 }
+async function arenaState(ctx, max = 60_000) {
+  if (!ctx.arena) return null;
+  return once(arenaSlot, () => gateOf(ctx).state(ctx.arena, { max, keep: keepOf(ctx) }), { keep: keepOf(ctx) });
+}
+const tapsMoved = ctx => { gateOf(ctx).forget(); cacheFor('taps').at = 0; };
+const tapsPaused = until => json({ ok: false, error: 'Tap wars is paused until 00:00 UTC. Your taps so far are kept.', rest: until }, 503);
+/* what the object said when it could not be asked */
+const tapsDown = e => (FREE_TIER.test(String((e && e.message) || e)) ? tapsPaused(nextDay(Date.now())) : json({ ok: false, error: 'Tap wars did not answer, try again in a moment' }, 503));
 function ipOf(req) {
   return req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || 'local';
 }
@@ -485,10 +489,10 @@ async function openPrizes(ctx, sales) {
   const paid = paidNow(sales || []);
   if (!ctx.arena || !paid.length) return;
   await ctx.arena('home', { paid }).catch(() => null);
-  arenaCache.at = 0; cacheFor('taps').at = 0;
+  tapsMoved(ctx);
 }
 async function tapsSnapshot(ctx) {
-  const st = await arenaState(ctx);
+  const st = await arenaState(ctx, 8000);
   const rows = (st && st.tokens) || [];
   const tokens = rows.map(r => ({
     id: (r.chain && r.chain !== 'solana' ? r.chain + ':' : '') + r.key,
@@ -527,7 +531,7 @@ async function tapsSnapshot(ctx) {
     source: 'taps', sourceLabel: 'Tap wars', boostable: true,
     tokens,
     events: (st && st.events) || [],
-    arena: { round: (st && st.round) || null, n: rows.filter(r => !r.quiet).length, gold: ((st && st.gold) || []).map(r => r.sym), ad: ((st && st.ad) || []).map(r => r.sym) },
+    arena: { ...(st && st.rest > Date.now() ? { rest: st.rest } : {}), round: (st && st.round) || null, n: rows.filter(r => !r.quiet).length, gold: ((st && st.gold) || []).map(r => r.sym), ad: ((st && st.ad) || []).map(r => r.sym) },
   };
 }
 
@@ -1932,9 +1936,10 @@ export async function handle(req, ctx) {
         mint: t.mint || '', addr: t.addr || '', chain: t.chain || 'solana',
         sym: t.sym, name: t.name, img: t.img || '', mcap: t.mcap || 0,
       };
-      const r = await ctx.arena('add', { tok, ip: ipNet(req) });
-      /* the next poll from this isolate sees the new row, not a 5s-old list */
-      arenaCache.at = 0; cacheFor('taps').at = 0;
+      let r;
+      try { r = await ctx.arena('add', { tok, ip: ipNet(req) }); } catch (e) { return tapsDown(e); }
+      /* the next poll from this isolate sees the new row, not an older list */
+      tapsMoved(ctx);
       return json(r, r.ok ? 200 : 400);
     }
 
@@ -1945,7 +1950,9 @@ export async function handle(req, ctx) {
       const limited = rateLimit(req, 'tapme', 20, 60_000);
       if (limited) return limited;
       const body = await req.json().catch(() => ({}));
-      return json(await ctx.arena('me', { pid: String(body.p || ''), ip: ipNet(req) }), 200, { 'cache-control': 'no-store' });
+      const rest = await gateOf(ctx).resting();
+      if (rest) return tapsPaused(rest);
+      try { return json(await ctx.arena('me', { pid: String(body.p || ''), ip: ipNet(req) }), 200, { 'cache-control': 'no-store' }); } catch (e) { return tapsDown(e); }
     }
 
     /* A batch of taps. The page counts locally and sends every second or
@@ -1972,18 +1979,26 @@ export async function handle(req, ctx) {
         try { bad = new URL(origin).host !== url.host; } catch { bad = true; }
         if (bad) return json({ ok: false, error: 'taps come from the page' }, 403);
       }
-      const limited = rateLimit(req, 'tap', 150, 60_000);
+      /* the page sends a batch every four seconds, so sixty a minute is four
+         people on one connection; nine hundred a day is one tap at a time */
+      const limited = rateLimit(req, 'tap', 60, 60_000) || rateLimit(req, 'tapday', 900, 864e5);
       if (limited) return limited;
       const body = await req.json().catch(() => ({}));
       const key = String(body.key || '');
       const n = Math.floor(+body.n || 0);
       if (!TAP_KEY.test(key) || n <= 0) return json({ ok: false, error: 'bad tap' }, 400);
+      /* An address that has had its day, or a game that has spent its own, is
+         answered here: the object would only say the same, at a request each. */
+      const gate = gateOf(ctx), rest = await gate.resting();
+      if (rest) return tapsPaused(rest);
+      if (await gate.done(ipNet(req))) return json({ ok: false, error: 'that is your 1,500 for today, bring friends', left: 0, limited: true }, 429);
       /* While a token is boosted its taps count double: a sale's perk, so gold
          won by taps does not earn it. A failed read is an ordinary tap. */
       const paid = await activeBoosts(ctx.store).catch(() => null);
-      const r = await ctx.arena('tap', { key, n, ip: ipNet(req), pid: String(body.p || ''), x2: !!(paid && paid.byMint.get(key)) });
-      arenaCache.at = 0; cacheFor('taps').at = 0;
-      return json(r, r.ok ? 200 : 400);
+      let r;
+      try { r = await gate.tap(ctx.arena, { key, n, ip: ipNet(req), pid: String(body.p || ''), x2: !!(paid && paid.byMint.get(key)) }, keepOf(ctx)); } catch (e) { return tapsDown(e); }
+      cacheFor('taps').at = 0;
+      return json(r, r.ok ? 200 : r.rest ? 503 : 400);
     }
 
     /* --------------------------------------------------------- /api/stats */
@@ -3138,13 +3153,13 @@ export async function handle(req, ctx) {
         if (action === 'tap.remove' || action === 'tap.reset') {
           if (!ctx.arena) return json({ ok: false, error: 'the arena is not running' }, 503);
           const r = await ctx.arena(action === 'tap.remove' ? 'remove' : 'reset', { key: String(body.key || '') });
-          arenaCache.at = 0; cacheFor('taps').at = 0;
+          tapsMoved(ctx);
           return json(r, r.ok ? 200 : 400);
         }
         if (action === 'tap.config') {
           if (!ctx.arena) return json({ ok: false, error: 'the arena is not running' }, 503);
           const r = await ctx.arena('config', { cfg: { idleHours: body.idleHours, minMembers: body.minMembers } });
-          arenaCache.at = 0; cacheFor('taps').at = 0;
+          tapsMoved(ctx);
           return json(r, r.ok ? 200 : 400);
         }
 
@@ -3517,7 +3532,7 @@ export async function handle(req, ctx) {
     if (path === '/api/health/do') {
       const limitedH = rateLimit(req, 'dohealth', 20, 60_000);
       if (limitedH) return limitedH;
-      if (doHealthMem.v && Date.now() - doHealthMem.at < 30_000) return json(doHealthMem.v);
+      if (doHealthMem.v && Date.now() - doHealthMem.at < 60_000) return json(doHealthMem.v);       // reading it is some twenty requests of the allowance it reports
       const ask = async (fn, ...a) => { try { return fn ? await fn(...a) : null; } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 160) }; } };
       const pick = d => d && { alarmInS: d.alarmInS, writeErr: d.writeErr || '', error: d.error || '',
         lastOkS: d.okAt ? Math.round((Date.now() - d.okAt) / 1000) : d.lastOk ? Math.round((Date.now() - d.lastOk) / 1000) : null,
@@ -3530,7 +3545,7 @@ export async function handle(req, ctx) {
       const busy = ctx.busy ? await ctx.busy().catch(() => null) : null;
       const used = busy ? Object.values(busy).reduce((n, b) => n + ((b && b.gbs) || 0), 0) : null;
       doHealthMem = { at: Date.now(), v: { ok: true, sol: pick(sol), callers: pick(callers), insiders: pick(insiders), liq: pick(liq),
-        busy: busy ? { gbsToday: used, gbsFree: 13_000, objects: busy } : null } };
+        busy: busy ? { gbsToday: used, gbsFree: DAY_GBS, reqsFree: DAY_REQS, ...spent(busy), objects: busy } : null } };
       return json(doHealthMem.v);
     }
 

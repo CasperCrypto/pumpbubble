@@ -390,6 +390,7 @@ export class Arena {
       /* what this address has left today — the page can say "slow down" */
       left: Math.max(0, IP_PER_DAY - r.dayN),
       limited: counted < asked,
+      state: st,                       // for the site, which would ask for it next (src/tapgate.mjs); not sent to the page
     };
   }
 

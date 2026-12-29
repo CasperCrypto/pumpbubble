@@ -38,3 +38,20 @@ export function edgeCopies(cache, origin = 'https://pumpbubble.fun') {
     },
   };
 }
+
+/* The same cache for small things one isolate learned and the others would ask
+   about again: `s` seconds is how long it may be kept. */
+export function edgeNotes(cache, origin = 'https://pumpbubble.fun') {
+  const key = id => new Request(origin + '/__note/' + encodeURIComponent(id));
+  return {
+    async get(id) {
+      try { const r = await cache.match(key(id)); return r ? await r.json() : null; } catch { return null; }
+    },
+    async put(id, v, s) {
+      try {
+        await cache.put(key(id), new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + Math.max(1, Math.round(s)) } }));
+        return true;
+      } catch { return false; }
+    },
+  };
+}

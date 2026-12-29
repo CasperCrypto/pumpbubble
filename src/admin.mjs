@@ -203,6 +203,7 @@ ${COMPOSER_CSS}</style></head><body>
   </div>
 
   <div class="card" data-tab="home"><h2>Money</h2><div class="grid" id="money"></div></div>
+  <div class="card" data-tab="home"><h2>Cloudflare, today</h2><div class="dim">The free plan's daily limits. When either runs out, buy alerts and this console stop until 00:00 UTC.</div><div id="spend"></div></div>
   <div class="card" data-tab="home"><h2>Revenue — every place money lands</h2><div id="revenue"></div></div>
   <div class="card" data-tab="home"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
   <div class="card" data-tab="home"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
@@ -763,14 +764,32 @@ $('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load()
 
 const stat=(u,b,cls)=>'<div class="stat"><u>'+esc(u)+'</u><b class="'+(cls||'')+'">'+esc(b)+'</b></div>';
 
+/* what the day has used of the two limits that stop everything when they run out */
+const PART={sol:'Solana buy alerts',callers:'Calls and KOLs',insiders:'Insiders',store:'Settings and payments',cards:'Buy pictures',share:'Share cards',audience:'DM list and group posts',arena:'Tap wars',compute:'Compute',launch:'Launch Kit',liq:'Liquidations',evmBase:'Base alerts',evmEthereum:'Ethereum alerts',evmRobinhood:'Robinhood alerts'};
+async function spend(){
+  let b=null;try{b=((await (await fetch('/api/health/do')).json())||{}).busy}catch(e){}
+  const el=$('spend');if(!b){el.innerHTML='<div class="dim">Not read.</div>';return}
+  const n=x=>Math.round(x||0).toLocaleString('en-US'),who=t=>(t||[]).map(x=>esc(PART[x.id]||x.id)+' '+n(x.n)).join(' \u00b7 ');
+  const bar=(name,v,max)=>{const p=Math.min(100,v/max*100);return '<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><span>'+name+'</span><span>'+n(v)+' <span class="dim">of '+n(max)+'</span></span></div><div style="height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:4px"><i style="display:block;height:100%;width:'+p.toFixed(1)+'%;background:'+(p>=90?'#ff6b7a':p>=70?'#ffc93c':'#37d67a')+'"></i></div></div>'};
+  el.innerHTML=(b.read?bar('Requests',b.reqs,b.reqsFree)+bar('Run time',b.gbs,b.gbsFree)+(who(b.top)?'<div class="dim">Most today: '+who(b.top)+'</div>':'')
+    :'<div style="color:#ff9aa4">Used up for today. It starts again at 00:00 UTC.</div>')
+    +(b.prev?'<div class="dim" style="margin-top:4px">'+esc(b.prev.day)+': '+n(b.prev.reqs)+' requests. '+who(b.prev.top)+'</div>':'');
+}
+
 async function load(){
   const d=await api('overview');
   $('asOf').textContent=new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   const sd=d.storeDown&&d.storeDown.agoS<600?d.storeDown:null;
   $('down').hidden=!sd;
-  if(sd)$('down').innerHTML='<b>Figures below are not current.</b> Cloudflare refused the objects that hold payments, the DM list, groups and ads'
-    +(/duration|free tier/i.test(sd.err)?' — their free daily run time is spent; they come back at 00:00 UTC':'')
-    +'. Nothing was deleted: what shows is an older copy, and the console will not save over the real one. <span class="dim">'+esc(sd.err)+'</span>';
+  if(sd){
+    const lim=/free tier/i.test(sd.err),back=new Date(new Date().setUTCHours(24,0,0,0)),hhmm=x=>new Date(x).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}),h=(back-Date.now())/36e5;
+    $('down').innerHTML='<b>'+(lim?'Cloudflare\u2019s free daily limit is used up. Nothing was deleted.':'The storage is not answering. Nothing was deleted.')+'</b><br>'
+      +(sd.copyAt?'You are looking at a copy from '+esc(hhmm(sd.copyAt))+(Date.now()-sd.copyAt>864e5?' on '+esc(new Date(sd.copyAt).toLocaleDateString()):'')+'.':'You are looking at an old copy, so some figures are missing.')
+      +(lim?' Everything comes back by itself at '+esc(hhmm(back))+' your time (in '+(h>=1?Math.floor(h)+'h ':'')+Math.round(h%1*60)+'m).':'')
+      +' Until then changes are not saved and buy alerts are off.'
+      +'<div class="dim" style="font-size:12px;margin-top:4px">'+esc(sd.err)+'</div>';
+  }
+  spend();
   $('money').innerHTML=
     stat('Boost revenue',money(d.money.revenueUsd))+
     stat('Paid boosts',d.money.paidCount)+

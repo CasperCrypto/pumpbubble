@@ -371,6 +371,23 @@ saved under `__busy`), and `/api/health/do` → `busy` lists each object's GB-s 
 (was 1) and Calls every minute (was 30 s). The Solana watcher was left at 8 s: alert speed is the
 bot's product. Workers Paid bills overage here instead of stopping (400,000 GB-s a month included).
 
+**The objects' daily requests ran out** (2026-12-29, before 20:28 UTC: *"Exceeded allowed volume of requests in Durable
+Objects free tier"*). A third limit, 100,000 a day for all objects together, alarms included; run time stood at a tenth of its own.
+At 13:26 the day had cost ~29,000 (the Solana watcher's alarms 9,700, Tap wars 10,400, the store 4,700), so something spent
+~70,000 in the hours after. What it was is not known yet: read `busy.prev` for 2026-12-29 (until this day the counts were wiped by the first request after midnight). Now:
+- **The meter keeps the day before and what was asked** (`prev`, `ops`; the clients put `?op=` in the URL). `/api/health/do` →
+  `busy.reqs`, `top`, `prev`; the console's *Cloudflare, today* card shows both limits. Not counted: the per-group captcha objects.
+- **Tap wars is asked through a gate** (`src/tapgate.mjs`): the per-address limits live inside the object, so a script past its
+  1,500 taps still cost a request for every try. Such an address is answered from memory, a tap's answer brings the board with it,
+  copies of the site share the board through the edge cache, and past `ARENA_DAY` (30,000) the game rests until 00:00 UTC, so it
+  can never again take the bot and the console with it. The page sends a batch every 4 s, not 1.5.
+- **What every visit reads is one request** (`HOT` in dostore.mjs), not five.
+- **The console shows a recent copy in an outage** (`saveCopy`, minutes 20 and 50, KV `copy:store`): the store's keys and the DM
+  list's counts and groups. It was KV's own copy from before 2026-10-16, which showed one group and no payments and read as a wipe.
+  Copies are for reading only: writes are still refused, and what decides who gets a message is never answered from one.
+- A chain's EVM watcher looks half as often after two quiet minutes (it was 21,600 requests a day per chain).
+On Workers Paid the same 100,000 a day is about $0.30 a month over the $5 (1M included, $0.15 a million after; read 2026-12-29).
+
 **A second Cloudflare account for the bot is not the fix**: the bot shares KV and Durable Objects
 with the site, its shop calls the site's own routes (those would land on the site's account anyway),
 and a second free account opened to get round a limit risks both. Workers Paid ($5/month, ten
