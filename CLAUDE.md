@@ -188,6 +188,9 @@ every refresh, and `merge()` deliberately does not carry a client-side boost acr
 - **The boost window sells ads too** (`buying`: `boost` / `ad`; `?boost=<address>`, `?ad=1`, `?ad=<address>`). The strip's
   "YOUR AD HERE" opened the operator's private chat; it opens the checkout now, through the same `/api/boost/order` with
   `kind: 'ad'`. `/api/boosts` → `ads` carries price and the next free slot, `groups` how many groups an alert ad reaches.
+- **A Map ad is $19 a day** (2026-12-29, the operator's yes; it was $49 and none had sold, against two $9 boosts). The price is
+  `AD_TIERS.rail.usd`; the page's own copy only shows until `/api/boosts` answers, and `scripts/ads.test.mjs` fails when they
+  differ.
 - **The window promised things nothing did**: "most picked" (on a tier nobody had bought), a glow and a pin for Pump, "the
   top of the ad rail" for Whale. The first ones are gone; a live Whale now does get a place in the strip.
 - **The map's visitors were never counted** (`/` is a static file), so `/board` told bidders "12 page views today". The

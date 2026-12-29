@@ -5607,7 +5607,7 @@ let TIERS=[{id:'spark',label:'Spark',mult:1.5,usd:9,hours:6},{id:'pump',label:'P
 const PERKS={spark:'Gold, bigger and always on screen.',pump:'Gold, bigger and always on screen.',whale:'Gold, the biggest, and a place in the strip above the map.'};
 /* The two ads, from the same route. They were sold only inside the bot, and the
    strip's own "your ad here" opened a private chat (until 2026-12-29). */
-let ADT=[{id:'rail',label:'Map ad',usd:49,hours:24,startsAt:0},{id:'alert',label:'Buy-alert ad',usd:79,hours:24,startsAt:0}],GROUPS=0,buying='boost',adTier='rail';
+let ADT=[{id:'rail',label:'Map ad',usd:19,hours:24,startsAt:0},{id:'alert',label:'Buy-alert ad',usd:79,hours:24,startsAt:0}],GROUPS=0,buying='boost',adTier='rail';
 let tier=TIERS[0],finding=false;
 let order=null,orderToken='',poll=null;
 jget('/api/boosts',8000).then(j=>{
@@ -6151,7 +6151,7 @@ function rail(){
   /* sold first, then slots won by taps, then the pitch, then trending */
   const ads=ADS.slice(0,8)
     .map(a=>({kind:a.tap?'tap':'ad',sym:a.title||'AD',img:a.img,url:a.url,tag:a.tap?'won':'AD',sub:a.sub||''}));
-  const usd='$'+((ADT.find(a=>a.id==='rail')||{}).usd||49),pitch={kind:'pitch',sym:'YOUR AD HERE',sub:usd+' for a day'};
+  const usd='$'+((ADT.find(a=>a.id==='rail')||{}).usd||19),pitch={kind:'pitch',sym:'YOUR AD HERE',sub:usd+' for a day'};
   const fill=FILL.slice(0,14).map(t=>({kind:'trend',sym:t.sym,img:t.img,key:t.key,pc:t.pc,
     tag:t.rank?'#'+t.rank+' trending':'trending'}));
   let items=[...ads,pitch,...fill];

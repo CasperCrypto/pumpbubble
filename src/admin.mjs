@@ -18,6 +18,7 @@
    ========================================================================== */
 
 import { SMART_WATCH } from './smartset.mjs';
+import { TIERS, AD_TIERS } from './boosts.mjs';
 
 const enc = new TextEncoder();
 
@@ -680,8 +681,8 @@ $('dmTest').onclick=()=>busy($('dmTest'),'Sending…',async()=>{
 /* ready texts for the mass DM: filled in, never sent, and only over an empty box unless he says so */
 const TPL={
   taps:['👆 <b>Tap wars has a new round every day</b>\\n\\nPick a coin and tap. The one with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\\n\\nOnly coins whose group runs this bot can win. You get a level, a streak for every round you play, and a lucky tap worth ten now and then.','👆 Play, it is free','https://pumpbubble.fun/?source=taps'],
-  boost:['⚡ <b>Make your coin gold on the map</b>\\n\\nA boost turns its bubble gold and bigger for 6 hours, from $9, and every tap for it in Tap wars counts double while it lasts.','⚡ Boost a coin','https://t.me/pumpbubblebot?start=boost'],
-  ad:['📣 <b>Your coin at the top of the map</b>\\n\\nA map ad shows it to every visitor of pumpbubble.fun for 24 hours. $49, paid in SOL, set up inside the bot.','📣 Get a map ad','https://t.me/pumpbubblebot?start=ads'],
+  boost:['⚡ <b>Make your coin gold on the map</b>\\n\\nA boost turns its bubble gold and bigger for ${TIERS.spark.hours} hours, from $${TIERS.spark.usd}, and every tap for it in Tap wars counts double while it lasts.','⚡ Boost a coin','https://t.me/pumpbubblebot?start=boost'],
+  ad:['📣 <b>Your coin at the top of the map</b>\\n\\nA map ad shows it to every visitor of pumpbubble.fun for ${AD_TIERS.rail.hours} hours. $${AD_TIERS.rail.usd}, paid in SOL, set up inside the bot.','📣 Get a map ad','https://t.me/pumpbubblebot?start=ads'],
 };
 document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{
   const t=TPL[b.dataset.tpl],box=$('bText');

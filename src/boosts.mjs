@@ -33,7 +33,7 @@ export const TIERS = {
    Full inventory queues instead of refusing: a sale starts when a slot frees,
    so tomorrow's slot can be sold today. Prices are the operator's to change. */
 export const AD_TIERS = {
-  rail:  { id: 'rail',  label: 'Map ad',        usd: 49, hours: 24, max: 4, key: 'ads' },
+  rail:  { id: 'rail',  label: 'Map ad',        usd: 19, hours: 24, max: 4, key: 'ads' },
   alert: { id: 'alert', label: 'Buy-alert ad',  usd: 79, hours: 24, max: 1, key: 'alertads' },
   /* one sponsored DM to everyone on the bot's list — held for the operator's
      approval before it goes, so a paying scam cannot reach every inbox */

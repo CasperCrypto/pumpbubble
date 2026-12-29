@@ -12,6 +12,7 @@
 
 import { adSchedule, activateAd, addPending, listPending, createOrder, AD_TIERS, activateBoost } from '../src/boosts.mjs';
 import { shopKeyboard } from '../src/tgbot.mjs';
+import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -105,6 +106,17 @@ console.log('\nshop buttons');
   is('every button fits Telegram’s 64 bytes, Solana', sol.every(b => enc.encode(b.callback_data).length <= 64), true);
   is('and EVM', evm.every(b => enc.encode(b.callback_data).length <= 64), true);
   is('ads first when asked for ads', shopKeyboard(MINT, 'ad')[0][0].callback_data.startsWith('buy:a:'), true);
+}
+
+console.log('\none price everywhere');
+{
+  /* the page shows its own copy until /api/boosts answers, so the two must agree */
+  const page = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  const first = re => Number((page.match(re) || [])[1]);
+  is('the page starts from the shop’s Map ad price', first(/id:'rail',label:'Map ad',usd:(\d+)/), AD_TIERS.rail.usd);
+  is('and its Buy-alert ad price', first(/id:'alert',label:'Buy-alert ad',usd:(\d+)/), AD_TIERS.alert.usd);
+  is('the strip’s own “your ad here” too', first(/a\.id==='rail'\)\|\|\{\}\)\.usd\|\|(\d+)/), AD_TIERS.rail.usd);
+  is('and the button in the bot', JSON.stringify(shopKeyboard(MINT, 'ad')).includes(`Map ad $${AD_TIERS.rail.usd} `), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

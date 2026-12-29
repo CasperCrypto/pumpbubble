@@ -13,6 +13,7 @@ import { tapLine, remindText, alertText, planAlerts, tapTweet, POSTS_KEY, REMIND
 import { postsTick, postsPreview, settingsView, keptChoices, warsTick } from '../src/tgbot.mjs';
 import { WARS_KEY, WAR_HOUR } from '../src/buywars.mjs';
 import { memoryArena } from '../src/taps.mjs';
+import { TIERS, AD_TIERS } from '../src/boosts.mjs';
 
 let pass = 0, fail = 0;
 const is = (n, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) { pass++; console.log(`  PASS  ${n}`); } else { fail++; console.log(`  FAIL  ${n}  — got ${a}, want ${b}`); } };
@@ -30,7 +31,7 @@ console.log('\n  the words');
   ok('one dollar sign, not two', /Make \$JOBLESS gold/.test(remindText('boost', '$JOBLESS')));
   is('no arena, no line', tapLine(null, M(1)), '');
   for (const k of ['taps', 'boost', 'ad']) ok('a reminder says how to switch it off: ' + k, /\/settings/.test(remindText(k, 'C1', ST(), M(1))));
-  ok('prices are the shop’s', /from \$9/.test(remindText('boost', 'C1')) && /\$49/.test(remindText('ad', 'C1')));
+  ok('prices are the shop’s', remindText('boost', 'C1').includes('from $' + TIERS.spark.usd) && new RegExp('\\$' + AD_TIERS.rail.usd + '\\b').test(remindText('ad', 'C1')));
   ok('markup in a symbol is stripped', !/<img/.test(remindText('taps', '<img src=x>', ST(), M(1))));
   is('a name we would not print sends nothing', remindText('taps', 'NIGGER', ST(), M(1)), '');
   ok('…nor names a rival', !/behind/.test(tapLine(ST({ tokens: [row(1, 140, { sym: 'NIGGER' }), row(2, 126)] }), M(2))));
