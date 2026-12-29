@@ -175,11 +175,22 @@ try {
 try {
   const j = await (await get('/api/tg/status')).json();
   const s = j && j.sol;
-  if (!s || !s.tokens) pass('buy alerts', 'nobody follows a Solana token');
+  if (!s && j && j.enabled && j.mints) fail('buy alerts', 'the watcher does not answer');       // passed as "nobody follows a token" through the outage of 2026-12-29
+  else if (!s || !s.tokens) pass('buy alerts', 'nobody follows a Solana token');
   else if (s.lastReadS != null && s.lastReadS < 300) pass('buy alerts', `${s.tokens} tokens read ${s.lastReadS}s ago via ${s.rpc}`);
   else fail('buy alerts', `${s.tokens} tokens, last read ${s.lastReadS == null ? 'never' : s.lastReadS + 's ago'} — ${s.error || 'no error given'}`);
 } catch (e) {
   fail('/api/tg/status', e.message);
+}
+
+/* ------------------------------------------ the free plan's daily limits */
+try {
+  const b = (await (await get('/api/health/do')).json()).busy, n = x => Math.round(x).toLocaleString('en-US');
+  if (!b) pass('storage limits', 'not measured here');
+  else if (!b.read) fail('storage limits', 'every object refuses: ' + ((Object.values(b.objects || {})[0] || {}).error || 'no reason given'));
+  else (b.reqs < b.reqsFree * .85 && b.gbs < b.gbsFree * .85 ? pass : fail)('storage limits', `${n(b.reqs)} of ${n(b.reqsFree)} requests, ${n(b.gbs)} of ${n(b.gbsFree)} run time today`);
+} catch (e) {
+  fail('/api/health/do', e.message);
 }
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
