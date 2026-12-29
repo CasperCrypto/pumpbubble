@@ -85,9 +85,15 @@ window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.cl
   --mint:#28e08c;
   --mint2:#5ff7b4;
   --rose:#ff4d6a;
-  --gold:#ffc93c;
+  --gold:#ffcb3d;
   --r:14px;
   --safe:env(safe-area-inset-bottom,0px);
+  /* surfaces and buttons (2026-12-29): flat fills with a darker lower edge that
+     goes in when pressed. Gold is only ever something you pay for, mint is a
+     trade, everything else is a plain key. */
+  --sheet:#0f141d;--sheet2:#0b0f17;--well:#151b27;
+  --key:#212939;--key2:#2b3549;--key-e:#161c28;
+  --gold-e:#c28c08;--gold-i:#2a1b00;--mint-e:#129a5b;--mint-i:#04170d;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overscroll-behavior:none;overflow:hidden}
@@ -158,14 +164,27 @@ h3 .ic{vertical-align:-.12em}
 #aura b:nth-child(3){animation-duration:31s}
 @keyframes aurora{from{transform:translate3d(-4vmax,-3vmax,0)}to{transform:translate3d(5vmax,4vmax,0)}}
 /* Every press answers: a control sinks a little under the finger. */
-.seg button,.iconbtn,.social,.tsT,.pf,#card .acts button,#sheetDone,#tsClose,#cClose{
+.seg button,.iconbtn,.social,.tsT,#tsClose,#cClose{
   transition:transform .14s var(--ease),background .15s,color .15s,box-shadow .2s,border-color .15s}
-.seg button:active,.iconbtn:active,.social:active,.tsT:active,.pf:active,#card .acts button:active,
-#sheetDone:active,#boostTop:active,#swapTop:active{transform:scale(.94)}
-/* The tab you are on glows in the map's mint and pops when you pick it. */
-#mode .seg button.on{background:linear-gradient(180deg,rgba(40,224,140,.30),rgba(40,224,140,.10));color:#eafff4;
-  box-shadow:0 0 0 1px rgba(95,247,180,.28) inset,0 0 16px rgba(40,224,140,.25);animation:tabpop .38s var(--spring)}
-#mode .seg button.on .ic{color:var(--mint2)}
+.seg button:active,.iconbtn:active,.social:active,.tsT:active{transform:scale(.94)}
+/* ---- one family of buttons (2026-12-29) ----
+   A flat fill with a darker lower edge that goes in when pressed, sentence case,
+   no gradients and no glow. .k-gold is something you pay us for, .k-mint is a
+   trade; everything else is a plain key. */
+#boostTop,#card .acts button.bo,.mbtns .go{border:0;cursor:pointer;font-family:inherit;font-weight:600;letter-spacing:0;text-transform:none;
+  background:var(--gold);color:var(--gold-i);box-shadow:inset 0 -3px 0 var(--gold-e)}
+#card .acts button.pf,#sheetDone{border:0;font-weight:600;background:var(--mint);color:var(--mint-i);box-shadow:inset 0 -3px 0 var(--mint-e)}
+#card .acts button.pf.sec,#shActs a,#shActs button,#shPost .phd button,#swapTop,#shareTen{border:0;background:var(--key);color:var(--ink);box-shadow:inset 0 -3px 0 var(--key-e)}
+#boostTop,#card .acts button,.mbtns .go,#sheetDone,#shActs a,#shActs button,#swapTop,#shareTen{transition:transform .1s var(--ease),box-shadow .1s,filter .15s,background .15s}
+#boostTop:hover,#card .acts button.bo:hover,.mbtns .go:hover,#card .acts button.pf:hover,#sheetDone:hover{filter:brightness(1.07)}
+#card .acts button.pf.sec:hover,#shActs a:hover,#shActs button:hover,#swapTop:hover,#shareTen:hover{background:var(--key2);filter:none}
+#boostTop:active,#card .acts button:active,.mbtns .go:active,#sheetDone:active,#shActs a:active,#shActs button:active,#swapTop:active,#shareTen:active{
+  transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.28)}
+.mbtns .go:disabled{filter:saturate(.5) brightness(.8);cursor:default;transform:none}
+button:focus-visible,a:focus-visible{outline:2px solid var(--mint2);outline-offset:2px}
+/* The tab you are on is the one light pill in the row, and pops when you pick it. */
+#mode .seg button.on{background:#e9eef6;color:#0b0f17;box-shadow:none;animation:tabpop .38s var(--spring)}
+#mode .seg button.on .ic{color:#0b7a48}
 @keyframes tabpop{0%{transform:scale(.9)}100%{transform:scale(1)}}
 /* A header figure that just changed flashes once: it is real, it moved. */
 #stats b.bump{animation:bump .7s var(--ease)}
@@ -198,38 +217,24 @@ h3 .ic{vertical-align:-.12em}
 #stats .s b{font-size:13px;font-variant-numeric:tabular-nums}
 
 #boostTop{
-  margin-left:auto;flex:0 0 auto;height:34px;padding:0 16px;border:0;border-radius:999px;
-  background:linear-gradient(180deg,#ffe9a3,var(--gold) 50%,#e6a400);
-  color:#1a1200;font-weight:600;font-size:12px;letter-spacing:.13em;
-  text-transform:uppercase;cursor:pointer;white-space:nowrap;
-  display:flex;align-items:center;gap:7px;
-  position:relative;overflow:hidden;
-  transition:transform .12s;
-  /* The glow is the point: this is the one control on the page that is for
-     sale, so it advertises itself rather than waiting to be found. */
-  animation:boostGlow 2.4s ease-in-out infinite;
-}
-#boostTop svg{width:13px;height:13px;flex:0 0 auto}
+  margin-left:auto;flex:0 0 auto;height:36px;padding:0 16px 2px 13px;border-radius:12px;font-size:14.5px;white-space:nowrap;
+  display:flex;align-items:center;gap:6px;position:relative;overflow:hidden}
+#boostTop svg{width:14px;height:14px;flex:0 0 auto}
 /* our X and Telegram, one tap away on every screen, as round buttons beside BOOST */
-.social{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
-  background:var(--glass);border:1px solid var(--line);text-decoration:none}
+.social{flex:0 0 auto;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;
+  background:var(--glass);border:0;text-decoration:none}
 .social:hover{background:var(--glass2)}
 .social svg{width:15px;height:15px}
 #xTop{margin-left:auto;color:#fff}
 #tgTop{margin-left:8px;color:#5fb6ff}
 #tgTop svg{width:16px;height:16px;margin-left:-2px}
 #tgTop + #swapTop,#swapTop + #boostTop{margin-left:8px}
-/* SWAP sits beside BOOST in the map's mint, as the swap page's own button is:
-   the two things a visitor comes here to do. On a phone it is a round icon
-   like X and Telegram, so BOOST keeps its edge. */
-#swapTop{flex:0 0 auto;height:34px;padding:0 14px;border-radius:999px;display:flex;align-items:center;gap:7px;
-  border:1px solid rgba(40,224,140,.5);background:linear-gradient(180deg,rgba(61,240,155,.2),rgba(15,174,102,.08));
-  color:var(--mint2);font-weight:600;font-size:12px;letter-spacing:.13em;text-transform:uppercase;
-  text-decoration:none;white-space:nowrap;box-shadow:0 0 16px rgba(40,224,140,.16);transition:transform .12s}
-#swapTop:hover{background:linear-gradient(180deg,rgba(61,240,155,.3),rgba(15,174,102,.14))}
-#swapTop:active{transform:scale(.95)}
-#swapTop .ic{width:15px;height:15px;stroke-width:2.4}
-@media (max-width:819px){#swapTop{width:34px;padding:0;justify-content:center}#swapTop span{display:none}}
+/* Swap sits beside Boost, a plain key with its icon in mint: one gold button in
+   the bar. On a phone it is an icon alone, so Boost keeps its edge. */
+#swapTop{flex:0 0 auto;height:36px;padding:0 15px 2px 12px;border-radius:12px;display:flex;align-items:center;gap:7px;
+  font-weight:600;font-size:14.5px;text-decoration:none;white-space:nowrap}
+#swapTop .ic{width:16px;height:16px;stroke-width:2.4;color:var(--mint)}
+@media (max-width:819px){#swapTop{width:36px;padding:0 0 2px;justify-content:center}#swapTop span{display:none}}
 @media (min-width:820px){#xTop{margin-left:12px}}
 /* A phone has room for the mark, X, Telegram and BOOST — not the live pill as
    well. BOOST is the one control that is for sale, so it is the one that must
@@ -242,8 +247,8 @@ h3 .ic{vertical-align:-.12em}
 @media (max-width:430px){
   #top{gap:8px;padding-left:10px;padding-right:10px}
   #tgTop,#tgTop + #swapTop,#swapTop + #boostTop{margin-left:0}
-  .social,#swapTop{width:32px;height:32px}
-  #boostTop{padding:0 13px;letter-spacing:.1em}
+  .social,#swapTop{width:34px;height:36px}
+  #boostTop{padding:0 13px 2px 10px}
   .wordmark{font-size:16px}
 }
 @media (max-width:370px){.wordmark{font-size:14px}}
@@ -259,21 +264,12 @@ h3 .ic{vertical-align:-.12em}
 #top .mark,#top .social,#swapTop,#boostTop{flex-shrink:0}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media (max-width:819px){#top{padding-right:max(10px,env(safe-area-inset-right))}}
-#boostTop:active{transform:scale(.95)}
-@keyframes boostGlow{
-  0%,100%{box-shadow:0 3px 14px rgba(255,201,60,.30),inset 0 1px 0 rgba(255,255,255,.5)}
-  50%    {box-shadow:0 5px 26px rgba(255,201,60,.66),inset 0 1px 0 rgba(255,255,255,.5)}
-}
-/* Same light that crosses the card button, so the two read as one product. */
+/* the light that crosses it now and then: this is the one control in the bar that is for sale */
 #boostTop::after{
   content:"";position:absolute;top:0;left:-45%;width:38%;height:100%;
-  background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);
-  transform:skewX(-18deg);animation:boostShine 3.6s ease-in-out infinite}
-@media(prefers-reduced-motion:reduce){
-  #boostTop{animation:none;box-shadow:0 4px 18px rgba(255,201,60,.4)}
-  #boostTop::after{display:none}
-}
-
+  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);
+  transform:skewX(-18deg);animation:boostShine 5s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){#boostTop::after{display:none}}
 /* ============ sponsor rail ============ */
 #rail{
   position:relative;z-index:19;flex:0 0 auto;display:flex;align-items:center;gap:8px;
@@ -363,14 +359,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
    never sits under the arena bar, which owns the bottom of the Tap wars tab. */
 #shareTen{
   position:absolute;right:10px;bottom:10px;z-index:29;display:none;align-items:center;gap:6px;
-  height:30px;padding:0 13px;border-radius:999px;cursor:pointer;
-  font:inherit;font-size:12px;font-weight:600;color:#2b1c00;background:var(--gold);
-  border:none;box-shadow:0 6px 20px rgba(0,0,0,.45);transition:.15s;
+  height:38px;padding:0 15px 2px;border-radius:12px;cursor:pointer;
+  font:inherit;font-size:13px;font-weight:600;
 }
 #shareTen.on{display:inline-flex}
-#shareTen:hover{filter:brightness(1.08)}
-#shareTen:active{transform:translateY(1px)}
-@media (max-width:560px){#shareTen{right:8px;bottom:8px;font-size:11.5px;height:28px;padding:0 11px}}
+@media (max-width:560px){#shareTen{right:8px;bottom:8px}}
 #tapbar .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 #tapbar .av{width:22px;height:22px;border-radius:50%;object-fit:cover;background:#222;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:11px}
 #tapbar b{font-weight:600}
@@ -385,14 +378,14 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   cursor:pointer;text-decoration:none;transition:.15s;
 }
 #tapbar button:hover,#tapbar a:hover{border-color:rgba(255,255,255,.35)}
-#tapbar button.go{background:var(--gold);color:#2b1c00;border-color:transparent}
+#tapbar button.go{background:var(--gold);color:var(--gold-i);box-shadow:inset 0 -2px 0 var(--gold-e)}#tapbar button.go:active{box-shadow:none;transform:translateY(1px)}
 #tapbar input{
   flex:1;min-width:160px;height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);
   background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:12px;
 }
 #tapbar input:focus{outline:none;border-color:rgba(255,201,60,.5)}
 #tapbar .foot .who{opacity:.85;font-size:11.5px}#tapbar .foot .who .ic{color:#ff9a3c;margin:0 1px 0 0}
-#tapbar button.full{background:rgba(40,224,140,.16);border-color:rgba(40,224,140,.45);color:var(--mint2)}
+#tapbar button.full{background:var(--mint);color:var(--mint-i);box-shadow:inset 0 -2px 0 var(--mint-e)}
 #tapbar .pz{font-size:11.5px}#tapbar .pz>.ic{color:var(--gold)}#tapbar .pz span{flex:1;min-width:0;opacity:.9}
 #tapbar .rung{position:relative;height:14px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
 #tapbar .rung i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,#ff9a3c,var(--gold));transition:width .18s}
@@ -748,10 +741,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   padding:5px 11px;border-radius:999px;cursor:pointer;transition:.14s;white-space:nowrap;
 }
 .seg button:hover{color:var(--ink)}
-.seg button.on{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.07));
-  color:#fff;box-shadow:0 1px 0 rgba(255,255,255,.12) inset}
-#chips .seg.acc button.on{background:linear-gradient(180deg,rgba(40,224,140,.28),rgba(40,224,140,.12));
-  color:var(--mint2);box-shadow:0 0 12px rgba(40,224,140,.22) inset}
+.seg button.on{background:var(--key2);color:#fff}
 .iconbtn{
   flex:0 0 auto;height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--line);
   background:var(--glass);color:var(--ink);font-weight:600;font-size:12px;cursor:pointer;
@@ -767,7 +757,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   .seg button{min-height:44px;padding:0 14px;font-size:13px;
     display:inline-flex;align-items:center;justify-content:center}
   .iconbtn{height:44px;padding:0 15px;font-size:13px}
-  #boostTop{height:44px}
   .tier{padding:14px 13px}
   #q{height:44px}
 }
@@ -790,8 +779,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #tabSheet{
   position:fixed;left:0;right:0;bottom:0;z-index:41;
   transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.9,.25,1);
-  background:linear-gradient(180deg,rgba(16,20,28,.98),rgba(8,10,15,.99));
-  border-top:1px solid var(--line);border-radius:20px 20px 0 0;
+  background:var(--sheet);
+  border-top:1px solid rgba(255,255,255,.07);border-radius:26px 26px 0 0;
   padding:12px 14px calc(18px + var(--safe));
   max-height:86vh;max-height:86dvh;overflow-y:auto;overscroll-behavior:contain;
 }
@@ -843,7 +832,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     background:rgba(10,12,18,.72);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #dock .hidden-note:empty{display:none}
   /* Share top 10 shrinks to a round button so the dock keeps its room */
-  #shareTen{right:8px;bottom:8px;width:46px;height:46px;padding:0;justify-content:center;font-size:0;gap:0}
+  #shareTen{right:8px;bottom:8px;width:46px;height:46px;padding:0 0 2px;border-radius:15px;justify-content:center;font-size:0;gap:0}
   #shareTen .ic{width:19px;height:19px}
   /* the arena bar owns the bottom of Tap wars; the dock steps aside */
   #stage:has(#tapbar.on) #dock{display:none}
@@ -924,7 +913,6 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #card .tk .im{width:48px;height:48px;font-size:17px;box-shadow:0 0 0 2px rgba(var(--tc),.55),0 0 24px rgba(var(--tc),.35)}
 #card>.tk{padding-right:44px}
 #card .chead{font-weight:650;font-size:25px;line-height:1.05;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-#card .box{background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,.02))}
 @media (prefers-reduced-motion:reduce){#tip{transition:opacity .12s}}
 .tk{display:flex;align-items:center;gap:9px;margin-bottom:9px}
 .tk .im{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:0 0 auto;
@@ -940,8 +928,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #card{
   position:fixed;left:0;right:0;bottom:0;z-index:40;
   transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.9,.25,1);
-  background:linear-gradient(180deg,rgba(16,20,28,.98),rgba(8,10,15,.99));
-  border-top:1px solid var(--line);border-radius:20px 20px 0 0;
+  background:var(--sheet);
+  border-top:1px solid rgba(255,255,255,.07);border-radius:26px 26px 0 0;
   padding:14px 16px calc(16px + var(--safe));
   box-shadow:0 -20px 60px rgba(0,0,0,.7);
 }
@@ -967,7 +955,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #card .caddr .chain{margin-left:auto;text-transform:capitalize}
 #card .cstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:-4px 0 12px}
 #card .cstats[hidden]{display:none}
-#card .cstats .st{background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:10px;padding:6px 9px;min-width:0}
+#card .cstats .st{background:var(--well);border-radius:12px;padding:8px 11px;min-width:0}
 #card .cstats .st u{display:block;text-decoration:none;font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600}
 #card .cstats .st b{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 #card .cstats .bs{grid-column:1/-1}
@@ -981,10 +969,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   padding:7px 9px;border-radius:10px;background:rgba(124,92,255,.08);border:1px solid rgba(150,120,255,.22)}
 #card #cSig .sg.up .ic{color:var(--mint)}#card #cSig .sg.dn .ic{color:var(--rose)}
 /* one primary action: Buy when there is one, else the first link */
-#card .acts button.pf.sec{background:var(--glass2);color:var(--ink);border:1px solid var(--line);box-shadow:none}
 #card .grab{width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.18);margin:0 auto 12px}
 #card .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 14px}
-#card .box{background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:9px 11px}
+#card .box{background:var(--well);border-radius:14px;padding:10px 13px}
 #card .box u{display:block;text-decoration:none;font-size:9.5px;letter-spacing:.08em;
   text-transform:uppercase;color:var(--dim);font-weight:600;margin-bottom:2px}
 #card .box b{font-size:15px;font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
@@ -992,40 +979,25 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
    secondary links share the one below. It was previously a 108px chip wedged
    beside two others, which is how you price something at $149 and present it
    like a tooltip. */
-#card .acts{display:flex;gap:9px;flex-wrap:wrap}
+#card .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 #card .join{display:block;margin-top:10px;font-size:12px;font-weight:600;color:var(--dim);text-decoration:none}
 #card .join:hover{color:var(--ink)}
 /* the page has no global [hidden] rule, and display:block above would win over it */
 #card .join[hidden]{display:none}
-#card .acts button{
-  flex:1;height:46px;border-radius:13px;border:1px solid var(--line);background:var(--glass2);
-  color:var(--ink);font-weight:700;font-size:14px;cursor:pointer
-}
-#card .acts button.pf{background:linear-gradient(180deg,#3df09b,#0fae66);color:#04210f;border:0;
-  box-shadow:0 6px 22px rgba(40,224,140,.35)}
-#card .acts button.bo{
-  flex:1 0 100%;order:-1;height:52px;font-size:14px;
-  letter-spacing:.15em;text-transform:uppercase;font-weight:600;
-  background:linear-gradient(180deg,#ffe9a3,var(--gold) 52%,#e6a400);color:#2b1c00;border:0;
-  box-shadow:0 8px 26px -6px rgba(255,201,60,.55);
-  position:relative;overflow:hidden;
-  display:flex;align-items:center;justify-content:center;gap:8px}
-#card .acts button.bo svg{width:16px;height:16px;flex:0 0 auto}
-#card .acts button.bo:active{transform:scale(.985)}
-/* A light crossing the button, matched to the gold bubbles it sells. */
-#card .acts button.bo::after{
-  content:"";position:absolute;top:0;left:-45%;width:38%;height:100%;
-  background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent);
-  transform:skewX(-18deg);animation:boostShine 3.6s ease-in-out infinite}
-@keyframes boostShine{0%{left:-45%}55%,100%{left:130%}}
-@media(prefers-reduced-motion:reduce){#card .acts button.bo::after{display:none}}
+/* Buy and Boost are the two that matter and share the first row; Chart and
+   Share are plain keys under them. */
+#card .acts button{flex:1 1 30%;min-width:0;height:48px;padding:0 10px 2px;border-radius:15px;font-size:15px;cursor:pointer;order:2}
+#card .acts #cBuy,#card .acts button.bo{order:1;flex:1 1 40%;height:52px;font-size:16px;display:flex;align-items:center;justify-content:center;gap:7px}
+#card .acts button.bo svg{width:17px;height:17px;flex:0 0 auto}
+#card .acts button.pf.sec{height:44px;font-size:14px;font-weight:500}
+@keyframes boostShine{0%{left:-45%}40%,100%{left:130%}}
 
 /* ============ bottom sheet (filters) ============ */
 #sheet{
   position:fixed;left:0;right:0;bottom:0;z-index:41;
   transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.9,.25,1);
-  background:linear-gradient(180deg,rgba(16,20,28,.98),rgba(8,10,15,.99));
-  border-top:1px solid var(--line);border-radius:20px 20px 0 0;
+  background:var(--sheet);
+  border-top:1px solid rgba(255,255,255,.07);border-radius:26px 26px 0 0;
   padding:14px 16px calc(18px + var(--safe));
   /* on a phone it now carries the size pills and the site's links too */
   max-height:88vh;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;
@@ -1043,107 +1015,35 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #q:focus{border-color:rgba(40,224,140,.5)}
 input[type=range]{width:100%;accent-color:var(--mint);height:26px}
 .rngv{float:right;font-size:12px;font-weight:600;color:var(--mint2);font-variant-numeric:tabular-nums}
-#sheetDone{width:100%;height:46px;border-radius:13px;border:0;
-  background:linear-gradient(180deg,#3df09b,#0fae66);color:#04210f;font-weight:700;font-size:15px;cursor:pointer}
+#sheetDone{width:100%;height:50px;border-radius:16px;font-size:16px;cursor:pointer}
 
 #scrim{position:fixed;inset:0;z-index:35;background:rgba(3,5,8,.6);backdrop-filter:blur(2px);
   opacity:0;pointer-events:none;transition:opacity .25s}
 #scrim.on{opacity:1;pointer-events:auto}
 
-/* ============ boost modal ============ */
+/* ============ windows ============ */
 #veil{position:fixed;inset:0;z-index:60;display:none;place-items:end center;padding:0;--kb:0px}
 #veil.on{display:grid}
 /* lift the sheet clear of the on-screen keyboard, and give it the smaller
    space that is actually left so it can still scroll to the pay button */
 #veil.kb{padding-bottom:var(--kb)}
-#veil.kb .modal{max-height:calc(92dvh - var(--kb))}
-#veil .bg{position:absolute;inset:0;background:rgba(3,5,8,.72);backdrop-filter:blur(6px)}
+#veil.kb .modal{max-height:calc(94dvh - var(--kb))}
+#veil .bg{position:absolute;inset:0;background:rgba(2,4,8,.74);backdrop-filter:blur(6px)}
 .modal{
   position:relative;width:100%;max-width:440px;
-  background:linear-gradient(180deg,rgba(19,23,32,.99),rgba(8,10,15,.99));
-  border:1px solid var(--line);border-top-color:rgba(255,201,60,.3);
-  border-radius:22px 22px 0 0;padding:18px 18px calc(20px + var(--safe));
-  box-shadow:0 -26px 70px rgba(0,0,0,.8);
+  background:var(--sheet);border:1px solid rgba(255,255,255,.07);
+  border-radius:26px 26px 0 0;padding:18px 18px calc(20px + var(--safe));
+  box-shadow:0 -26px 70px rgba(0,0,0,.7);
   animation:up .32s cubic-bezier(.2,.9,.25,1);
-  /* On a phone this sheet is taller than the screen — measured at 666px inside
-     812px, with the pay button 60px below the fold and no way to reach it.
-     Cap it and let it scroll, with momentum, so checkout is always completable.
-     `dvh` follows the mobile URL bar as it slides away; vh does not. */
+  /* `dvh` follows the mobile URL bar as it slides away; vh does not */
   max-height:92vh;max-height:92dvh;
   overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
 }
 @keyframes up{from{transform:translateY(60px);opacity:.4}to{transform:none;opacity:1}}
 .modal .grab{width:38px;height:4px;border-radius:99px;background:rgba(255,255,255,.18);margin:0 auto 14px}
 .modal h3{margin:0 0 4px;font-size:19px;font-weight:700;letter-spacing:-.02em}
-.modal h3 em{font-style:normal;color:var(--gold)}
+.modal h3 em{font-style:normal;color:var(--mint2)}
 .modal .sub{margin:0 0 16px;color:var(--dim);font-size:12.5px;line-height:1.5;font-weight:500}
-.tier{
-  display:flex;align-items:center;gap:12px;padding:13px 14px;margin-bottom:9px;
-  border:1px solid var(--line);border-radius:14px;cursor:pointer;background:var(--glass);
-  transition:.15s;position:relative;overflow:hidden;
-}
-.tier:hover{background:var(--glass2)}
-.tier.on{border-color:rgba(255,201,60,.55);
-  background:linear-gradient(180deg,rgba(255,201,60,.15),rgba(255,201,60,.04));
-  box-shadow:0 0 22px rgba(255,201,60,.14)}
-.tier .b{font-weight:700;font-size:14.5px}
-.tier .d{color:var(--dim);font-size:11px;font-weight:500;margin-top:1px}
-.tier .p{margin-left:auto;font-weight:700;font-size:16px;color:var(--gold);font-variant-numeric:tabular-nums}
-.pay{margin-top:13px;padding:13px;border-radius:13px;border:1px dashed rgba(255,255,255,.14);
-  background:rgba(255,255,255,.02);font-size:11.5px;color:var(--dim);line-height:1.65;font-weight:500}
-.pay b{color:var(--ink)}
-.pay code{color:#7fd7ff;font-size:10.5px;word-break:break-all;font-weight:600}
-
-/* Payment details are the one place a misread character costs real money, so
-   they get size, contrast and a full-width copy target instead of small text. */
-.payrow{margin-bottom:11px}
-.paylab{display:block;font-size:10.5px;font-weight:600;letter-spacing:.06em;
-  text-transform:uppercase;color:var(--dim);margin-bottom:5px}
-.pay button.cp{display:flex;align-items:center;gap:9px;width:100%;
-  padding:11px 12px;border-radius:11px;cursor:pointer;text-align:left;
-  border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);
-  transition:border-color .15s,background .15s}
-.pay button.cp:hover{background:rgba(255,255,255,.09);border-color:rgba(255,201,60,.45)}
-.pay button.cp:active{transform:scale(.995)}
-.pay .amt{font:700 19px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
-  color:var(--gold);letter-spacing:-.01em}
-.pay .unit{font-size:12px;font-weight:700;color:var(--gold);opacity:.8}
-.pay .addr{font:600 12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;
-  color:#9fe0ff;word-break:break-all;flex:1}
-.pay .cplx{margin-left:auto;flex:0 0 auto;font-size:10px;font-weight:700;
-  letter-spacing:.06em;text-transform:uppercase;color:var(--dim);
-  border:1px solid var(--line);border-radius:7px;padding:4px 7px}
-.pay button.cp.done{border-color:var(--mint);background:rgba(40,224,140,.10)}
-.pay button.cp.done .cplx{color:var(--mint2);border-color:rgba(40,224,140,.45)}
-.paystat{display:flex;align-items:center;gap:7px;margin-top:13px;
-  font-size:12.5px;font-weight:600;color:var(--ink)}
-.payfine{margin-top:8px;font-size:11px;line-height:1.5;color:var(--dim);font-weight:500}
-.spin{width:11px;height:11px;flex:0 0 auto;border-radius:50%;
-  border:2px solid rgba(255,255,255,.18);border-top-color:var(--gold);
-  animation:sp .8s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.spin{animation:none}}
-
-/* contract-address entry */
-.ca{width:100%;margin-top:12px;padding:12px 13px;border-radius:12px;
-  border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);
-  font:600 13px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;
-  outline:none;transition:border-color .15s}
-.ca:focus{border-color:rgba(255,201,60,.5)}
-.ca::placeholder{color:var(--dim);font-family:inherit;font-weight:500}
-/* Confirmation that the pasted address resolved to the token they meant.
-   A contract address is 44 characters of base58 — nobody can read one and be
-   sure. The art and ticker are the only proof that lands before payment. */
-.capre{display:none;align-items:center;gap:10px;margin-top:10px;padding:9px 11px;
-  border-radius:12px;border:1px solid rgba(40,224,140,.35);background:rgba(40,224,140,.07)}
-.capre.on{display:flex}
-.capre.load{border-color:var(--line);background:rgba(255,255,255,.04)}
-.capre img,.capre .av{width:38px;height:38px;border-radius:50%;object-fit:cover;flex:0 0 auto;
-  display:grid;place-items:center;font-weight:700;font-size:15px;color:#08110c;background:#2a3140}
-.capre .who{min-width:0;flex:1}
-.capre .who b{display:block;font-size:14px;font-weight:700}
-.capre .who span{display:block;font-size:11px;color:var(--dim);font-weight:600;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* ============ embed mode ============
    The same page, stripped to the thing being embedded. One file rather than a
    second copy: an embed that drifts from the real map stops being a preview of
@@ -1160,118 +1060,126 @@ body.embed{background:transparent}
 #brandbadge i{width:9px;height:9px;border-radius:50%;flex:0 0 auto;
   background:linear-gradient(180deg,#3df09b,#0fae66);box-shadow:0 0 8px rgba(61,240,155,.5)}
 body.embed #brandbadge.on{display:flex}
-.camsg{font-size:11.5px;font-weight:600;margin-top:6px;min-height:14px;color:var(--dim)}
+.camsg{font-size:12px;font-weight:500;margin:6px 2px 0;color:var(--dim)}.camsg:empty{display:none}
+.slot.pitch{cursor:pointer}
 .camsg.bad{color:var(--rose)}
 .camsg.good{color:var(--mint2)}
-.mbtns{display:flex;gap:9px;margin-top:15px}
-.mbtns button{flex:1;height:48px;border-radius:14px;border:1px solid var(--line);
-  background:var(--glass2);color:var(--ink);font-weight:700;font-size:14px;cursor:pointer}
-.mbtns button.go{border:0;background:linear-gradient(180deg,#ffe07a,var(--gold) 60%,#e6a400);
-  color:#2b1c00;box-shadow:0 8px 26px rgba(255,201,60,.35)}
-.mnote{text-align:center;font-size:10.5px;color:#5d6577;margin-top:11px;font-weight:500;line-height:1.5}
 
-/* ---- the boost sheet: token, size, payment ---- */
-.bx{max-width:480px}
-.bx-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
-.bx-bolt{flex:0 0 auto;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;color:#2b1c00;
-  background:linear-gradient(180deg,#ffe9a3,var(--gold) 55%,#e6a400);box-shadow:0 6px 22px -4px rgba(255,201,60,.55)}
-.bx-bolt .ic{width:22px;height:22px}
-.bx-title{min-width:0;flex:1}
-.bx-title .sub{margin:3px 0 0}
-.bx-x{flex:0 0 auto;width:32px;height:32px;border-radius:10px;border:1px solid var(--line);background:var(--glass);
-  color:var(--dim);font-size:20px;line-height:1;cursor:pointer}
-.bx-x:hover{color:var(--ink);background:var(--glass2)}
-.bx-step{margin-top:14px}
-.bx-lab{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;font-weight:700;letter-spacing:.08em;
-  text-transform:uppercase;color:var(--ink)}
-.bx-lab span{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;letter-spacing:0;
-  background:rgba(255,201,60,.15);color:var(--gold);border:1px solid rgba(255,201,60,.35)}
-.bx-lab small{font-size:10.5px;letter-spacing:0;text-transform:none;color:var(--dim);font-weight:600}
-.bx-tok{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:13px;
-  border:1px solid rgba(255,201,60,.35);background:rgba(255,201,60,.06)}
-.bx-tok img,.bx-tok .av{width:38px;height:38px;border-radius:50%;object-fit:cover;flex:0 0 auto;display:grid;place-items:center;
-  font-weight:700;color:#08110c;background:#2a3140}
+/* ---- the boost window (2026-12-29) ----
+   One screen, no scrolling to the price: a stage that shows what is bought, the
+   coin, three sizes, one button. A sheet on a phone; on a computer the stage
+   stands beside the choices and turns into the code to scan while paying. */
+.modal.bx{max-width:460px;padding:0;--stage:clamp(80px,calc(95dvh - 478px),196px)}
+.bx-stage{position:relative;height:var(--stage);overflow:hidden;border-radius:26px 26px 0 0;isolation:isolate;
+  background:#070a10}
+.bx-stage::after{content:'';position:absolute;inset:auto 0 0;height:34px;z-index:4;pointer-events:none;background:linear-gradient(transparent,var(--sheet))}
+.st-map,.st-ad{position:absolute;inset:0}
+.st-map i{position:absolute;left:0;top:0;border-radius:50%;background-size:cover;background-position:center;
+  transition:transform .6s var(--spring)}
+.st-map i::after{content:'';position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 32% 22%,rgba(255,255,255,.4),transparent 38%),linear-gradient(transparent 45%,var(--c,#333));opacity:.75}
+.st-map i{box-shadow:inset 0 0 0 3px var(--c,#333)}.st-map i.pc{filter:brightness(.72)}
+.st-me{position:absolute;left:50%;top:50%;z-index:3;border-radius:50%;transform:translate(-50%,-50%);
+  transition:width .6s var(--spring),height .6s var(--spring);background:var(--gold) center/cover;
+  box-shadow:0 0 0 3px var(--gold),0 0 0 8px rgba(255,203,61,.2);display:grid;place-items:center;color:#2a1b00}
+.st-me::before{content:'';position:absolute;inset:-3px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,203,61,.5);animation:string 2.6s ease-out infinite}
+@keyframes string{0%{transform:none;opacity:.9}70%,100%{transform:scale(1.28);opacity:0}}
+/* the size it has today, inside the size being bought */
+.st-now{position:absolute;left:50%;top:50%;z-index:5;border-radius:50%;transform:translate(-50%,-50%);
+  border:1.5px dashed #fff;mix-blend-mode:difference;transition:opacity .2s}
+.st-tag{position:absolute;left:50%;z-index:6;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:3px 10px;
+  border-radius:99px;background:var(--gold);color:#2a1b00;font-size:13px;font-weight:600;white-space:nowrap;
+  font-variant-numeric:tabular-nums;transition:top .6s var(--spring);box-shadow:0 2px 0 var(--gold-e)}
+.st-me>.ic{width:42%;height:42%}
+.bx.ad .st-map{opacity:.32}.bx.ad .st-me,.bx.ad .st-now,.bx.ad .st-tag{display:none}
+.st-ad{display:grid;place-items:center;z-index:3}.st-ad[hidden],.st-qr[hidden]{display:none}
+.st-strip{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;gap:10px;
+  padding:12px 0;background:rgba(10,13,19,.92);border-block:1px solid rgba(255,255,255,.08)}
+.st-strip .slot{height:42px;padding:0 16px 0 6px;font-size:15px;background:#1c2331;border:0;box-shadow:0 0 0 2px var(--gold);cursor:default}
+.st-strip .slot .av{width:30px;height:30px;font-size:13px}.st-strip .slot .tag{height:18px;font-size:10px}
+.st-strip .sk{flex:0 0 118px;height:34px;border-radius:99px;background:rgba(255,255,255,.055)}
+/* a buy alert as Telegram draws it: grey bars for what the group's alert says, our line written out */
+.st-msg{width:min(290px,72%);padding:12px 13px;border-radius:16px 16px 16px 5px;background:#182533;font-size:13px;line-height:1.4;text-align:left}
+.st-msg .sk{display:block;height:8px;border-radius:9px;background:rgba(255,255,255,.12);margin:0 0 8px}
+.st-msg p{display:flex;align-items:center;gap:7px;margin:10px -5px 0;padding:7px 9px;border-radius:10px;background:rgba(255,203,61,.14);box-shadow:inset 0 0 0 1.5px var(--gold);white-space:nowrap;overflow:hidden}
+.st-msg p b{color:#6ab7f5;font-weight:600}.st-msg p span{overflow:hidden;text-overflow:ellipsis}.st-msg p .ic{color:var(--gold)}
+.st-qr{position:absolute;inset:0;z-index:8;display:grid;place-content:center;justify-items:center;gap:14px;background:var(--sheet2);text-align:center}
+.st-qr .q{width:min(300px,78%);aspect-ratio:1;border-radius:18px;overflow:hidden;background:#fff;padding:6px;margin:auto}
+.st-qr svg{display:block;width:100%;height:100%}.st-qr p{margin:0;font-size:13.5px;color:var(--dim)}
+.bx-x{position:absolute;right:12px;top:12px;z-index:9;width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;
+  background:rgba(28,35,49,.86);color:var(--ink);cursor:pointer;transition:background .15s,transform .14s var(--ease)}
+.bx-x:hover{background:#2b3448}.bx-x:active{transform:scale(.92)}.bx-x .ic{width:16px;height:16px}
+.tl-head .bx-x{position:static}
+.bx-main{padding:2px 16px 0}
+.bx-kind{display:flex;padding:4px;margin:0 0 14px;border-radius:99px;background:var(--well)}
+.bx-kind button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:36px;border:0;border-radius:99px;background:none;
+  color:var(--dim);font-family:inherit;font-size:13.5px;font-weight:600;line-height:1;cursor:pointer;transition:background .15s,color .15s}
+.bx-kind button.on{background:var(--key);color:var(--ink)}.bx-kind button.on .ic{color:var(--gold)}
+.bx-tok{display:flex;align-items:center;gap:12px}
+.bx-tok #bxAv,.bx-tok #bxAv img{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:0 0 auto;display:grid;place-items:center;font-weight:600;font-size:18px;color:#0a0d13}
+.bx-tok #bxAv{background:var(--gold)}.bx-tok #bxAv .ic{width:22px;height:22px;color:#2a1b00}
 .bx-tok .who{min-width:0;flex:1}
-.bx-tok .who b{display:block;font-size:14.5px;font-weight:700}
-.bx-tok .who span{display:block;font-size:11px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bx-tok+.ca{margin-top:8px}
-.bx-lab b{font-weight:inherit}.bx-tok[hidden]{display:none}
-.bx-kind{display:flex;gap:4px;padding:3px;margin:0 0 14px;border-radius:12px;background:rgba(255,255,255,.05)}
-.bx-kind button{flex:1;height:34px;border:0;border-radius:9px;background:none;color:var(--dim);font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
-.bx-kind button.on{background:rgba(255,201,60,.18);color:var(--gold)}
-.bx-kind button:disabled{opacity:.4;cursor:default}
-.bx-tiers.two{grid-template-columns:repeat(2,1fr)}
-.bx-adp{margin:10px 2px 0;font-size:12px;line-height:1.5;color:var(--dim)}.bx-adp a{color:var(--mint2)}
-.bx.ad .bx-prev{display:none}
-.slot.pitch{cursor:pointer}
-.bx-tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.bt{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 11px 11px;border-radius:14px;
-  border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;text-align:left;transition:.15s;min-width:0}
-.bt:hover{background:var(--glass2);border-color:rgba(255,255,255,.18)}
-.bt.on{border-color:rgba(255,201,60,.6);background:linear-gradient(180deg,rgba(255,201,60,.18),rgba(255,201,60,.04));
-  box-shadow:0 0 24px rgba(255,201,60,.16)}
-.bt-n{font-size:12px;font-weight:700;color:var(--dim)}
-.bt.on .bt-n{color:var(--gold)}
-.bt-m{font:700 22px/1.05 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.bt-h{font-size:11px;color:var(--dim);font-weight:600}
-.bt-p{margin-top:5px;font-size:15px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
-.bt .pop{position:absolute;top:-8px;right:8px;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;letter-spacing:.04em;
-  text-transform:uppercase;color:#2b1c00;background:var(--gold)}
-.bt .pop{white-space:nowrap}
-@media (max-width:360px){.bt .pop{right:50%;transform:translateX(50%);font-size:8.5px;padding:1px 6px}}
-.bx-prev{margin-top:10px;padding:10px 12px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.02);
-  display:flex;align-items:center;gap:14px}
-.bp-row{display:flex;align-items:center;gap:10px;flex:0 0 auto;height:78px}
-.bp-a,.bp-b{display:grid;place-items:center;border-radius:50%;flex:0 0 auto;transition:width .3s,height .3s}
-.bp-a{width:30px;height:30px;background:radial-gradient(circle at 35% 30%,#5ff7b4,#1a8f58 60%,#0d4a2e)}
-.bp-b{width:var(--r,56px);height:var(--r,56px);font-size:12px;font-weight:700;color:#2b1c00;
-  background:radial-gradient(circle at 35% 30%,#fff3c2,var(--gold) 45%,#b27d00);box-shadow:0 0 22px rgba(255,201,60,.45)}
-.bp-arrow{color:var(--dim);font-weight:700}
-.bp-b i{font-style:normal}
-/* the boost window is gold from the top, like the bubble it sells */
-.modal.bx{background:radial-gradient(90% 260px at 20% 0%,rgba(255,201,60,.10),transparent 70%),linear-gradient(180deg,rgba(19,23,32,.99),rgba(8,10,15,.99))}
-/* with the token's own picture: today's bubble, then the same art gold and grown */
-.bp-a.art{background:var(--art) center/cover;box-shadow:0 0 0 1.5px rgba(95,247,180,.6)}
-.bp-b.art{background:var(--art) center/cover;align-items:end;
-  box-shadow:0 0 0 2.5px var(--gold),0 0 0 6px rgba(255,201,60,.18),0 0 30px rgba(255,201,60,.55)}
-.bp-b.art i{transform:translateY(9px);padding:1px 7px;border-radius:99px;background:var(--gold);color:#2b1c00;font-size:10.5px;line-height:1.5;
-  box-shadow:0 2px 8px rgba(0,0,0,.4)}
-.bp-b{animation:gpulse 2.4s ease-in-out infinite}
-.bp-b.pop{animation:bpop .45s cubic-bezier(.2,1.25,.35,1),gpulse 2.4s ease-in-out .45s infinite}
-@keyframes bpop{from{transform:scale(.8)}to{transform:none}}
-@keyframes gpulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.12)}}
-.bt.on{animation:tabpop .34s cubic-bezier(.2,1.25,.35,1)}
-@media (prefers-reduced-motion:reduce){.bp-b,.bp-b.pop,.bt.on{animation:none}}
-#bxPrevTxt{margin:0;font-size:12px;line-height:1.5;color:var(--dim);font-weight:600}
-#bxPrevTxt b{color:var(--ink)}
-.bx .pay{margin-top:0}
-.bx-sum{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.bx-sum b{font-size:22px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
-.bx-sum span{font-size:12px;color:var(--dim);font-weight:600}
-.bx-alt{display:flex;gap:8px;margin:0 0 10px}
-.bx-alt a,.bx-alt button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;border-radius:11px;
-  border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;
-  text-decoration:none;cursor:pointer}
-.bx-alt a:hover,.bx-alt button:hover{background:rgba(255,255,255,.09)}
-.pay .cpl{margin-left:auto;flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--dim);border:1px solid var(--line);border-radius:7px;padding:4px 7px}
-.pay button.cp.done .cpl{color:var(--mint2);border-color:rgba(40,224,140,.45)}
-.pay .paystat a{color:#7fd7ff;text-decoration:none;margin-left:6px}
-.mbtns button.go{display:inline-flex;align-items:center;justify-content:center;gap:8px}
-.mbtns button.go .ic{width:16px;height:16px}
-/* the pay button carries the ticker and the price: give it the room, on one line */
-.mbtns #mcancel{flex:0 0 auto;padding:0 18px}
-.mbtns button.go{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
-.mbtns button.go img{width:18px;height:18px;border-radius:5px}
-/* The pay button stays on screen while the sheet scrolls. On a phone the sheet
-   is ~810px tall, so BOOST sat below the fold (y=770 on a 375×667 screen, and
-   under Safari's toolbars on every iPhone) and read as missing. The bar pins to
-   the sheet's bottom edge, over a fade, so the tiers scroll behind it. */
-.bx .mbtns{position:sticky;bottom:calc(-20px - var(--safe));z-index:3;
-  margin:15px -18px 0;padding:12px 18px calc(12px + var(--safe));
-  background:linear-gradient(180deg,rgba(8,10,15,0),rgba(8,10,15,.97) 26%)}
-.bx .mnote{margin-top:4px}
-@media (max-width:400px){.bt-m{font-size:19px}.bx-prev{flex-direction:column;align-items:flex-start;gap:4px}}
+.bx-tok h3{margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bx-tok h3 em{color:var(--gold)}
+.bx-tok p{margin:1px 0 0;font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#bxChange{flex:0 0 auto;height:34px;padding:0 13px;border:0;border-radius:99px;background:var(--key);color:var(--ink);font-family:inherit;font-size:13px;font-weight:500;line-height:1;cursor:pointer}
+#bxChange:hover{background:var(--key2)}#bxChange[hidden],.mbtns [hidden],.pay[hidden],.bx-pick[hidden]{display:none}
+.bx-find{position:relative;display:none;margin-top:12px}.bx.find .bx-find{display:block}
+.bx-find>.ic{position:absolute;left:14px;top:16px;width:17px;height:17px;color:var(--dim);pointer-events:none}
+.ca{width:100%;height:48px;padding:0 14px 0 40px;border-radius:14px;border:1.5px solid transparent;background:var(--well);color:var(--ink);
+  font-family:inherit;font-size:16px;font-weight:500;line-height:1;outline:none;transition:border-color .15s}
+.ca:focus{border-color:var(--gold)}.ca::placeholder{color:var(--dim)}
+.bx-hits{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}.bx-hits:empty{display:none}
+.bx-hits button{flex:0 0 auto;display:flex;align-items:center;gap:7px;height:38px;padding:0 13px 0 5px;border:0;border-radius:99px;background:var(--key);color:var(--ink);font-family:inherit;font-size:13.5px;font-weight:500;line-height:1;cursor:pointer}
+.bx-hits button:hover{background:var(--key2)}.bx-hits img,.bx-hits .av{width:28px;height:28px;border-radius:50%;object-fit:cover;display:grid;place-items:center;color:#0a0d13;font-weight:600}
+.bx-tiers{display:grid;gap:7px;margin-top:14px}
+.bt{display:flex;align-items:center;gap:12px;height:54px;padding:0 16px 0 10px;border:0;border-radius:16px;background:var(--well);color:var(--ink);
+  font-family:inherit;text-align:left;cursor:pointer;box-shadow:inset 0 0 0 1.5px transparent;transition:background .15s,box-shadow .15s,transform .14s var(--ease)}
+.bt:hover{background:#171d29}.bt:active{transform:scale(.985)}
+.bt.on{background:rgba(255,203,61,.1);box-shadow:inset 0 0 0 2px var(--gold)}
+/* the bubble grows with the size; its face says how much, like the map's */
+.bt-b{flex:0 0 40px;height:40px;display:grid;place-items:center}
+.bt-b i{display:grid;place-items:center;width:var(--d,20px);height:var(--d,20px);border-radius:50%;background:#39445a;transition:background .15s;color:#2a1b00}
+.bt.on .bt-b i{background:var(--gold)}.bt-b .ic{width:18px;height:18px;color:var(--ink)}.bt.on .bt-b .ic{color:#2a1b00}
+.bt-t{flex:1;min-width:0}.bt-t b{display:block;font-size:15.5px;font-weight:600}.bt-t span{display:block;font-size:12.5px;color:var(--dim)}
+.bt-p{font-size:19px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.bt.on .bt-p{color:var(--gold)}
+.bt:disabled{opacity:.45;cursor:default}
+.bx-perk{margin:10px 2px 0;font-size:12.5px;line-height:1.45;color:var(--dim)}.bx-perk a{color:var(--mint2)}.bx-perk b{color:var(--ink);font-weight:500}
+/* paying: a misread character costs real money, so the amount and the address get size and a whole-row copy target */
+.pay{margin-top:14px}
+.payrow+.payrow{margin-top:8px}
+.pay button.cp{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:9px 14px;border:0;border-radius:16px;background:var(--well);color:var(--ink);font-family:inherit;text-align:left;cursor:pointer;transition:background .15s}
+.pay button.cp:hover{background:#171d29}
+.pay .cv{flex:1;min-width:0}.pay .cv small{display:block;font-size:12px;color:var(--dim);margin-bottom:2px}
+.pay .amt{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.pay .unit{font-size:14px;color:var(--dim);margin-left:5px}
+.pay .addr{display:block;font:500 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.pay .cpl{flex:0 0 auto;padding:7px 12px;border-radius:99px;background:var(--key);font-size:12.5px;font-weight:500}
+.pay button.cp.done .cpl{background:var(--mint);color:#04170d}
+.paystat{display:flex;align-items:center;gap:9px;margin:12px 2px 0;font-size:14px;font-weight:500}.paystat a{color:#7fd7ff;text-decoration:none;margin-left:auto}
+.payfine{margin:4px 2px 0;font-size:12.5px;line-height:1.45;color:var(--dim)}
+.spin{width:13px;height:13px;flex:0 0 auto;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:var(--gold);animation:sp .8s linear infinite}
+.go .spin{border-color:rgba(42,27,0,.25);border-top-color:#2a1b00}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* the button stays on screen whatever the sheet does: on a phone it once sat below the fold and read as missing */
+.mbtns{position:sticky;bottom:0;z-index:7;margin:0 -16px;padding:14px 16px calc(12px + var(--safe));background:linear-gradient(rgba(15,20,29,0),var(--sheet) 14px)}
+.mbtns .go{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;height:56px;padding:0 20px;border-radius:18px;font-size:17px}
+.mbtns .go .ic{width:18px;height:18px}.mbtns .go img{width:22px;height:22px;border-radius:7px}
+.mbtns .go .gl{display:flex;align-items:center;gap:8px;min-width:0}.mbtns .go .gl u{text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mbtns .go .gp{margin-left:auto;font-variant-numeric:tabular-nums}
+.mfoot{display:flex;align-items:center;gap:12px;margin-top:9px;min-height:18px}
+.mnote{flex:1;text-align:center;font-size:12px;line-height:1.4;color:var(--dim)}.mnote b{color:var(--ink);font-weight:500}
+#mcancel{flex:0 0 auto;height:32px;padding:0 12px 0 10px;border:0;border-radius:99px;background:var(--key);color:var(--ink);font-family:inherit;font-size:13px;font-weight:500;line-height:1;cursor:pointer}
+.bx.pays .bx-kind,.bx.pays .bx-find,.bx.pays #bxChange{display:none}.bx.pays .mnote{text-align:left}
+@media (max-width:819px){.bx.pays{--stage:112px}.modal.bx.find{--stage:clamp(64px,calc(95dvh - 520px),112px)}.bx.find .bx-perk{display:none}.st-qr{display:none!important}}
+@media (max-height:600px) and (max-width:819px){.bt{height:48px}.bx-kind{margin-bottom:10px}.bx-tiers{margin-top:10px}}
+@media (min-width:820px){
+  .modal.bx{max-width:860px;display:grid;grid-template-columns:400px 1fr;min-height:540px;overflow:hidden;animation:pop .3s cubic-bezier(.2,.9,.25,1)}
+  .bx-stage{height:auto;border-radius:0}.bx-stage::after{display:none}
+  .bx-main{display:flex;flex-direction:column;padding:20px 24px 8px;max-height:92dvh;overflow-y:auto}
+  .bx-kind{margin:0 52px 22px 0}.bx-tiers{margin-top:20px;gap:9px}.bt{height:64px;border-radius:18px}
+  .mbtns{margin:auto -24px 0;padding:18px 24px 14px}.bx-x{right:16px;top:20px}
+}
+@media (prefers-reduced-motion:reduce){.st-map i,.st-me,.st-tag{transition:none}.st-me::before,.spin{animation:none}}
+
 
 /* ============ desktop ============ */
 @media (min-width:820px){
@@ -1332,6 +1240,7 @@ body.embed #brandbadge.on{display:flex}
    moment after the modal opens, and a box that grows on load pushes the
    buttons out from under whichever finger is already reaching for them. */
 #sveil{position:fixed;inset:0;z-index:62;display:none;place-items:end center;--safe:0px}
+@media (min-width:820px){#sveil{place-items:center;padding:20px}}
 #sveil.on{display:grid}
 #sveil .bg{position:absolute;inset:0;background:rgba(3,5,8,.72);backdrop-filter:blur(6px)}
 #shImgWrap{
@@ -1345,14 +1254,10 @@ body.embed #brandbadge.on{display:flex}
 #shImg.on+#shSpin{display:none}
 #shActs{display:flex;gap:8px;flex-wrap:wrap}
 #shActs a,#shActs button{
-  flex:1 1 0;min-width:120px;height:46px;border:1px solid var(--line);border-radius:12px;
-  background:rgba(255,255,255,.04);color:var(--ink);font:inherit;font-weight:600;font-size:13px;
-  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;
-  text-decoration:none;transition:transform .12s,background .12s}
-#shActs a:active,#shActs button:active{transform:scale(.97)}
-#shActs #shX{
-  flex:1 1 100%;background:#fff;color:#000;border-color:#fff;font-weight:600;letter-spacing:.02em}
-#shActs #shX svg{width:15px;height:15px}
+  flex:1 1 0;min-width:120px;height:48px;padding:0 12px 2px;border-radius:15px;font:inherit;font-weight:500;font-size:14.5px;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;text-decoration:none}
+#shActs #shX{flex:1 1 100%;height:52px;background:#eef2f7;color:#0b0f17;box-shadow:inset 0 -3px 0 #a9b4c6;font-weight:600;font-size:16px}
+#shActs #shX svg{width:16px;height:16px}
 #shNote{margin:12px 0 0;font-size:11.5px;line-height:1.45;color:var(--dim)}
 #shPost{margin:14px 0 0}
 #shPost[hidden]{display:none}
@@ -1527,7 +1432,7 @@ body.embed #brandbadge.on{display:flex}
   <a id="xTop" class="social" href="https://x.com/pumpbubblefun" target="_blank" rel="noopener" title="pumpbubble on X" aria-label="pumpbubble on X"><svg class="ic f" aria-hidden="true"><use href="#i-x"/></svg></a>
   <a id="tgTop" class="social" href="https://t.me/pumpbubble" target="_blank" rel="noopener" title="pumpbubble on Telegram" aria-label="pumpbubble on Telegram"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.5c-.2 1-.9 1.3-1.7.8l-4.8-3.5-2.3 2.2c-.3.3-.5.5-1 .5l.3-4.9 8.9-8c.4-.3-.1-.5-.6-.2L6.5 13.3 1.8 11.8c-1-.3-1-1 .2-1.5L20.5 3.2c.9-.3 1.6.2 1.4 1.1z"/></svg></a>
   <a id="swapTop" href="/swap" title="Swap any Solana token from your own wallet" aria-label="Swap"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg><span>Swap</span></a>
-  <button id="boostTop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 4 13.6h5.6L9.2 22 20 10.2h-6.1z"/></svg>BOOST</button>
+  <button id="boostTop"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 4 13.6h5.6L9.2 22 20 10.2h-6.1z"/></svg>Boost</button>
 </div>
 
 <!-- ================= sponsor rail ================= -->
@@ -1792,12 +1697,12 @@ body.embed #brandbadge.on{display:flex}
   <div id="cSig"></div>
   <div id="cWarn"></div>
   <div class="acts">
-    <button class="pf" id="cBuy" style="display:none">Buy ↗</button>
-    <button class="pf" id="cOpen">Chart ↗</button>
-    <button class="pf" id="cShare">Share ↗</button>
+    <button class="pf" id="cBuy" style="display:none">Buy</button>
+    <button class="pf" id="cOpen">Chart</button>
+    <button class="pf" id="cShare">Share</button>
     <!-- a trader, caller or KOL: their trading against their callout rewards -->
     <button class="pf" id="cLook" style="display:none">Trading vs callouts</button>
-    <button class="bo" id="cBoost"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 4 13.6h5.6L9.2 22 20 10.2h-6.1z"/></svg>BOOST</button>
+    <button class="bo" id="cBoost"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 4 13.6h5.6L9.2 22 20 10.2h-6.1z"/></svg>Boost</button>
   </div>
   <a id="cBot" class="join" target="_blank" rel="noopener" href="https://t.me/pumpbubblebot?startgroup=setup&amp;admin=delete_messages+restrict_members+pin_messages+invite_users"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg> Free buy alerts for this token in your Telegram group →</a>
   <a id="cJoin" class="join" hidden target="_blank" rel="noopener">New to pump.fun? Create an account →</a>
@@ -1845,56 +1750,49 @@ body.embed #brandbadge.on{display:flex}
 <div id="scrim"></div>
 
 <!-- ================= boost modal ================= -->
-<div id="veil">
+<div id="veil" role="dialog" aria-modal="true" aria-labelledby="bxTtl">
   <div class="bg"></div>
   <div class="modal bx">
-    <div class="grab"></div>
-    <div class="bx-head">
-      <span class="bx-bolt"><svg class="ic f" aria-hidden="true"><use href="#i-bolt"/></svg></span>
-      <div class="bx-title">
-        <h3><span id="bxVerb">Boost</span> <em id="mtk">your bubble</em></h3>
-        <p class="sub" id="bxSub">Gold and bigger than everyone, sized by what is paid, not market cap. It fades, so keep it pumped.</p>
-      </div>
-      <button class="bx-x" id="mclose" type="button" aria-label="Close">&times;</button>
+    <!-- What is being bought, drawn: the coin among its real neighbours, at the
+         sizes the map gives them, growing as a size is picked; or the ad where
+         it will run. On a computer it holds the code to scan while paying. -->
+    <div class="bx-stage" id="bxStage">
+      <div class="st-map" id="stMap" aria-hidden="true"></div>
+      <div class="st-ad" id="stAd" hidden></div>
+      <div class="st-qr" id="stQr" hidden></div>
     </div>
+    <button class="bx-x" id="mclose" type="button" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
 
-    <div class="bx-kind" id="bxKind" role="group" aria-label="What to buy"><button type="button" data-kind="boost" class="on">Golden bubble</button><button type="button" data-kind="ad">Ad</button></div>
+    <div class="bx-main">
+      <div class="bx-kind" id="bxKind" role="group" aria-label="What to buy"><button type="button" data-kind="boost" class="on"><svg class="ic f" aria-hidden="true"><use href="#i-bolt"/></svg>Golden bubble</button><button type="button" data-kind="ad"><svg class="ic" aria-hidden="true"><use href="#i-megaphone"/></svg>Ad</button></div>
 
-    <!-- 1. the token: the one tapped on the map, or any contract pasted here -->
-    <div class="bx-step">
-      <div class="bx-lab"><span>1</span>Token</div>
-      <div id="bxTok" class="bx-tok" hidden></div>
+      <!-- the coin: the one tapped on the map, or any ticker or contract typed here -->
+      <div class="bx-tok" id="bxTok">
+        <span id="bxAv"></span>
+        <div class="who"><h3 id="bxTtl"><span id="bxVerb">Boost</span> <em id="mtk">your coin</em></h3><p id="bxTk"></p></div>
+        <button type="button" id="bxChange" hidden>Change</button>
+      </div>
       <!-- Any token can be boosted, not just the ones on screen: the ranked feed
            misses small and brand-new coins, which is exactly who arrives holding
            a contract address. -->
-      <input id="mca" class="ca" spellcheck="false" autocomplete="off"
-             placeholder="Paste a contract address &mdash; Solana, Base, Ethereum or Robinhood">
-      <div id="mcaPre" class="capre"></div>
-      <div id="mcaMsg" class="camsg"></div>
-    </div>
+      <div class="bx-find" id="bxFind">
+        <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="mca" class="ca" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Ticker or contract address" aria-label="Ticker or contract address">
+        <div class="bx-hits notr" id="bxHits"></div>
+      </div>
+      <div id="mcaMsg" class="camsg" role="status"></div>
 
-    <!-- 2. the size -->
-    <div class="bx-step">
-      <div class="bx-lab"><span>2</span><b id="bxL2">Size</b> <small id="bxS2">taps count double in Tap wars while it lasts</small></div>
-      <div class="bx-tiers" id="bxTiers"></div>
-      <p class="bx-adp" id="bxAdTxt" hidden></p>
-      <div class="bx-prev">
-        <div class="bp-row"><span class="bp-a" id="bpA"></span><span class="bp-arrow">&rarr;</span><span class="bp-b" id="bpB"></span></div>
-        <p id="bxPrevTxt"></p>
+      <div class="bx-pick" id="bxPick">
+        <div class="bx-tiers" id="bxTiers"></div>
+        <p class="bx-perk" id="bxPerk"></p>
+      </div>
+      <div class="pay" id="mpay" hidden></div>
+
+      <div class="mbtns">
+        <button class="go" id="mgo" type="button">Boost</button>
+        <div class="mfoot"><button id="mcancel" type="button" hidden>&larr; Back</button><span class="mnote" id="mnote"></span></div>
       </div>
     </div>
-
-    <!-- 3. the payment -->
-    <div class="bx-step">
-      <div class="bx-lab"><span>3</span>Pay <small>in SOL, settled on-chain &middot; no processor, no KYC</small></div>
-      <div class="pay" id="mpay"></div>
-    </div>
-
-    <div class="mbtns">
-      <button id="mcancel" type="button">Cancel</button>
-      <button class="go" id="mgo" type="button">Boost</button>
-    </div>
-    <div class="mnote" id="mnote">Payment is on-chain &mdash; only send from a wallet you control.</div>
   </div>
 </div>
 
@@ -1932,7 +1830,7 @@ body.embed #brandbadge.on{display:flex}
     <div class="grab"></div>
     <div class="tl-head">
       <h3 id="tlTitle">Trading <em>vs</em> callouts</h3>
-      <button class="bx-x" id="tlClose" type="button" aria-label="Close">&times;</button>
+      <button class="bx-x" id="tlClose" type="button" aria-label="Close"><svg class="ic" aria-hidden="true"><use href="#i-close"/></svg></button>
     </div>
     <div class="tl-q"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
       <input id="tlIn" type="search" spellcheck="false" autocomplete="off" enterkeyhint="search"
@@ -5701,15 +5599,16 @@ document.getElementById('q').addEventListener('input',e=>{
 const veil=document.getElementById('veil');
 const payBox=document.getElementById('mpay');
 const goBtn=document.getElementById('mgo');
-const noteEl=document.getElementById('mnote');
+const noteEl=document.getElementById('mnote'),bxEl=veil.querySelector('.modal'),backBtn=document.getElementById('mcancel');
+const setNote=h=>{noteEl.innerHTML=h};
 /* the tiers are the server's (GET /api/boosts), so a price is never quoted
    here that the order route would not charge; these are only until it answers */
 let TIERS=[{id:'spark',label:'Spark',mult:1.5,usd:9,hours:6},{id:'pump',label:'Pump',mult:2.4,usd:49,hours:24},{id:'whale',label:'Whale',mult:4,usd:149,hours:72}];
-const PERKS={spark:'gold, bigger and always on screen',pump:'gold, bigger and always on screen',whale:'gold, the biggest, and a place in the strip above the map'};
+const PERKS={spark:'Gold, bigger and always on screen.',pump:'Gold, bigger and always on screen.',whale:'Gold, the biggest, and a place in the strip above the map.'};
 /* The two ads, from the same route. They were sold only inside the bot, and the
    strip's own "your ad here" opened a private chat (until 2026-12-29). */
 let ADT=[{id:'rail',label:'Map ad',usd:49,hours:24,startsAt:0},{id:'alert',label:'Buy-alert ad',usd:79,hours:24,startsAt:0}],GROUPS=0,buying='boost',adTier='rail';
-let tier=TIERS[0];
+let tier=TIERS[0],finding=false;
 let order=null,orderToken='',poll=null;
 jget('/api/boosts',8000).then(j=>{
   if(j&&Array.isArray(j.tiers)&&j.tiers.length){
@@ -5723,89 +5622,126 @@ jget('/api/boosts',8000).then(j=>{
 
 const adNow=()=>ADT.find(a=>a.id===adTier)||ADT[0];
 const adWhen=a=>a.startsAt===null?'sold out this week':a.startsAt>Date.now()+6e4?'next free slot in '+hm(a.startsAt-Date.now()):'starts right away';
+/* the coin being bought: a typed contract once it has resolved, else the bubble
+   that was tapped — never the words "pasted contract" */
+function buyTok(){
+  if(caInput.value.trim())return caToken;
+  const t=S.target;
+  return t&&(t.mint||t.addr)?t:null;
+}
+const tokAv=t=>t.img?`<img src="${esc(t.img)}" alt="">`:`<span class="av" style="background:hsl(${hue(t.sym||'?')},45%,60%)">${esc((t.sym||'?')[0])}</span>`;
 function renderKind(){
-  const ad=buying==='ad',e=id=>document.getElementById(id);
-  veil.querySelector('.modal').classList.toggle('ad',ad);
-  document.querySelectorAll('#bxKind button').forEach(b=>{b.classList.toggle('on',b.dataset.kind===buying);b.disabled=!!order});
+  const ad=buying==='ad',e=id=>document.getElementById(id),t=buyTok(),asked=caInput.value.trim();
+  bxEl.classList.toggle('ad',ad);bxEl.classList.toggle('pays',!!order);
+  bxEl.classList.toggle('find',!order&&(finding||!t));
+  document.querySelectorAll('#bxKind button').forEach(b=>b.classList.toggle('on',b.dataset.kind===buying));
   e('bxVerb').textContent=ad?'Advertise':'Boost';
-  e('bxSub').textContent=ad?'Its picture and ticker where people are looking, for a day. The ad links to the token’s own page.':'Gold and bigger than everyone, sized by what is paid, not market cap. It fades, so keep it pumped.';
-  e('bxL2').textContent=ad?'Where':'Size';e('bxS2').hidden=ad;e('bxAdTxt').hidden=!ad;
+  const o=order&&{sym:order.sym,name:''},w=order?(t&&(t.addr||t.mint)===order.mint?t:S.tokens.find(x=>(x.addr||x.mint)===order.mint)||o):t;
+  for(const k of ['mtk','bxTk'])e(k).classList.toggle('notr',!!w);
+  e('mtk').textContent=w?w.sym||'your coin':'your coin';
+  e('bxTk').textContent=w?[w.name,w.mcap?fmtUsd(w.mcap):''].filter(Boolean).join(' · '):asked?'':'Tap its bubble, or find it here';
+  const av=e('bxAv');
+  if(w){av.innerHTML=tokAv(w);av.style.background='none'}else{av.innerHTML=ic(ad?'megaphone':'bolt',ad?'':'f');av.style.background=''}
+  e('bxChange').hidden=!t||finding||!!order;
+  e('bxPick').hidden=!!order;payBox.hidden=!order;backBtn.hidden=!order;
+  stage(w);
 }
 document.getElementById('bxKind').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||order)return;buying=b.dataset.kind;renderTiers()});
+document.getElementById('bxChange').onclick=()=>{finding=true;renderKind();caInput.focus()};
 function renderTiers(){
   renderKind();
-  document.getElementById('bxTiers').classList.toggle('two',buying==='ad');
+  const box=document.getElementById('bxTiers'),perk=document.getElementById('bxPerk');
   if(buying==='ad'){
     const a=adNow();
-    document.getElementById('bxTiers').innerHTML=ADT.map(t=>`<button type="button" class="bt${t.id===a.id?' on':''}" data-ad="${esc(t.id)}"><span class="bt-n">${esc(t.label)}</span><span class="bt-h">${esc(String(t.hours))} hours</span><span class="bt-h">${esc(adWhen(t))}</span><span class="bt-p">$${esc(String(t.usd))}</span></button>`).join('');
-    document.getElementById('bxAdTxt').innerHTML=(a.id==='alert'?'One line under every buy alert'+(GROUPS>1?' in <b>'+nf0(GROUPS)+' Telegram groups</b>':' in every group with our bot')+'. One coin at a time.'
-      :'In the strip above the map, on every tab. Up to '+4+' at once.')+(/^https:\/\//.test(AD_CONTACT)?' <a href="'+esc(AD_CONTACT)+'" target="_blank" rel="noopener">Something bigger? Ask us</a>':'');
+    box.innerHTML=ADT.map(t=>`<button type="button" class="bt${t.id===a.id?' on':''}" data-ad="${esc(t.id)}" aria-pressed="${t.id===a.id}"><span class="bt-b"><i style="--d:38px">${ic(t.id==='alert'?'bot':'megaphone')}</i></span>`
+      +`<span class="bt-t"><b>${esc(t.label)}</b><span>${esc(String(t.hours))} hours · ${esc(adWhen(t))}</span></span><span class="bt-p">$${esc(String(t.usd))}</span></button>`).join('');
+    perk.innerHTML=(a.id==='alert'?'One line under every buy alert'+(GROUPS>1?' in <b>'+nf0(GROUPS)+' Telegram groups</b>':' in every group with our bot')+'. One coin at a time.'
+      :'In the strip above the map, on every tab. Up to 4 at once.')+(/^https:\/\//.test(AD_CONTACT)?' <a href="'+esc(AD_CONTACT)+'" target="_blank" rel="noopener">Something bigger? Ask us</a>':'');
     if(!order)renderSummary();
     return;
   }
-  document.getElementById('bxTiers').innerHTML=TIERS.map(t=>`<button type="button" class="bt${t.id===tier.id?' on':''}" data-tier="${esc(t.id)}">`
-    +`<span class="bt-n">${esc(t.label)}</span><span class="bt-m">×${esc(String(t.mult))}</span>`
-    +`<span class="bt-h">${esc(String(t.hours))} hours</span><span class="bt-p">$${esc(String(t.usd))}</span></button>`).join('');
-  /* The preview is the map's own rule: a boost multiplies the radius by
-     1 + 0.6 × (multiplier − 1), after log compression (see sizes()). */
-  const grow=1+.6*(tier.mult-1);
-  const b=document.getElementById('bpB');
-  b.style.setProperty('--r',Math.round(Math.min(78,30*grow))+'px');
-  b.innerHTML='<i>×'+esc(String(tier.mult))+'</i>';
-  b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');
-  document.getElementById('bxPrevTxt').innerHTML='<b>'+esc(tier.label)+'</b> — '+esc(PERKS[tier.id]||'a gold shell')
-    +' for <b>'+esc(String(tier.hours))+' hours</b>, then it fades. Boosts on one token add up.';
+  /* the dot is drawn by the map's own rule, so the three sizes compare as they will there */
+  const top=Math.max(...TIERS.map(t=>growth(t.mult)));
+  box.innerHTML=TIERS.map(t=>`<button type="button" class="bt${t.id===tier.id?' on':''}" data-tier="${esc(t.id)}" aria-pressed="${t.id===tier.id}"><span class="bt-b"><i style="--d:${Math.round(38*growth(t.mult)/top)}px"></i></span>`
+    +`<span class="bt-t"><b>${esc(t.label)}</b><span>×${esc(String(t.mult))} for ${esc(String(t.hours))} hours</span></span><span class="bt-p">$${esc(String(t.usd))}</span></button>`).join('');
+  perk.innerHTML='<span>'+esc(PERKS[tier.id]||'Gold and bigger.')+'</span> <span>Taps count double in Tap wars.</span> <span>Boosts add up.</span>';
   if(!order)renderSummary();
 }
 document.getElementById('bxTiers').addEventListener('click',e=>{
   const b=e.target.closest('.bt');if(!b||order)return;
   if(b.dataset.ad)adTier=b.dataset.ad;else tier=TIERS.find(t=>t.id===b.dataset.tier)||tier;
-  renderTiers();
+  const id=b.dataset.ad||b.dataset.tier;renderTiers();
+  const n=document.querySelector('#bxTiers [data-ad="'+id+'"],#bxTiers [data-tier="'+id+'"]');if(n)n.focus({preventScroll:true});
 });
+
+/* ---- the stage: what the money buys, drawn ----
+   A boost multiplies the radius by 1 + 0.6 × (multiplier − 1) after log
+   compression, from no smaller than the 40th percentile (see sizes()). The
+   neighbours are the bubbles on the map now, at their own sizes, colours and
+   pictures; the dashed ring is the coin's size today. Picking a size pushes
+   them aside, as it does on the map. */
+const growth=m=>1+.6*(m-1);
+const cssImg=u=>typeof u==='string'&&/^\/api\/img\?/.test(u)?'url("'+u.replace(/["\\\n]/g,'')+'")':'';
+let stageP=[],stageKey='';
+function stage(t){
+  const box=document.getElementById('stMap'),ad=document.getElementById('stAd');
+  const W=box.clientWidth,H=box.clientHeight;if(!W||!H)return;
+  const isAd=order?order.kind==='ad':buying==='ad';
+  const near=S.view.filter(x=>x.r>0&&!(x.boost>0)&&x!==t);
+  const rs=near.map(x=>x.r).sort((a,b)=>a-b),p40=rs.length?rs[Math.floor(rs.length*.4)]:20;
+  const own=Math.max(t&&t.r>0&&S.view.includes(t)?t.r/growth(1+(t.boost||0)):p40,p40);
+  const most=Math.max(...TIERS.map(x=>growth(x.mult))),k=Math.min(W,H)*.40/(own*most);
+  const mult=order&&order.mult?order.mult:tier.mult,R0=own*k,R=R0*growth(mult),cap=Math.min(W,H)*.2;
+  const key=W+'x'+H+'|'+(t?t.id||t.mint||t.addr||t.sym:'')+'|'+(near.length?1:0);
+  if(key!==stageKey){
+    stageKey=key;
+    const n=Math.min(near.length,W>380&&H>300?30:20),pick=[];
+    for(let i=0;i<n;i++)pick.push(near[Math.floor((i+.5)*near.length/n)]);
+    stageP=pick.map((x,i)=>{const a=i*2.39996,d=Math.sqrt((i+1)/n);return{t:x,r:clamp(x.r*k,8,cap),x:Math.cos(a)*d*W*.52,y:Math.sin(a)*d*H*.56}});
+    const u=t?cssImg(t.img):'';
+    box.innerHTML=stageP.map(p=>{const c=tone(p.t),g=cssImg(p.t.img),d=Math.round(p.r*2);
+      return `<i${g?' class="pc"':''} style="width:${d}px;height:${d}px;--c:hsl(${c.h},${Math.round(c.s*.9)}%,${Math.round(c.l*.8)}%);background-color:var(--c)${g?';background-image:'+esc(g):''}"></i>`}).join('')
+      +`<span class="st-me"${u?` style="background-image:${esc(u)}"`:''}>${u?'':ic('bolt','f')}</span><span class="st-now"></span><span class="st-tag"></span>`;
+  }
+  /* push off the coin and each other; drift back in when it shrinks */
+  for(let q=0;q<70;q++)for(let i=0;i<stageP.length;i++){const a=stageP[i];a.x*=.994;a.y*=.994;
+    let d=Math.hypot(a.x,a.y)||1,m=R+a.r+7;if(d<m){a.x*=m/d;a.y*=m/d}
+    for(let j=i+1;j<stageP.length;j++){const b=stageP[j],dx=b.x-a.x,dy=b.y-a.y,e=Math.hypot(dx,dy)||1,w=a.r+b.r+2;
+      if(e<w){const f=(w-e)/e/2;a.x-=dx*f;a.y-=dy*f;b.x+=dx*f;b.y+=dy*f}}}
+  const el=box.children;
+  stageP.forEach((p,i)=>{el[i].style.transform=`translate(${(W/2+p.x-p.r).toFixed(1)}px,${(H/2+p.y-p.r).toFixed(1)}px)`});
+  const me=box.querySelector('.st-me'),now=box.querySelector('.st-now'),tag=box.querySelector('.st-tag');
+  me.style.width=me.style.height=(R*2).toFixed(1)+'px';
+  now.style.width=now.style.height=(R0*2).toFixed(1)+'px';now.style.opacity=t?1:0;
+  tag.innerHTML=ic('star','f')+'×'+esc(String(mult));tag.style.top=(H/2+R-9).toFixed(1)+'px';
+  ad.hidden=!isAd;
+  if(isAd){
+    const sym=t&&t.sym||'YOURS',av=t?t.img?`<img class="av" src="${esc(t.img)}" alt="">`:`<span class="av" style="background:hsl(${hue(sym)},45%,60%)">${esc(sym[0])}</span>`:`<span class="av" style="background:var(--gold)">${ic('megaphone')}</span>`;
+    ad.innerHTML=(order?order.tier:adNow().id)==='alert'
+      ?`<div class="st-msg"><span class="sk" style="width:62%"></span><span class="sk" style="width:88%"></span><span class="sk" style="width:74%"></span><p>${ic('megaphone')}<span>Ad: <b class="notr">${esc(sym)}</b>${t&&t.name?' <span class="notr">— '+esc(t.name)+'</span>':''}</span></p></div>`
+      :`<div class="st-strip"><span class="sk"></span><span class="slot ad">${av}<b>${esc(sym)}</b><span class="tag">AD</span></span><span class="sk"></span></div>`;
+  }
+}
+window.addEventListener('resize',()=>{if(veil.classList.contains('on'))renderKind()});
 /* what the button will do, before there is an order */
+const goText=(icon,words,price)=>'<span class="gl">'+icon+'<u>'+words+'</u></span>'+(price?'<span class="gp">'+price+'</span>':'');
 function renderSummary(){
-  const ad=buying==='ad'?adNow():null,usd=ad?ad.usd:tier.usd,sol=S.sol>0?usd/S.sol:0;
-  payBox.innerHTML='<div class="bx-sum"><b>$'+esc(String(usd))+'</b><span>'+(sol?'≈ '+sol.toFixed(sol<1?3:2)+' SOL at today’s price':'paid in SOL')+'</span></div>'
-    +'<div class="payfine">Next: the exact amount to send, unique to your order. No account, no card.</div>';
-  /* the token the button names: a pasted contract once it has resolved, else
-     the bubble that was tapped — never the words "pasted contract" */
-  const typed=typeof caInput!=='undefined'&&caInput?caInput.value.trim():'';
-  const sym=typed?(caToken&&caToken.sym)||'':(S.target&&S.target.sym)||'';
+  const ad=buying==='ad'?adNow():null,usd=ad?ad.usd:tier.usd,sol=S.sol>0?usd/S.sol:0,t=buyTok(),sym=t&&t.sym||'';
   goBtn.disabled=!!ad&&ad.startsAt===null;
-  goBtn.innerHTML=ic(ad?'megaphone':'bolt',ad?'':'f')+(ad?' Advertise ':' Boost ')+(sym?'$'+esc(sym)+' ':'')+'· $'+esc(String(usd));
-}
-/* The size preview shows the token itself: today's bubble, and the same art
-   gold and grown. Our own image proxy only (same origin), never a raw URL. */
-function prevArt(t){
-  const u=t&&typeof t.img==='string'&&/^\/api\/img\?/.test(t.img)?'url("'+t.img.replace(/["\\\n]/g,'')+'")':'';
-  for(const id of ['bpA','bpB']){const el=document.getElementById(id);if(!el)continue;
-    el.classList.toggle('art',!!u);if(u)el.style.setProperty('--art',u);else el.style.removeProperty('--art')}
-}
-function tokChip(t){
-  const box=document.getElementById('bxTok');
-  prevArt(t);
-  if(!t){box.hidden=true;box.innerHTML='';return}
-  const av=t.img?`<img src="${esc(t.img)}" alt="">`:`<span class="av" style="background:hsl(${hue(t.sym||'?')},45%,55%)">${esc((t.sym||'?')[0])}</span>`;
-  box.innerHTML=`${av}<div class="who"><b>$${esc(t.sym||'')}</b><span>${esc(t.name||'')}${t.mcap?' · '+esc(fmtUsd(t.mcap)):''}</span></div>`;
-  box.hidden=false;
+  goBtn.innerHTML=goText(ic(ad?'megaphone':'bolt',ad?'':'f'),(ad?'Advertise':'Boost')+(sym?' $'+esc(sym):''),'$'+esc(String(usd)));
+  setNote('<span>Paid in SOL'+(sol?', about '+sol.toFixed(sol<1?3:2):'')+'</span> · <span>no account needed</span>');
 }
 function resetPay(keepCA){
   clearInterval(poll);poll=null;order=null;orderToken='';
-  if(typeof caInput!=='undefined'&&caInput){
-    caInput.style.display='';
-    if(!keepCA){caInput.value='';caMsg.textContent='';caMsg.className='camsg';
-      if(typeof clearPreview==='function')clearPreview()}
-  }
-  noteEl.textContent='Payment is on-chain — only send from a wallet you control.';
+  if(!keepCA){caInput.value='';caMsg.textContent='';caMsg.className='camsg';clearPreview()}
+  document.getElementById('stQr').hidden=true;
   renderTiers();
 }
 function openBoost(t,kind){
-  S.target=t||null;buying=kind==='ad'?'ad':'boost';
-  document.getElementById('mtk').textContent=t?t.sym:buying==='ad'?'your coin':'your bubble';
-  tokChip(t&&(t.mint||t.addr)?t:null);
-  caInput.placeholder=t&&(t.mint||t.addr)?'or paste another contract address':'Paste a contract address — Solana, Base, Ethereum or Robinhood';
-  resetPay();
+  S.target=t||null;buying=kind==='ad'?'ad':'boost';finding=false;stageKey='';
+  /* on first: the stage measures itself */
   veil.classList.add('on');
+  resetPay();
 }
 
 /* ---- Solana wallets, through the Wallet Standard's two events (as on /swap):
@@ -5877,8 +5813,8 @@ async function payWithWallet(){
   const w=walletPick();
   if(!order||!w)return;
   goBtn.disabled=true;
-  goBtn.innerHTML='<span class="spin"></span> Confirm in '+esc(w.name)+'…';
-  noteEl.textContent='Your wallet shows the transfer: '+order.amountSol+' SOL to '+order.treasury.slice(0,4)+'…'+order.treasury.slice(-4)+'.';
+  goBtn.innerHTML=goText('<span class="spin"></span>','Confirm in '+esc(w.name)+'…');backBtn.hidden=true;
+  setNote('Your wallet shows '+esc(order.amountSol)+' SOL to '+esc(order.treasury.slice(0,4)+'…'+order.treasury.slice(-4)));
   try{
     const acct=await walletAccount(w);
     const bh=await jget('/api/boost/blockhash',8000);
@@ -5889,46 +5825,39 @@ async function payWithWallet(){
     const sig=first&&first.signature?b58enc(first.signature instanceof Uint8Array?first.signature:new Uint8Array(first.signature)):'';
     saveOrder();
     const st=document.getElementById('mstat');
-    if(st)st.innerHTML='<span class="spin"></span>sent — confirming on-chain…'+(sig?'<a href="https://solscan.io/tx/'+esc(sig)+'" target="_blank" rel="noopener">view ↗</a>':'');
-    goBtn.innerHTML=ic('check')+' Sent — confirming…';
-    noteEl.textContent='The bubble turns gold as soon as the payment confirms — usually within a minute.';
+    if(st)st.innerHTML='<span class="spin"></span>Sent, confirming on-chain…'+(sig?'<a href="https://solscan.io/tx/'+esc(sig)+'" target="_blank" rel="noopener">view ↗</a>':'');
+    goBtn.innerHTML=goText(ic('check'),'Sent, confirming…');
+    setNote(orderAd(order)?'It goes live as soon as the payment confirms, usually within a minute.':'The bubble turns gold as soon as the payment confirms, usually within a minute.');
     fetch('/api/boost/sweep').catch(()=>{});
   }catch(e){
     const m=String((e&&e.message)||e||'');
     const cancelled=/reject|denied|cancel|declin/i.test(m)||(e&&e.code===4001);
-    goBtn.disabled=false;
-    goBtn.innerHTML=walletImg(w)+' Pay '+esc(order.amountSol)+' SOL with '+esc(w.name);
-    noteEl.textContent=cancelled
-      ?'Cancelled in your wallet — nothing was sent. Try again, or use one of the other ways above.'
-      :'The wallet did not send it ('+m.slice(0,100)+'). Try again, or use one of the other ways above.';
+    goBtn.disabled=false;backBtn.hidden=false;
+    goBtn.innerHTML=payText(w);
+    setNote(cancelled
+      ?'Cancelled in your wallet, nothing was sent.'
+      :'The wallet did not send it ('+esc(m.slice(0,100))+'). Try again, or send it by hand.');
   }
 }
 
 const orderAd=o=>o&&o.kind==='ad'?ADT.find(a=>a.id===o.tier)||{label:'Ad'}:null;
+const payText=w=>goText(walletImg(w),'Pay with '+esc(w.name),esc(order.amountSol)+' SOL');
+const PHONE=()=>matchMedia('(max-width:819px)').matches;
 function renderPay(o){
   const w=walletPick(),ad=orderAd(o);
-  buying=ad?'ad':'boost';renderKind();
+  buying=ad?'ad':'boost';if(ad)adTier=o.tier;else tier=TIERS.find(t=>t.id===o.tier)||tier;
+  finding=false;renderKind();
+  document.getElementById('bxTk').classList.remove('notr');
+  document.getElementById('bxTk').innerHTML=ad?esc(ad.label)+' · '+esc(String(o.hours))+' hours':'<span>'+esc((TIERS.find(t=>t.id===o.tier)||{}).label||o.tier||'')+'</span> · ×'+esc(String(o.mult||''))+' for '+esc(String(o.hours||''))+' hours';
   /* The exact amount is what identifies this payment, so it has to be trivial
      to copy without transcription errors. */
   payBox.innerHTML=`
-    <div class="bx-sum"><b>${esc(o.amountSol)} SOL</b><span>$${esc(String(o.usd))} · ${ad?esc(ad.label):esc(o.tier||'')+' ×'+esc(String(o.mult||''))} · ${esc(String(o.hours||''))}h</span></div>
-    <div class="bx-alt" style="margin-top:10px">
-      <a href="${esc(o.payUrl)}" id="bxApp">${ic('share')} Open in a wallet app</a>
-    </div>
-    <div class="payrow">
-      <span class="paylab">Or send exactly this</span>
-      <button class="cp" type="button" data-copy="${esc(o.amountSol)}">
-        <span class="amt">${esc(o.amountSol)}</span><span class="unit">SOL</span><span class="cpl">copy</span>
-      </button>
-    </div>
-    <div class="payrow">
-      <span class="paylab">To this wallet</span>
-      <button class="cp" type="button" data-copy="${esc(o.treasury)}">
-        <span class="addr">${esc(o.treasury)}</span><span class="cpl">copy</span>
-      </button>
-    </div>
-    <div class="paystat" id="mstat"><span class="spin"></span>waiting for payment…</div>
-    <div class="payfine">The amount is unique to your order — that is how we know the payment is yours. Send it exactly, from any wallet.</div>`;
+    <div class="payrow"><button class="cp" type="button" data-copy="${esc(o.amountSol)}">
+      <span class="cv"><small>Send exactly</small><span class="amt">${esc(o.amountSol)}</span><span class="unit">SOL</span></span><span class="cpl">Copy</span></button></div>
+    <div class="payrow"><button class="cp" type="button" data-copy="${esc(o.treasury)}">
+      <span class="cv"><small>To this wallet</small><span class="addr">${esc(o.treasury)}</span></span><span class="cpl">Copy</span></button></div>
+    <div class="paystat" id="mstat"><span class="spin"></span>Waiting for your payment…</div>
+    <div class="payfine">Every order has its own amount. That is how we know the payment is yours.</div>`;
   payBox.querySelectorAll('.cp').forEach(el=>el.onclick=async()=>{
     const txt=el.dataset.copy,lab=el.querySelector('.cpl');
     let done=false;
@@ -5943,19 +5872,28 @@ function renderPay(o){
         done=document.execCommand('copy');ta.remove();
       }catch(e2){}
     }
-    lab.textContent=done?'copied':'select it';
+    lab.textContent=done?'Copied':'Select it';
     el.classList.toggle('done',done);
-    setTimeout(()=>{lab.textContent='copy';el.classList.remove('done')},1600);
+    setTimeout(()=>{lab.textContent='Copy';el.classList.remove('done')},1600);
   });
-  document.getElementById('bxApp').addEventListener('click',()=>saveOrder());
   goBtn.disabled=false;
-  goBtn.innerHTML=w?walletImg(w)+' Pay '+esc(o.amountSol)+' SOL with '+esc(w.name):'Open wallet →';
+  /* a computer without a wallet has nothing for a solana: link to open, and the
+     button that opened it did nothing: there the phone scans the code instead */
+  goBtn.innerHTML=w?payText(w):PHONE()?goText(ic('wallet'),'Open my wallet',esc(o.amountSol)+' SOL'):goText(ic('check'),'I sent it, check now');
+  showQr(o);
   const p=o.projection;
-  noteEl.innerHTML=ad?`${esc(ad.label)} for <b>${esc(o.sym||'')}</b>, ${esc(String(o.hours))} hours, ${o.startsAt>Date.now()+6e4?'starting in '+hm(o.startsAt-Date.now()):'starting when the payment lands'}`:p
-    ? `takes <b>${esc(o.sym||'this bubble')}</b> from ×${p.from} to <b style="color:var(--gold)">×${p.to}</b>`
-      +(p.stackedOn?` · stacking on ${p.stackedOn} live boost${p.stackedOn>1?'s':''}`:'')
-      +` · ${o.hours}h, then it decays`
-    : `${esc(o.tier)} ×${o.mult} · ${o.hours}h · $${o.usd} at $${(+o.solPrice||0).toFixed(2)}/SOL`;
+  setNote(ad?(o.startsAt>Date.now()+6e4?'Starts in '+esc(hm(o.startsAt-Date.now())):'Starts when the payment lands'):p&&+p.from>1
+    ? `Takes it from ×${esc(String(p.from))} to <b>×${esc(String(p.to))}</b>`
+    : `$${esc(String(o.usd))} at $${(+o.solPrice||0).toFixed(2)}/SOL`);
+}
+/* the pay link as a code, on a computer: scanned by the wallet on a phone */
+function showQr(o){
+  const box=document.getElementById('stQr');box.hidden=true;
+  if(PHONE()||!/^solana:/.test(o.payUrl||''))return;
+  const draw=()=>{if(order!==o||!window.PBQR)return;
+    try{box.innerHTML='<div class="q">'+PBQR.svg(o.payUrl,'Pay with a phone wallet')+'</div><p>Scan with your phone wallet</p>';box.hidden=false}catch(e){}};
+  if(window.PBQR)return draw();
+  const sc=document.createElement('script');sc.src='/qr.js';sc.onload=draw;document.head.appendChild(sc);
 }
 /* Opening a wallet takes the page away — on mobile the browser may discard it
    entirely. The order lived only in a variable, so a correct payment came back
@@ -5975,10 +5913,11 @@ function loadSaved(){
   }catch(e){return null}
 }
 
+let checkNow=null;
 function startPoll(){
   clearInterval(poll);
   const started=Date.now();
-  poll=setInterval(async()=>{
+  poll=setInterval(checkNow=async()=>{
     if(!order)return clearInterval(poll);
     if(Date.now()-started>31*60000){clearInterval(poll);return}
     try{
@@ -5987,7 +5926,7 @@ function startPoll(){
       if(j.status==='paid'){
         clearInterval(poll);clearSaved();
         const ad=orderAd(order),from=j.boost&&+j.boost.from;
-        if(st)st.innerHTML='<b style="color:var(--gold)">paid '+ic('check')+(ad?' your ad '+(from>Date.now()+6e4?'starts in '+hm(from-Date.now()):'is live'):' your bubble is gold')+'</b>';
+        if(st)st.innerHTML='<b style="color:var(--gold);font-weight:600">'+ic('check')+' Paid: '+(ad?'your ad '+(from>Date.now()+6e4?'starts in '+hm(from-Date.now()):'is live'):'your bubble is gold')+'</b>';
         if(ad){loadAds();setTimeout(closeVeil,3200);return}
         await refresh(false);
         const t=S.tokens.find(x=>(x.addr||x.mint)===order.mint);
@@ -5995,13 +5934,14 @@ function startPoll(){
         setTimeout(closeVeil,1400);
       }else if(j.status==='expired'){
         clearInterval(poll);
-        if(st)st.textContent='order expired — reopen to get a fresh quote';
+        if(st)st.textContent='This order expired. Go back for a fresh amount.';
       }
     }catch(e){/* keep waiting; the chain is the source of truth */}
   },6000);
 }
 const closeVeil=()=>{veil.classList.remove('on');clearInterval(poll);poll=null};
-document.getElementById('mcancel').onclick=closeVeil;
+/* back to the choices; the order stays saved, so a payment already on its way still counts */
+backBtn.onclick=()=>resetPay(true);
 document.getElementById('mclose').onclick=closeVeil;
 veil.querySelector('.bg').onclick=closeVeil;
 document.getElementById('boostTop').onclick=()=>openBoost(S.target||null);
@@ -6029,54 +5969,54 @@ if(window.visualViewport){
    thing, so this is the confirmation that has to arrive before payment, not
    after it. Debounced, and guarded against a slow lookup overwriting a newer
    one when someone pastes twice. */
-const caPre=document.getElementById('mcaPre');
+const caHits=document.getElementById('bxHits');
 let caSeq=0,caTimer=null,caToken=null;
-function clearPreview(){caPre.className='capre';caPre.innerHTML='';caToken=null;
-  prevArt(S.target&&(S.target.mint||S.target.addr)?S.target:null)}
+function clearPreview(){caToken=null;caHits.innerHTML=''}
 function lookupCA(mint){
   clearTimeout(caTimer);
   const seq=++caSeq;
-  caPre.className='capre on load';
-  caPre.innerHTML='<span class="av">…</span><div class="who"><b>checking…</b><span>looking this address up</span></div>';
-  caMsg.textContent='';caMsg.className='camsg';
+  caMsg.textContent='Looking it up…';caMsg.className='camsg';
   caTimer=setTimeout(async()=>{
     try{
       const j=await jget('/api/token?mint='+encodeURIComponent(mint),9000);
       if(seq!==caSeq)return;                       // a newer paste already won
       if(!j.ok||!j.token)throw new Error(j.error||'not found');
-      const t=j.token;caToken=t;prevArt(t);
-      const av=t.img
-        ? `<img src="${esc(t.img)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'av',textContent:'${esc((t.sym||'?')[0])}'}))">`
-        : `<span class="av" style="background:hsl(${hue(t.sym||'?')},45%,55%)">${esc((t.sym||'?')[0])}</span>`;
-      caPre.className='capre on';
-      caPre.innerHTML=`${av}<div class="who"><b>${esc(t.sym)}</b>
-        <span>${esc(t.name)} · ${fmtUsd(t.mcap)} · ${t.grad?'graduated':'bonding'}</span></div>`;
-      document.getElementById('mtk').textContent=t.sym;
-      if(!order)renderSummary();
+      caToken=j.token;caMsg.textContent='';finding=false;
+      if(!order)renderTiers();
     }catch(e){
       if(seq!==caSeq)return;
       clearPreview();
       caMsg.textContent=/404|not found|no token/i.test(e.message)
-        ? 'no token found with that address'
-        : 'could not check that address — you can still continue';
+        ? 'No coin found with that address'
+        : 'Could not check that address. You can still continue.';
       caMsg.className='camsg bad';
     }
   },350);
 }
+/* a ticker finds coins already loaded; anything else needs its address */
+function tickerHits(q){
+  q=q.replace(/^\$/,'').toLowerCase();
+  const L=S.tokens.filter(t=>(t.mint||t.addr)&&((t.sym||'').toLowerCase().startsWith(q)||(t.name||'').toLowerCase().includes(q))).slice(0,5);
+  caHits.innerHTML=L.map(t=>`<button type="button" data-id="${esc(t.mint||t.addr)}">${tokAv(t)}${esc(t.sym)}</button>`).join('');
+  return L.length;
+}
+caHits.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  const t=S.tokens.find(x=>(x.mint||x.addr)===b.dataset.id);if(!t)return;
+  S.target=t;caInput.value='';caMsg.textContent='';clearPreview();finding=false;renderTiers()});
 caInput.addEventListener('focus',()=>{
   /* wait for the keyboard animation, then make sure the field is in view */
   setTimeout(()=>caInput.scrollIntoView({block:'center',behavior:'smooth'}),320);
 });
 caInput.addEventListener('input',()=>{
   const v=caInput.value.trim();
-  caMsg.className='camsg';
-  if(!v){clearPreview();caMsg.textContent=S.target?'':'paste a contract address, or tap a bubble';return}
-  if(!CA_RE.test(v)){clearPreview();caMsg.textContent='that does not look like a contract address';caMsg.className='camsg bad';return}
-  /* say out loud that the pasted address now wins over the selected bubble,
-     so nobody pays expecting the token whose name is still in the header */
-  document.getElementById('mtk').textContent='pasted contract';
-  caToken=null;if(!order)renderSummary();
-  lookupCA(v);
+  caSeq++;clearTimeout(caTimer);clearPreview();finding=true;
+  caMsg.textContent='';caMsg.className='camsg';
+  /* a typed address wins over the bubble that was tapped, and the header stops
+     naming that one at once: nobody pays expecting the token still written there */
+  if(CA_RE.test(v))lookupCA(v);
+  else if(v&&v.length<25){if(!tickerHits(v)&&v.length>1)caMsg.textContent='Not on this tab. Paste its contract address.'}
+  else if(v){caMsg.textContent='That does not look like a contract address';caMsg.className='camsg bad'}
+  if(!order){renderKind();renderSummary()}
 });
 
 goBtn.onclick=async()=>{
@@ -6084,6 +6024,11 @@ goBtn.onclick=async()=>{
     /* the order exists: pay it — in one click with a wallet on this page,
        else through the wallet app the Solana Pay link opens */
     if(walletPick())return payWithWallet();
+    if(!PHONE()){
+      goBtn.disabled=true;fetch('/api/boost/sweep').catch(()=>{}).then(()=>checkNow&&checkNow());
+      setTimeout(()=>{if(order){goBtn.disabled=false;const st=document.getElementById('mstat');if(st&&st.querySelector('.spin'))setNote('Not here yet. A payment usually shows within a minute.')}},4000);
+      return;
+    }
     if(order.payUrl){saveOrder();location.href=order.payUrl}
     return;
   }
@@ -6093,14 +6038,14 @@ goBtn.onclick=async()=>{
   const t=S.target;
   const mint=typed||(t&&(t.mint||t.addr));
   if(!mint){
-    caMsg.textContent='tap a bubble on the map, or paste a contract address';
-    caMsg.className='camsg bad';caInput.focus();return;
+    caMsg.textContent='Tap a bubble on the map, or paste a contract address';
+    caMsg.className='camsg bad';finding=true;renderKind();caInput.focus();return;
   }
   if(typed&&!CA_RE.test(typed)){
-    caMsg.textContent='that does not look like a contract address';
+    caMsg.textContent=caHits.children.length?'Pick one of these':'That does not look like a contract address';
     caMsg.className='camsg bad';return;
   }
-  goBtn.disabled=true;goBtn.innerHTML='<span class="spin"></span> Getting your amount…';
+  goBtn.disabled=true;goBtn.innerHTML=goText('<span class="spin"></span>','Getting your amount…');
   try{
     const r=await fetch('/api/boost/order',{method:'POST',
       headers:{'content-type':'application/json'},
@@ -6110,8 +6055,7 @@ goBtn.onclick=async()=>{
     order=j.order;orderToken=j.token;saveOrder();
     /* a pasted contract may name a token that was never on screen — show which
        one is actually being bought */
-    if(order.sym)document.getElementById('mtk').textContent=order.sym;
-    caMsg.textContent='';caInput.style.display='none';
+    caMsg.textContent='';
     renderPay(order);startPoll();
     /* one click: with a wallet on the page, ask it straight away */
     if(walletPick())payWithWallet();
@@ -6142,8 +6086,7 @@ async function resumePendingOrder(){
     }
     if(j.status==='expired'){clearSaved();return}
     /* still unpaid — show it again so they can finish or see why */
-    document.getElementById('mtk').textContent=order.sym||'your bubble';
-    veil.classList.add('on');
+    stageKey='';veil.classList.add('on');
     renderPay(order);
     startPoll();
   }catch(e){/* offline; the saved order survives for next time */}
@@ -6696,7 +6639,7 @@ function tapbar(){
     ?`<div class="row">${av}<b>$${esc(t.sym)}</b><span class="cnt">${ic('tap')} ${nf0(t.taps)}</span>${badge}${rv?`<span class="dim">#${rv.rank} · ${rv.gap} ${rv.ahead?'ahead of':'behind'} $${esc(rv.o.sym)}</span>`:''}
         <button type="button" data-boost="1" title="While a token is boosted, every tap for it counts double">${ic('bolt')}${tapX2(t)?'×2 on':'×2 taps'}</button><button type="button" data-tshare="1">share</button><button type="button" data-card="1">details</button>${msg}</div>`
       +(rg?`<div class="rung" title="${nf0(rg.to-t.taps)} to ${nf0(rg.to)} taps"><i style="width:${(rg.p*100).toFixed(1)}%"></i><span>${nf0(Math.ceil(rg.to-t.taps))} to ${nf0(rg.to)}</span></div>`:'')
-      +(pz?`<div class="row pz">${ic(pz.i)}<span>${esc(pz.s)}</span>${prizeBtn(pz)?`<button type="button" class="go" data-prize="${pz.act}">${esc(prizeBtn(pz))}</button>`:''}</div>`:'')
+      +(pz?`<div class="row pz">${ic(pz.i)}<span>${esc(pz.s)}</span>${prizeBtn(pz)?`<button type="button" class="${pz.act==='bot'?'full':'go'}" data-prize="${pz.act}">${esc(prizeBtn(pz))}</button>`:''}</div>`:'')
     :`<div class="row"><b>${n?'Tap a bubble.':'The arena is empty.'}</b><span class="dim">${n?'The most taps in the round win a free ad slot.':'Add the first token and start tapping.'}</span>${msg}</div>`;
   /* An empty arena is a blank map, and a blank map reads as a broken one. Offer
      what is trending right now, one tap each, beside the box for any address. */
@@ -6705,7 +6648,7 @@ function tapbar(){
     ?`<div class="row"><span class="dim">trending now:</span>${seeds.map(x=>`<button type="button" data-seed="${esc(x.key)}" ${TAP.busy?'disabled':''}>+ $${esc(x.sym)}</button>`).join('')}</div>`
     :'';
   const add=(TAP.addOpen||!n)
-    ?`<div class="row"><input id="tapCa" placeholder="paste a contract address — any chain" autocomplete="off" spellcheck="false"><button type="button" class="go" data-add="1" ${TAP.busy?'disabled':''}>${TAP.busy?'adding…':'add to the arena'}</button></div>`
+    ?`<div class="row"><input id="tapCa" placeholder="paste a contract address — any chain" autocomplete="off" spellcheck="false"><button type="button" class="full" data-add="1" ${TAP.busy?'disabled':''}>${TAP.busy?'adding…':'add to the arena'}</button></div>`
     :'';
   const meRow=`<div class="row foot">${n?`<button type="button" class="full" data-feed="1">${ic('tap')} Full screen</button>`:''}${TAP.addOpen||!n?'':'<button type="button" data-open="1">+ add a token</button>'}${m?`<span class="who" title="${esc(m.name)}: a name made for this browser">${esc(m.name)} · Level ${m.level}${m.streak>1?' · '+ic('flame')+m.streak:''}</span>`:''}${left?`<span class="dim">round ends in ${left}</span>`:''}</div>`;
   el.innerHTML=sel+seedRow+add+meRow+evLine;

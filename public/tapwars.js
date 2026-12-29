@@ -43,8 +43,9 @@
 #tapFeed .tfT{font-size:17px;font-weight:600}#tapFeed .tfT span{color:var(--dim);font-weight:500}
 #tapFeed .tfTo{font-size:12.5px;color:#ffcf6b;font-weight:600;min-height:16px}
 #tapFeed .tfPz{display:flex;align-items:center;gap:7px;max-width:min(330px,82vw);padding:6px 7px 6px 11px;border-radius:14px;background:rgba(255,255,255,.07);font-size:12px;line-height:1.35;text-align:left}
-#tapFeed .tfPz:empty{display:none}#tapFeed .tfPz .ic{flex:0 0 auto;color:var(--gold)}
-#tapFeed .tfPz button{flex:0 0 auto;height:30px;padding:0 11px;border:0;border-radius:10px;background:var(--gold);color:#2b1c00;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
+#tapFeed .tfPz:empty{display:none}#tapFeed .tfPz button[data-act=bot]{background:var(--mint);color:var(--mint-i);box-shadow:inset 0 -2px 0 var(--mint-e)}#tapFeed .tfPz .ic{flex:0 0 auto;color:var(--gold)}
+#tapFeed .tfPz button:not([data-act=bot]){background:var(--gold);color:var(--gold-i);box-shadow:inset 0 -2px 0 var(--gold-e)}
+#tapFeed .tfPz button{flex:0 0 auto;height:30px;padding:0 11px;border:0;border-radius:10px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
 #tapFeed .tfP{overflow:hidden}#tapFeed .tfP.pz .tfB{width:min(52vw,27vh,250px)}#tapFeed .tfP.pz .tfTo:empty,#tapFeed .tfP.pz .tfTopT{display:none}
 @media (max-height:700px){#tapFeed .tfP.pz .tfB{width:min(46vw,23vh)}#tapFeed .tfP.pz .tfN{margin-top:8px;font-size:32px}}
 #tapFeed .tfVs{width:min(280px,66vw);font-size:12px}
@@ -55,7 +56,7 @@
 #tapFeed .tfAct{position:absolute;right:8px;bottom:14px;display:flex;flex-direction:column;gap:12px}
 #tapFeed .tfAct button{width:52px;background:none;border:0;padding:0;color:var(--ink);font:500 10.5px/1.2 inherit;font-family:inherit;font-size:10.5px;cursor:pointer}
 #tapFeed .tfAct i{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 3px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid var(--line);font-style:normal}
-#tapFeed .tfAct .g i{background:linear-gradient(180deg,#ffdb70,#f5ae1c);color:#2b1c00;border:0;font-weight:700;font-size:15px}
+#tapFeed .tfAct .g i{background:var(--gold);color:var(--gold-i);border:0;box-shadow:inset 0 -3px 0 var(--gold-e);font-weight:700;font-size:15px}
 #tapFeed .tfAct .ic{width:19px;height:19px}
 #tapFeed .tfMe{position:relative;z-index:3;padding:8px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);background:rgba(10,12,18,.9);font-size:12px}
 #tapFeed .tfMe .lv{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:linear-gradient(160deg,var(--mint),#0c8f57);color:#03150d}
@@ -64,7 +65,7 @@
 #tapFeed .tfMe .st{flex:0 0 auto;display:flex;align-items:center;gap:3px;font-weight:700;font-size:15px;color:#ff9a3c}#tapFeed .tfMe .st.off{color:var(--dim)}
 #tapFeed .tfEv{position:relative;z-index:3;height:20px;padding:0 14px;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}#tapFeed .tfEv b{color:var(--ink);font-weight:600}
 #tapFeed .tfAdd input{width:min(300px,72vw);height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit;font-family:inherit;font-size:16px;padding:0 14px;box-sizing:border-box;user-select:text;-webkit-user-select:text}
-#tapFeed .tfAdd .go{height:44px;padding:0 22px;border:0;border-radius:12px;background:var(--mint);color:#03150d;font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}
+#tapFeed .tfAdd .go{height:44px;padding:0 22px;border:0;border-radius:14px;background:var(--mint);color:var(--mint-i);box-shadow:inset 0 -3px 0 var(--mint-e);font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}
 #tapFeed .tfAdd p{margin:0;color:var(--dim);font-size:13px;max-width:290px;line-height:1.45}#tapFeed .tfAdd a{color:var(--mint2)}
 #tapFeed .tfFx{position:absolute;inset:0;z-index:2;pointer-events:none;width:100%;height:100%}
 #tapFeed .tfHint{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;color:var(--dim)}

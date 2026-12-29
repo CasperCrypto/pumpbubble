@@ -67,15 +67,15 @@ const STYLE = `:root{--bg:#070910;--ink:#eef2f8;--dim:#8a93a6;--line:rgba(255,25
 a{color:var(--mint2)}.wrap{max-width:1080px;margin:0 auto;padding:0 16px 80px}
 header{padding:26px 0 6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mark{width:26px;height:26px;border-radius:50%;display:block;background:#000;box-shadow:0 0 22px rgba(40,224,140,.45)}
-.wordmark{font-weight:900;font-size:19px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
-nav{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:700}nav a{color:var(--dim);text-decoration:none}nav a:hover,nav a.on{color:var(--ink)}
-h1{font-size:clamp(26px,4.6vw,40px);line-height:1.12;letter-spacing:-.03em;margin:18px 0 10px;font-weight:900}
-h2{font-size:21px;font-weight:900;letter-spacing:-.02em;margin:40px 0 10px}h3{font-size:16px;font-weight:800;margin:20px 0 4px}
+.wordmark{font-weight:700;font-size:19px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+nav{margin-left:auto;display:flex;gap:14px;flex-wrap:wrap;font-size:13px;font-weight:600}nav a{color:var(--dim);text-decoration:none}nav a:hover,nav a.on{color:var(--ink)}
+h1{font-size:clamp(26px,4.6vw,40px);line-height:1.12;letter-spacing:-.03em;margin:18px 0 10px;font-weight:700}
+h2{font-size:21px;font-weight:700;letter-spacing:-.02em;margin:40px 0 10px}h3{font-size:16px;font-weight:600;margin:20px 0 4px}
 p{max-width:72ch}.lede{font-size:17px;color:#c9d1de}.muted,.updated{color:var(--dim)}.updated{font-size:12px}
-.cta{display:inline-block;margin:14px 0 4px;padding:11px 18px;border-radius:999px;background:var(--mint);color:#04140b;font-weight:900;text-decoration:none}
+.cta{display:inline-block;margin:14px 0 4px;padding:12px 20px 14px;border-radius:14px;background:#28e08c;color:#04170d;box-shadow:inset 0 -3px 0 #129a5b;font-weight:700;text-decoration:none}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:22px 0}
 .stat{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:rgba(255,255,255,.03)}
-.stat b{display:block;font-size:22px;font-weight:900;letter-spacing:-.02em}.stat>span{font-size:12px;color:var(--dim)}
+.stat b{display:block;font-size:22px;font-weight:700;letter-spacing:-.02em}.stat>span{font-size:12px;color:var(--dim)}
 .tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px;margin-top:12px}
 table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:9px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.06);white-space:nowrap}

@@ -450,8 +450,7 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   under its window), every window as a pill with the selected one lit (`winsFor()` — the asset
   class's own windows, `winsShown()` falling back to 24h/7d/30d for venues that publish nothing
   shorter), then Mcap / Liquidity / Vol 24h and a "boosted · paid, not mcap" line. The boost
-  window's size preview draws **the token's own picture**, today's and then gold and grown
-  (`prevArt()`, our `/api/img` proxy URLs only, never a raw link), with the multiplier as a badge.
+  window draws **the token's own picture** (our `/api/img` proxy URLs only, never a raw link; the stage below since 2026-12-29).
 - **The page speaks Chinese** (2026-12-07, asked as "we should be also in Chinese"). Simplified
   Chinese for the map and `/swap`: `public/js/i18n.js` (the engine) + `public/js/zh.js` (the
   dictionary, **generated** by `scripts/zh-dict.py` — edit that, then run it). A loader at the top of
@@ -477,10 +476,25 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   stay where they belong: Telegram messages and the ready-made X post text. `swap.html` carries the
   few icons it uses.
 - **The boost sheet's pay bar is sticky** (2026-12-10, asked as "on mobile, boost button is
-  hidden"). The sheet is ~810px tall, so BOOST sat below the fold — y=770 on a 375×667 screen and
-  under Safari's toolbars on every iPhone — and read as missing. `.bx .mbtns` pins Cancel / Boost
-  to the sheet's bottom edge over a fade; the tiers scroll behind it. Check the pay button at
+  hidden"). The sheet was ~810px tall, so BOOST sat below the fold — y=770 on a 375×667 screen and
+  under Safari's toolbars on every iPhone — and read as missing. `.mbtns` pins the button
+  to the sheet's bottom edge. Check the pay button at
   390×664 (an iPhone's visible height in Safari), not only 390×844.
+- **Windows and buttons were redrawn** (2026-12-29, asked as "you didn't make a new design for these boost windows, buttons,
+  colours"). *One family of buttons* (the rules sit under that name in index.html's styles): a flat fill with a darker lower
+  edge that goes in when pressed, sentence case, no gradient, no glow. **Gold is only something you pay us for** (Boost, an ad,
+  a rank), **mint is a trade or something free**, everything else is a plain key (`--key`), and the open tab is the one light
+  pill. Share top 10 was gold and is a key now. The same fills are on /swap, /board, /partners, /launch, the SEO, share and
+  token pages, whose 800/900 weights went down a step too.
+  *The boost window fits one screen*: a stage, the coin, three sizes as rows, one button with the price in it. The stage
+  (`stage()`) is not decoration: it draws the coin among the bubbles on the map now, at their own sizes and by the map's own
+  rule (`growth()` = 1 + 0.6 × (mult − 1), floored at the 40th percentile), with a dashed ring for its size today; for an ad it
+  draws the strip or the line under a buy alert, with grey bars for what the group's own alert says. Beside the choices on a
+  computer, above them on a phone. A ticker typed there finds coins already loaded; anything else needs its address.
+  *Paying on a computer without a wallet was a dead button* ("Open wallet" followed a `solana:` link nothing there can open):
+  the stage turns into a **QR code** (`public/qr.js`, our own encoder, loaded on the first order, read back by ZXing and OpenCV,
+  pinned by `scripts/qr.test.mjs`) and the button checks for the payment. Check 1440×900, 390×664, 360×640 and Chinese:
+  nothing in it may scroll at those sizes, the ad with no coin picked included.
 - **The top bar's BOOST is never cut** (2026-12-10, "the boost button is cut on my mobile
   browser"). The phone bar's widths were tuned in Chromium, and the row ran past the edge at 344px
   (Samsung) by 3px, and by ~57px with a phone's larger system text — the root clips sideways

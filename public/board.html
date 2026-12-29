@@ -26,14 +26,14 @@ a{color:var(--mint2)}
 header{padding:30px 0 8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mark{width:26px;height:26px;border-radius:50%;display:block;object-fit:cover;background:#000;
   box-shadow:0 0 22px rgba(40,224,140,.45)}
-.wordmark{font-weight:900;font-size:19px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
+.wordmark{font-weight:700;font-size:19px;letter-spacing:-.02em;text-decoration:none;color:var(--ink)}
 .wordmark i{font-style:normal;color:var(--dim)}
-nav{margin-left:auto;display:flex;gap:16px;font-size:13.5px;font-weight:700}
+nav{margin-left:auto;display:flex;gap:16px;font-size:13.5px;font-weight:600}
 nav a{color:var(--dim);text-decoration:none}
 nav a:hover{color:var(--ink)}
-h1{font-size:clamp(27px,4.6vw,40px);line-height:1.12;letter-spacing:-.03em;margin:16px 0 10px;font-weight:900}
-h2{font-size:20px;font-weight:900;margin:40px 0 10px;letter-spacing:-.02em}
-h3{font-size:15.5px;font-weight:800;margin:20px 0 4px}
+h1{font-size:clamp(27px,4.6vw,40px);line-height:1.12;letter-spacing:-.03em;margin:16px 0 10px;font-weight:700}
+h2{font-size:20px;font-weight:700;margin:40px 0 10px;letter-spacing:-.02em}
+h3{font-size:15.5px;font-weight:600;margin:20px 0 4px}
 p{max-width:70ch}
 .lede{font-size:17px;color:var(--dim)}
 .muted{color:var(--dim)}
@@ -42,12 +42,12 @@ p{max-width:70ch}
   background:linear-gradient(180deg,rgba(255,201,60,.09),rgba(255,201,60,.02))}
 .claim input{flex:1;min-width:180px;background:rgba(0,0,0,.3);border:1px solid var(--line);
   color:var(--ink);border-radius:11px;padding:11px 13px;
-  font:700 13px ui-monospace,Menlo,monospace;outline:none}
+  font:600 13px ui-monospace,Menlo,monospace;outline:none}
 .claim input:focus{border-color:rgba(255,201,60,.6)}
 .claim input.amt{max-width:130px;flex:0 0 auto}
-button{background:linear-gradient(180deg,#ffe07a,var(--gold) 60%,#e6a400);color:#2b1c00;
-  border:0;border-radius:11px;padding:11px 18px;font:900 13.5px ui-sans-serif,sans-serif;cursor:pointer}
-button:active{transform:scale(.98)}
+button{background:var(--gold);color:#2a1b00;box-shadow:inset 0 -3px 0 #c28c08;
+  border:0;border-radius:13px;padding:12px 18px 14px;font:700 13.5px ui-sans-serif,sans-serif;cursor:pointer}
+button:active{transform:translateY(2px);box-shadow:inset 0 -1px 0 rgba(0,0,0,.28)}
 button:disabled{opacity:.55;cursor:default}
 ol.board{list-style:none;padding:0;margin:16px 0 0}
 li.rank{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;
@@ -55,14 +55,14 @@ li.rank{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px
 li.rank.r1{border-color:rgba(255,201,60,.5);
   background:linear-gradient(180deg,rgba(255,201,60,.12),rgba(255,201,60,.03));
   box-shadow:0 0 26px rgba(255,201,60,.12)}
-li.rank .n{font-weight:900;font-size:15px;color:var(--dim);min-width:34px}
+li.rank .n{font-weight:700;font-size:15px;color:var(--dim);min-width:34px}
 li.rank.r1 .n{color:var(--gold)}
 li.rank .av{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:0 0 auto;
-  display:grid;place-items:center;font-weight:900;background:#2a3140;color:#08110c}
+  display:grid;place-items:center;font-weight:700;background:#2a3140;color:#08110c}
 li.rank .who{flex:1;min-width:120px;display:flex;flex-direction:column}
-li.rank .who b{font-size:14.5px;font-weight:900}
+li.rank .who b{font-size:14.5px;font-weight:700}
 li.rank .who small{color:var(--dim);font-size:11.5px}
-li.rank .amt{font-weight:900;font-variant-numeric:tabular-nums;font-size:15px}
+li.rank .amt{font-weight:700;font-variant-numeric:tabular-nums;font-size:15px}
 li.rank.r1 .amt{color:var(--gold)}
 li.rank .meta{color:var(--dim);font-size:11.5px;min-width:110px}
 li.rank button.take{background:var(--glass2);color:var(--ink);border:1px solid var(--line);
