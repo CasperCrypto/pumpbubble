@@ -1,24 +1,31 @@
 /* ==========================================================================
    pumpbubble.fun — Tap wars
 
-   A tab where any community can put its token and tap it. Taps are the
-   only measure on the tab: a bubble's size is how many taps it holds, and
-   the rewards are decided by rank, not by money —
+   A tab where any community can put its token and tap it. The only measure is
+   how many taps a token got in this round, and a round is a day: at 18:00 UTC
+   everyone starts again from nothing.
 
-     - the top GOLD_SLOTS tokens holding at least GOLD_MIN taps wear a small
-       gold shell on every tab of the map (the "mini golden bubble"), and
-     - the next AD_SLOTS tokens holding at least AD_MIN taps take the open
-       slots in the ad rail, free.
+   What the taps win (rules of 2026-12-29):
 
-   Thresholds are floors, ranks decide: a token that passes one is
-   eligible, and whoever holds more taps holds the slot. Being out-tapped
-   takes it away, and a flip is recorded so the tab (and later the buybot)
-   can say who took what from whom.
+     - GOLD_MIN taps from GOLD_PEOPLE people: the mini golden bubble on every
+       tab of the map, for three hours, once a round;
+     - AD_MIN taps from AD_PEOPLE people: a slot in the ad rail, the same way;
+     - the most taps of the round: a rail slot for the whole of the next one.
 
-   Taps decay — a score halves every HALF_LIFE — for the same reason boosts
-   do: staying on top has to cost effort now, not effort once. A community
-   that tapped to gold on Monday and went quiet is below the floor by
-   Wednesday, and the slot is open again.
+   **Only for tokens that give something back** — their group runs the free buy
+   bot, or they bought a boost or an ad in the last week. Anybody may tap and
+   lead the board; a prize that is not theirs yet is shown locked, with the way
+   to open it. Until then a token held its taps for days (they only halved) and
+   anybody could win: on 2026-12-29 one that had never used the bot made 52,924
+   taps from 48 addresses in eighty minutes and had days of gold coming, which is
+   more than the $9 boost sells.
+
+   Three hours and not days for the same reason: a free prize is a taste of what
+   is for sale, not a replacement for it.
+
+   Ranks still decide: with more winners than slots, whoever has more taps holds
+   the slot, and a flip is recorded so the tab and the bot can say who took what
+   from whom.
 
    Everything here is a plain class over a plain object so it runs the same
    in the Node dev server (one instance in memory) and in production, where
@@ -36,9 +43,13 @@
    proxies, which costs money, which is roughly the price of the ad.
    ========================================================================== */
 
-export const HALF_LIFE_MS = 24 * 36e5;   // a score halves in a day
-export const AD_MIN = 1000;              // taps held to be eligible for a rail slot
-export const GOLD_MIN = 5000;            // taps held to be eligible for gold
+export const AD_MIN = 1000;              // taps in the round for a rail slot
+export const GOLD_MIN = 5000;            // …and for gold
+/* addresses, because one address's day is 1,500 taps: a slot one person can win
+   in three minutes is not a community's */
+export const AD_PEOPLE = 3;
+export const GOLD_PEOPLE = 10;
+export const PRIZE_MS = 3 * 36e5;        // how long a prize lasts, once a round
 export const AD_SLOTS = 2;               // rail slots taps can win (sold ads always come first)
 export const GOLD_SLOTS = 3;             // mini golden bubbles at once
 /* A tap-won gold is a small one: the "paid size" it counts for is twelve
@@ -46,25 +57,23 @@ export const GOLD_SLOTS = 3;             // mini golden bubbles at once
    It goes through the same bonus curve and the same 25% gold-share guard as
    money does, so the tab cannot oversell the map either. */
 export const GOLD_USD = 12;
-/* A slot, once won, is kept down to nine tenths of its floor. Without this a
-   community that reached exactly 1,000 lost the slot two minutes later to
-   decay, got it back on the next tap, and the event feed read as a stutter.
-   Being out-tapped still takes it at any count. */
-export const KEEP = 0.9;
+/* Who may win. A group counts when it has a few people in it (the operator sets
+   the number in the console), or anyone could make an empty one for the prize. */
+export const MIN_MEMBERS = 30;
+export const SUPPORT_MS = 26 * 36e5;     // the bot was seen in the group this recently (it is read hourly)
+export const PAID_MS = 7 * 864e5;        // what a purchase opens the prizes for
 
 export const TAP_MAX_PER_REQ = 50;       // one batch from the page
 export const IP_PER_10S = 100;           // ten a second, a fast thumb
 export const IP_PER_DAY = 1500;          // one address's whole day
 export const ADD_PER_IP_DAY = 5;
 export const MAX_TOKENS = 150;
-export const PRUNE_IDLE_MS = 48 * 36e5;  // untapped this long and near zero → gone when full
-export const PRUNE_SCORE = 25;
+export const PRUNE_IDLE_MS = 48 * 36e5;  // untapped this long → gone when full
 export const MAX_EVENTS = 40;
 /* A token whose group runs @pumpbubblebot (or was launched with the Launch
-   Kit) enters the arena with 101 free taps — a tenth of a free rail slot, so
-   the community has to tap for the rest. It is the reason to install the bot
-   (it replaced the hour of welcome gold on 2026-12-10, the operator's call),
-   and it decays like any tap. Once per token. */
+   Kit) starts with 101 free taps in the round it arrives in — a tenth of a free
+   rail slot, so the community has to tap for the rest (it replaced the hour of
+   welcome gold on 2026-12-10, the operator's call). Once per token. */
 export const BOT_BONUS = 101;
 
 /* The game on top of the counter (2026-12-23). The first prize was 1,000 taps
@@ -90,7 +99,7 @@ export const LEVEL_NAMES = ['Droplet', 'Bubble', 'Popper', 'Splasher', 'Foamer',
 export const BONUS_IP_DAY = 300;
 export const RUNGS = [25, 50, 100, 250, 500, 1000, 2500, 5000];
 export const MAX_PLAYERS = 4000;
-export const HOME_MS = 3 * 864e5;        // a group's token keeps its place this long after its group was last seen
+export const HOME_MS = 3 * 864e5;        // a group's token keeps its seat this long after its group was last seen
 const PID = /^[0-9a-f]{16}$/;
 const PASS_GAP = 10 * 60_000;
 
@@ -104,13 +113,6 @@ const WHO = ['Otter', 'Panda', 'Fox', 'Koala', 'Shark', 'Goose', 'Frog', 'Tiger'
 /* some tickers carry their own dollar sign, and the page writes one in front */
 const symOf = v => String(v || '').replace(/^\$+/, '').slice(0, 12) || '?';
 export const nameOf = pid => { const h = hash('n' + pid); return ADJ[h % ADJ.length] + ' ' + WHO[(h >>> 8) % WHO.length] + ' ' + (10 + (h >>> 16) % 90); };
-
-/* What a score written at `since` is worth at `now`. */
-export function decayed(score, since, now) {
-  if (!(score > 0)) return 0;
-  const dt = Math.max(0, now - since);
-  return score * Math.pow(0.5, dt / HALF_LIFE_MS);
-}
 
 const KEY_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$|^0x[0-9a-f]{40}$/;
 
@@ -130,6 +132,13 @@ export class Arena {
     this.ips = s.ips && typeof s.ips === 'object' ? s.ips : {};
     /* who held what at the last look, so a change can be named */
     this.held = s.held && typeof s.held === 'object' ? s.held : { gold: [], ad: [] };
+    /* who gives something back: bot  key → [seen at, members or null] · paid  key → until */
+    this.sup = s.sup && typeof s.sup === 'object' ? { bot: s.sup.bot || {}, paid: s.sup.paid || {} } : { bot: {}, paid: {} };
+    /* saved before that was kept: the groups' coins carried the hour their group was seen */
+    if (s.v !== 2) for (const [k, t] of Object.entries(this.tokens)) if (t.home) this.sup.bot[k] = [t.home, null];
+    /* The round these rules arrived in is finished as it was promised: whoever
+       held a prize then keeps it until that round ends. */
+    this.free = s.v === 2 ? (Number.isFinite(s.free) ? s.free : null) : this.round;
     this.updatedAt = +s.updatedAt || 0;
     this.cfg = s.cfg && typeof s.cfg === 'object' ? s.cfg : { idleHours: 24 };
   }
@@ -138,7 +147,7 @@ export class Arena {
 
   /* the players are saved apart (`players`), so neither value carries the other */
   toJSON() {
-    return { round: this.round, crown: this.crown, last: this.last, tokens: this.tokens, events: this.events, ips: this.ips, held: this.held, updatedAt: this.updatedAt, cfg: this.cfg };
+    return { round: this.round, crown: this.crown, last: this.last, tokens: this.tokens, events: this.events, ips: this.ips, held: this.held, sup: this.sup, v: 2, free: this.free, updatedAt: this.updatedAt, cfg: this.cfg };
   }
 
   /* -------------------------------------------------------------- limits */
@@ -163,7 +172,8 @@ export class Arena {
     if (!KEY_RE.test(key)) return { ok: false, error: 'not a token address' };
 
     const have = this.tokens[key];
-    if (have) return { ok: true, key, row: this._row(have, now), existed: true };
+    /* a group's own seat, empty until now: somebody put it on the board */
+    if (have) { if (this._quiet(have, now)) { have.added = now; have.seat = 0; } return { ok: true, key, row: this._row(have, now), existed: true }; }
 
     const r = this._ip(String(ip || 'local'), now);
     if (r.adds >= ADD_PER_IP_DAY) return { ok: false, error: 'that is enough new tokens from one address for today' };
@@ -184,8 +194,7 @@ export class Arena {
       img: typeof tok.img === 'string' ? tok.img.slice(0, 400) : '',
       mcap: +tok.mcap || 0,
       added: now,
-      score: 0, since: now, total: 0, lastTap: 0,
-      goldSince: 0, adSince: 0,
+      total: 0, lastTap: 0, goldSince: 0, adSince: 0,
     };
     this.updatedAt = now;
     return { ok: true, key, row: this._row(this.tokens[key], now), existed: false };
@@ -205,14 +214,14 @@ export class Arena {
         chain: String(tok.chain || (tok.mint ? 'solana' : '')),
         sym: symOf(tok.sym), name: String(tok.name || tok.sym || '').slice(0, 48),
         img: typeof tok.img === 'string' ? tok.img.slice(0, 400) : '', mcap: +tok.mcap || 0,
-        added: now, score: 0, since: now, total: 0, lastTap: 0, goldSince: 0, adSince: 0,
+        added: now, total: 0, lastTap: 0, goldSince: 0, adSince: 0,
       };
     }
     const t = this.tokens[key];
     if (t.bonus) return { ok: true, key, granted: 0, already: true };
     const give = Math.max(0, Math.min(5000, Math.floor(+n || 0)));
-    t.score = decayed(t.score, t.since, now) + give;
-    t.since = now;
+    this._round(now); this._seat(t);
+    t.rn += give;
     t.lastTap = now;
     t.bonus = give;
     this.updatedAt = now;
@@ -222,7 +231,7 @@ export class Arena {
   /* The tokens of the groups that run the bot always have a place: their link
      used to open an arena their token had left after one quiet day. `keys` are
      refreshed, `toks` (resolved, never typed) are added; answers who is missing. */
-  home({ keys = [], toks = [] } = {}, now = Date.now()) {
+  home({ keys = null, toks = [], paid = null } = {}, now = Date.now()) {
     for (const tok of toks) {
       const key = String((tok && (tok.addr || tok.mint)) || '');
       if (!KEY_RE.test(key) || this.tokens[key]) continue;
@@ -232,22 +241,49 @@ export class Arena {
         key, mint: String(tok.mint || ''), addr: String(tok.addr || ''), chain: String(tok.chain || (tok.mint ? 'solana' : '')),
         sym: symOf(tok.sym), name: String(tok.name || tok.sym || '').slice(0, 48),
         img: typeof tok.img === 'string' ? tok.img.slice(0, 400) : '', mcap: +tok.mcap || 0,
-        added: now, score: 0, since: now, total: 0, lastTap: 0, goldSince: 0, adSince: 0, home: now,
+        added: now, total: 0, lastTap: 0, goldSince: 0, adSince: 0, seat: 1,
       };
     }
+    /* `keys`: a key, or [key, members] once its group has been counted */
     const missing = [];
-    for (const k of keys) { const t = this.tokens[String(k)]; if (t) t.home = now; else if (KEY_RE.test(String(k))) missing.push(String(k)); }
+    for (const x of keys || []) {
+      const [k, m] = Array.isArray(x) ? [String(x[0]), x[1]] : [String(x), null];
+      if (!KEY_RE.test(k)) continue;
+      const was = this.sup.bot[k];
+      this.sup.bot[k] = [now, Number.isFinite(m) ? m : was ? was[1] : null];
+      if (!this.tokens[k]) missing.push(k);
+    }
+    for (const [k, v] of Object.entries(this.sup.bot)) if (now - v[0] > HOME_MS) delete this.sup.bot[k];
+    /* `paid`: purchases still counting, [key, until], added to what is known */
+    for (const x of paid || []) if (Array.isArray(x) && KEY_RE.test(String(x[0])) && +x[1] > (this.sup.paid[x[0]] || now)) this.sup.paid[String(x[0])] = +x[1];
+    for (const [k, u] of Object.entries(this.sup.paid)) if (!(u > now)) delete this.sup.paid[k];
+    this.updatedAt = now;
     return { ok: true, n: Object.keys(this.tokens).length, missing };
   }
+
+  /* Why a token may not win yet: '' it may · 'bot' nobody runs the bot for it ·
+     'small' its group has too few people. A group not counted yet is let be. */
+  _lock(key, now) {
+    if (this.sup.paid[key] > now) return '';
+    const b = this.sup.bot[key];
+    if (!b || now - b[0] > SUPPORT_MS) return 'bot';
+    return b[1] == null || b[1] >= this.minMembers() ? '' : 'small';
+  }
+  minMembers() { const m = this.cfg && this.cfg.minMembers; return Number.isFinite(m) ? m : MIN_MEMBERS; }
+  /* a seat nobody has used for a day: kept for its group's link, not shown */
+  _quiet(t, now) {
+    const idle = (this.cfg && this.cfg.idleHours > 0 ? this.cfg.idleHours : 24) * 36e5;
+    return this._taps(t) === 0 && now - Math.max(t.lastTap || 0, t.seat ? 0 : t.added || 0) > idle;
+  }
+  _taps(t) { return t.rd === this.round ? t.rn || 0 : 0; }
 
   /* When the arena is full, drop what nobody is tapping. Never a token that
      holds a slot, never one tapped in the last two days. */
   _prune(now) {
     const held = new Set([...this.held.gold, ...this.held.ad]);
     for (const [key, t] of Object.entries(this.tokens)) {
-      if (held.has(key) || now - (t.home || 0) < HOME_MS) continue;
-      const idle = now - Math.max(t.lastTap, t.added);
-      if (idle > PRUNE_IDLE_MS && decayed(t.score, t.since, now) < PRUNE_SCORE) delete this.tokens[key];
+      if (held.has(key) || this.sup.bot[key]) continue;
+      if (now - Math.max(t.lastTap, t.added) > PRUNE_IDLE_MS) delete this.tokens[key];
     }
   }
 
@@ -261,12 +297,13 @@ export class Arena {
     this.crown = null;
     if (was === null || was !== r - 1) { this.last = null; return; }      // nobody looked for a whole round: nothing to say about it
     const rows = Object.values(this.tokens).filter(t => t.rd === was && t.rn > 0).sort((a, b) => b.rn - a.rn || a.added - b.added);
-    const top = rows.find(t => t.rn >= CROWN_TAPS && (t.rp || []).length >= CROWN_PEOPLE) || null;
+    const crowd = rows.filter(t => t.rn >= CROWN_TAPS && (t.rp || []).length >= CROWN_PEOPLE);
+    const top = crowd.find(t => !this._lock(t.key, now)) || null;
     if (top) {
       this.crown = { key: top.key, sym: symOf(top.sym), taps: Math.round(top.rn), people: top.rp.length, until: roundEnds(now) };
       this._event(now, 'crown', top.key);
     }
-    this.last = { round: was, rows: rows.slice(0, 10).map(t => ({ key: t.key, sym: symOf(t.sym), n: Math.round(t.rn), people: (t.rp || []).length })), crown: this.crown };
+    this.last = { round: was, rows: rows.slice(0, 10).map(t => ({ key: t.key, sym: symOf(t.sym), n: Math.round(t.rn), people: (t.rp || []).length, ...(this._lock(t.key, now) ? { lock: 1 } : {}) })), crown: this.crown };
   }
   _seat(t) { if (t.rd !== this.round) { t.rd = this.round; t.rn = 0; t.rp = []; t.who = {}; } }
   _luck(p, first) { return first ? 6 + Math.floor(this.rnd() * 10) : 20 + Math.floor(this.rnd() * 41); }
@@ -328,14 +365,12 @@ export class Arena {
         const ids = Object.keys(t.who);
         if (ids.length > 60) delete t.who[ids.reduce((a, b) => (t.who[a] <= t.who[b] ? a : b))];
       }
+      const before = t.rn;
       t.rn += gained;
       const h = hash(String(ip || 'local')).toString(36);
       if (t.rp.length < 500 && !t.rp.includes(h)) t.rp.push(h);
-      /* decay what is there, then add — one score, one timestamp */
-      const before = decayed(t.score, t.since, now);
-      this._passed(t, before, before + gained, now);
-      t.score = before + gained;
-      t.since = now;
+      this._passed(t, before, t.rn, now);
+      t.seat = 0;
       t.total += counted;
       t.lastTap = now;
       this.updatedAt = now;
@@ -346,9 +381,10 @@ export class Arena {
       ok: true, counted, asked, gained, won,
       today: me ? me.today : 0,
       ...(pid ? { me: this.me(pid, ip, now) } : {}),
-      score: me ? me.taps : Math.round(decayed(t.score, t.since, now)),
+      score: me ? me.taps : Math.round(this._taps(t)),
       rank: me ? me.rank : 0,
       award: me ? me.award : '',
+      lock: me ? me.lock : '', people: me ? me.people : 0,
       /* what this address has left today — the page can say "slow down" */
       left: Math.max(0, IP_PER_DAY - r.dayN),
       limited: counted < asked,
@@ -361,7 +397,7 @@ export class Arena {
     let o = null, os = 0;
     for (const x of Object.values(this.tokens)) {
       if (x === t) continue;
-      const s = decayed(x.score, x.since, now);
+      const s = this._taps(x);
       if (s >= 10 && s >= before && s < after && (!o || s > os)) { o = x; os = s; }
     }
     if (o && !(t.over === o.key && now - (t.overAt || 0) < PASS_GAP) && !(o.over === t.key && now - (o.overAt || 0) < PASS_GAP)) {
@@ -378,11 +414,11 @@ export class Arena {
     return {
       key: t.key, mint: t.mint, addr: t.addr, chain: t.chain, sym: symOf(t.sym), name: t.name, img: t.img,
       mcap: t.mcap, added: t.added, lastTap: t.lastTap,
-      taps: Math.round(decayed(t.score, t.since, now)),
+      taps: Math.round(this._taps(t)),
       tapsTotal: t.total,
-      today: on ? Math.round(t.rn) : 0, people: on ? (t.rp || []).length : 0,
+      today: Math.round(this._taps(t)), people: on ? (t.rp || []).length : 0,
       top: on ? Object.entries(t.who || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, n]) => ({ name: nameOf(p), n: Math.round(n) })) : [],
-      goldSince: t.goldSince, adSince: t.adSince,
+      goldSince: t.goldSince, adSince: t.adSince, lock: this._lock(t.key, now), ...(this._quiet(t, now) ? { quiet: true } : {}),
     };
   }
 
@@ -391,35 +427,39 @@ export class Arena {
      Calling state() is therefore not free of side effects, on purpose — the
      arena is the one place that knows a slot changed hands. */
   state(now = Date.now()) {
-    /* Nobody tapped it for a day: it leaves the arena, slot and all. Taps
-       already halve daily, but a halving never reaches zero — a token at
-       5,000 taps would have sat on the tab for a week after its community
-       stopped. The operator sets the hours in the console. */
+    /* Nobody tapped it for a day: it leaves the board (the operator sets the
+       hours in the console). A group's own token keeps its seat, unseen, so the
+       bot's link still opens on it. */
     const idle = (this.cfg && this.cfg.idleHours > 0 ? this.cfg.idleHours : 24) * 36e5;
     this._round(now);
-    const crown = this.crown && this.tokens[this.crown.key] ? this.crown.key : '';
+    const crown = this.crown && this.tokens[this.crown.key] && !this._lock(this.crown.key, now) ? this.crown.key : '';
     for (const [k, t] of Object.entries(this.tokens)) {
-      if (k !== crown && now - Math.max(t.lastTap || 0, t.added || 0) > idle) {
-        /* a group's token loses its taps, and so any slot, but not its place */
-        if (now - (t.home || 0) < HOME_MS) { t.score = 0; t.since = now; continue; }
-        delete this.tokens[k];
-        this.events.push({ at: now, kind: 'expired', key: k, sym: t.sym, taps: 0 });
-      }
+      if (k === crown || this.sup.bot[k] || now - Math.max(t.lastTap || 0, t.added || 0) <= idle) continue;
+      delete this.tokens[k];
+      this.events.push({ at: now, kind: 'expired', key: k, sym: t.sym, taps: 0 });
     }
     const rows = Object.values(this.tokens).map(t => this._row(t, now));
-    rows.sort((a, b) => b.taps - a.taps || a.added - b.added);
+    rows.sort((a, b) => (a.quiet ? 1 : 0) - (b.quiet ? 1 : 0) || b.taps - a.taps || b.lastTap - a.lastTap || a.added - b.added);
 
-    const prevGoldSet = new Set(this.held.gold || []), prevAdSet = new Set(this.held.ad || []);
-    const gold = [], ad = [];
-    for (const r of rows) {
-      const goldOk = r.taps >= GOLD_MIN || (prevGoldSet.has(r.key) && r.taps >= GOLD_MIN * KEEP);
-      const adOk = r.taps >= AD_MIN || ((prevAdSet.has(r.key) || prevGoldSet.has(r.key)) && r.taps >= AD_MIN * KEEP);
-      if (gold.length < GOLD_SLOTS && goldOk) { gold.push(r.key); continue; }
-      if (adOk) ad.push(r.key);
-    }
-    /* the crown holds the first of the rail slots until its round is over */
-    if (crown && !gold.includes(crown)) { const i = ad.indexOf(crown); if (i >= 0) ad.splice(i, 1); ad.unshift(crown); }
-    ad.length = Math.min(ad.length, AD_SLOTS);
+    /* A prize starts once a round, when the taps and the people are there, and
+       lasts PRIZE_MS. While more tokens hold one than there are slots, the most
+       tapped wear them; the others' time runs all the same. */
+    const wasGold = this.held.gold || [], wasAd = this.held.ad || [];
+    const old = this.free !== null && this.free === this.round;           // a round begun under the old rules
+    const holds = (r, u, w, min, people, was) => {
+      const t = this.tokens[r.key];
+      if (old && was.includes(r.key)) return true;
+      if (r.lock) return false;
+      if (t[u] > now) return true;
+      return t[w] !== this.round && r.taps >= min && (r.people >= people);
+    };
+    const start = (k, u, w) => { const t = this.tokens[k]; if (!(t[u] > now) && !this._lock(k, now)) { t[u] = now + PRIZE_MS; t[w] = this.round; } };
+    const gold = rows.filter(r => holds(r, 'gU', 'gR', GOLD_MIN, GOLD_PEOPLE, wasGold)).slice(0, GOLD_SLOTS).map(r => r.key);
+    /* the crown has the first of the rail slots until its round is over */
+    const ad = [...(crown && !gold.includes(crown) ? [crown] : []),
+      ...rows.filter(r => r.key !== crown && !gold.includes(r.key) && holds(r, 'aU', 'aR', AD_MIN, AD_PEOPLE, wasAd)).map(r => r.key)].slice(0, AD_SLOTS);
+    for (const k of gold) if (!(old && wasGold.includes(k))) start(k, 'gU', 'gR');
+    for (const k of ad) if (k !== crown && !(old && wasAd.includes(k))) start(k, 'aU', 'aR');
 
     /* flips */
     const prevGold = this.held.gold || [], prevAd = this.held.ad || [];
@@ -443,6 +483,12 @@ export class Arena {
       r.goldSince = this.tokens[r.key].goldSince;
       r.adSince = this.tokens[r.key].adSince;
       if (r.key === crown) r.crown = true;
+      const t = this.tokens[r.key];
+      if (r.award === 'gold') r.until = t.gU > now ? t.gU : roundEnds(now);
+      else if (r.award === 'ad') r.until = !r.crown && t.aU > now ? t.aU : roundEnds(now);
+      /* had its hours this round: what is for sale is the way to more */
+      if (t.gR === this.round && !(t.gU > now)) r.used = 'gold';
+      else if (t.aR === this.round && !(t.aU > now) && r.award !== 'gold') r.used = 'ad';
     }
     const tappers = Object.entries(this.players).filter(([, p]) => p.r === this.round && p.rn > 0).sort((a, b) => b[1].rn - a[1].rn).slice(0, 5)
       .map(([p, x]) => ({ name: nameOf(p), n: Math.round(x.rn), level: levelOf(x.n), streak: x.s }));
@@ -452,8 +498,8 @@ export class Arena {
       ad: ad.map(k => rows.find(r => r.key === k)),
       events: this.events.slice(-12).reverse(),
       updatedAt: this.updatedAt,
-      n: rows.length,
-      round: { ends: roundEnds(now), crown: this.crown, last: this.last, tappers, min: CROWN_TAPS, people: CROWN_PEOPLE },
+      n: rows.filter(r => !r.quiet).length,
+      round: { ends: roundEnds(now), crown: this.crown, last: this.last, tappers, min: CROWN_TAPS, people: CROWN_PEOPLE, members: this.minMembers(), hours: PRIZE_MS / 36e5, ...(old ? { old: true } : {}) },
     };
   }
 
@@ -462,7 +508,7 @@ export class Arena {
     if (!t) return;
     this.events.push({
       at, kind, key, sym: symOf(t.sym),
-      taps: Math.round(decayed(t.score, t.since, at)),
+      taps: Math.round(this._taps(t)),
       ...(f ? { from: symOf(f.sym), fromKey: f.key } : {}), ...more,
     });
     if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
@@ -478,13 +524,15 @@ export class Arena {
   reset(key, now = Date.now()) {
     const t = this.tokens[String(key || '')];
     if (!t) return { ok: false, error: 'not in the arena' };
-    t.score = 0; t.since = now; t.rn = 0;
+    this._round(now); this._seat(t); t.rn = 0; t.gU = t.aU = 0;
     return { ok: true };
   }
   config(c = {}) {
-    const h = Math.round(Number(c.idleHours));
-    if (!(h >= 1 && h <= 720)) return { ok: false, error: 'hours must be 1–720' };
-    this.cfg = { ...this.cfg, idleHours: h };
+    const h = c.idleHours == null ? null : Math.round(Number(c.idleHours)), m = c.minMembers == null ? null : Math.round(Number(c.minMembers));
+    if (h !== null && !(h >= 1 && h <= 720)) return { ok: false, error: 'hours must be 1–720' };
+    if (m !== null && !(m >= 0 && m <= 100000)) return { ok: false, error: 'members must be 0–100,000' };
+    if (h === null && m === null) return { ok: false, error: 'nothing to change' };
+    this.cfg = { ...this.cfg, ...(h !== null ? { idleHours: h } : {}), ...(m !== null ? { minMembers: m } : {}) };
     return { ok: true, cfg: this.cfg };
   }
 
@@ -507,7 +555,12 @@ export function arenaOp(arena, op, body = {}, now = Date.now()) {
   if (op === 'sweep') { arena.sweep(now); return { ok: true }; }
   if (op === 'remove') return arena.remove(body.key);
   if (op === 'reset') return arena.reset(body.key, now);
-  if (op === 'grant') return arena.grant(body.tok, body.n, now);
+  if (op === 'grant') {
+    const r = arena.grant(body.tok, body.n, now);
+    if (r.ok && body.bot) arena.home({ keys: [[r.key, body.members]] }, now);
+    if (r.ok && body.paid) arena.sup.paid[r.key] = now + PAID_MS;
+    return r;
+  }
   if (op === 'config') return arena.config(body.cfg);
   if (op === 'cfg') return { ok: true, cfg: arena.cfg };
   return arena.state(now);

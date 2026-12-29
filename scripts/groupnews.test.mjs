@@ -55,12 +55,13 @@ console.log('\n  who hears what');
 }
 
 /* a Telegram that remembers */
-const log = []; let refuse = {};
+const log = [], counted = []; let refuse = {};
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url && url.url || url), method = u.split('/').pop();
   if (!u.includes('api.telegram.org')) return new Response('{}', { status: 404 });
   if (method === 'getMe') return new Response(JSON.stringify({ ok: true, result: { username: 'pumpbubblebot', id: 1 } }));
   const b = JSON.parse(init.body || '{}');
+  if (method === 'getChatMemberCount') { counted.push(b.chat_id); return new Response(JSON.stringify(b.chat_id === -103 ? { ok: false, error_code: 400, description: 'Bad Request: chat not found' } : { ok: true, result: 40 - b.chat_id - 100 })); }
   if (refuse[b.chat_id]) return new Response(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot was kicked from the supergroup chat' }), { status: 403 });
   log.push({ method, chat: b.chat_id, text: b.text, kb: b.reply_markup, thread: b.message_thread_id });
   return new Response(JSON.stringify({ ok: true, result: { message_id: log.length } }));
@@ -70,8 +71,25 @@ const store = (n, o = {}, more = {}) => { const kv = new Map([['tg:groups', Arra
   for (let i = 0; i < n; i++) kv.set('tg:group:' + (-100 - i), { chatId: -100 - i, mint: M(i + 1), sym: 'C' + (i + 1), at: NOW - 10 * D, media: { kind: 'animation', id: 'theirs' }, ...(o[i] || {}) });
   return { kv, async get(k) { return structuredClone(kv.get(k) ?? null); }, async getMany(ks) { return ks.map(k => structuredClone(kv.get(k) ?? null)); }, async put(k, v) { kv.set(k, structuredClone(v)); }, async delete(k) { kv.delete(k); } }; };
 const quiet = async f => { const l = console.log; console.log = () => {}; try { return await f(); } finally { console.log = l; } };
-const fake = (st, ops = []) => async (op, b) => { ops.push([op, b]); return op === 'home' ? { ok: true, missing: b.toks ? [] : (b.keys || []).filter(k => !st.tokens.some(t => t.key === k)) } : structuredClone(st); };
+const fake = (st, ops = []) => async (op, b) => { ops.push([op, b]); return op === 'home' ? { ok: true, missing: b.toks ? [] : (b.keys || []).map(k => k[0]).filter(k => !st.tokens.some(t => t.key === k)) } : structuredClone(st); };
 const go = (s, a, now = NOW, o = {}) => quiet(() => postsTick(env, s, a, { now, resolve: async k => ({ mint: k, sym: 'S', name: 'N', chain: 'solana' }), ...o }));
+
+console.log('\n  who may win');
+{
+  const at = NOW - 5 * H, ops = [], sale = { sig: 's1', mint: M(9), startedAt: at - D }, s = store(12, { 11: { mint: M(1) } }, { boosts: [sale, { house: true, sig: 'h', mint: M(8), startedAt: at }, { sig: 's0', mint: M(7), startedAt: at - 8 * D }], ads: [{ id: 'c', title: 'by hand', until: 0 }] }), a = fake(ST(), ops);
+  await go(s, a, at);
+  const sent = ops[0][1], keys = new Map(sent.keys);
+  is('eight groups counted at a time, the biggest group of a coin decides', [counted.length, keys.get(M(1)), keys.get(M(2)), keys.get(M(12)) === undefined], [8, 40, 41, true]);
+  is('a count Telegram refused, and one not made yet, are no number', [keys.get(M(4)), keys.get(M(9))], [null, null]);
+  is('who paid this week, with when it ends; not a house bubble, an old sale or an ad placed by hand', sent.paid, [[M(9), at - D + 7 * D]]);
+  counted.length = 0; ops.length = 0; await go(s, a, at + H + 1000);
+  is('the rest an hour later, nobody twice', [counted.length, new Map(ops[0][1].keys).get(M(1))], [4, 51]);
+  counted.length = 0; await go(s, a, at + 2 * H + 2000); is('then not until tomorrow', counted.length, 0);
+  await go(s, a, NOW + D); is('and never in the hour of the daily post', counted.length, 0);
+  ok('the reminder says who can win', /Only coins whose group runs this bot can win/.test(remindText('taps', 'C1', ST(), M(1))));
+  ok('…and tells a small group what is missing', /needs 30 members/.test(remindText('taps', 'C1', ST({ round: { members: 30 }, tokens: [row(1, 5, { lock: 'small' })] }), M(1))));
+  ok('winning gold says how long, and what keeps it', /3 hours of gold, once a round. A boost keeps it gold for longer, from \$9/.test(alertText({ kind: 'gold', key: M(1), sym: 'C1' }, M(1), ST({ tokens: [row(1, 5200, { award: 'gold' })] }))));
+}
 
 console.log('\n  the sender');
 {

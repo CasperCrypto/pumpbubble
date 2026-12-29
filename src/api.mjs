@@ -128,7 +128,7 @@ import { board, priceFor, standing, countClick, bidsAsBoostSpend,
 import {
   TIERS, tierOf, createOrder, signOrder, readOrder, findPayment,
   activeBoosts, activateBoost, applyBoosts, goldShare, bonusFromSpend, spendForBonus,
-  addPending, listPending, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule,
+  addPending, listPending, paidNow, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule,
   paymentRpcs, payRpcStatus, scanStatus, recentPayments, rpc as payRpc,
 } from './boosts.mjs';
 
@@ -272,7 +272,7 @@ const TEN_SHARE = {
    dash where the number is the point. */
 function pickTen(tokens, tf) {
   /* nobody's slur goes on a picture with our name on it (src/decent.mjs) */
-  tokens = (tokens || []).filter(t => t && t.sym && !offensive(t.sym) && !offensive(t.xh));
+  tokens = (tokens || []).filter(t => t && t.sym && !t.quiet && !offensive(t.sym) && !offensive(t.xh));
   if (tokens.some(t => t.kind === 'caller')) return tokens.filter(t => t.caller).slice(0, 10);
   if (tokens.some(t => t.kind === 'kol')) return tokens.filter(t => t.kol).slice(0, 10);
   return tokens
@@ -477,6 +477,14 @@ const fmtTaps = n => n >= 1000 ? (n / 1000).toFixed(n >= 10_000 ? 0 : 1) + 'k' :
    DexScreener so the colour stays honest — size is taps, colour is still the
    market. Enrichment is cached a minute per token; the tap counts are not. */
 const tapMkt = new Map();
+/* Tap wars' prizes are for tokens that give something back; a purchase opens
+   them at once (the hourly read of the ledger is the backup). */
+async function openPrizes(ctx, sales) {
+  const paid = paidNow(sales || []);
+  if (!ctx.arena || !paid.length) return;
+  await ctx.arena('home', { paid }).catch(() => null);
+  arenaCache.at = 0; cacheFor('taps').at = 0;
+}
 async function tapsSnapshot(ctx) {
   const st = await arenaState(ctx);
   const rows = (st && st.tokens) || [];
@@ -488,6 +496,7 @@ async function tapsSnapshot(ctx) {
     pc: { m5: null, h1: null, h6: null, h24: null, d7: null, d30: null, y1: null },
     grad: true, solid: true, flags: [], copies: 1,
     taps: r.taps, tapsTotal: r.tapsTotal, today: r.today || 0, people: r.people || 0, top: r.top || [], ...(r.crown ? { crown: true } : {}), tapRank: r.rank, award: r.award || '',
+    ...(r.lock ? { lock: r.lock } : {}), ...(r.quiet ? { quiet: true } : {}), ...(r.until ? { prizeUntil: r.until } : {}), ...(r.used ? { used: r.used } : {}),
     goldSince: r.goldSince || 0, adSince: r.adSince || 0, added: r.added || 0,
     via: 'taps', boost: 0,
   }));
@@ -516,7 +525,7 @@ async function tapsSnapshot(ctx) {
     source: 'taps', sourceLabel: 'Tap wars', boostable: true,
     tokens,
     events: (st && st.events) || [],
-    arena: { round: (st && st.round) || null, n: rows.length, gold: ((st && st.gold) || []).map(r => r.sym), ad: ((st && st.ad) || []).map(r => r.sym) },
+    arena: { round: (st && st.round) || null, n: rows.filter(r => !r.quiet).length, gold: ((st && st.gold) || []).map(r => r.sym), ad: ((st && st.ad) || []).map(r => r.sym) },
   };
 }
 
@@ -1520,7 +1529,7 @@ export async function handle(req, ctx) {
       if (ctx.launch) await ctx.launch('record', { entry }).catch(() => null);
       /* the launch-day gift: free Tap wars taps, once per token ever (the
          same head start a buy-bot group gets; no free gold any more) */
-      const taps = ctx.arena ? await ctx.arena('grant', { tok: { mint: b.mint, chain: 'solana', sym: entry.sym, name: entry.name }, n: BOT_BONUS }).catch(() => null) : null;
+      const taps = ctx.arena ? await ctx.arena('grant', { tok: { mint: b.mint, chain: 'solana', sym: entry.sym, name: entry.name }, n: BOT_BONUS, paid: true }).catch(() => null) : null;
       /* the creator's one-time code for the token's official Telegram group */
       const claim = ctx.launch ? await ctx.launch('newClaim', { mint: b.mint }).catch(() => null) : null;
       return json({ ok: true, page: '/t/' + b.mint, site: slug ? siteUrl(slug) : '', taps: (taps && taps.ok && taps.granted) || 0, claim: (claim && claim.code) || '' });
@@ -2500,6 +2509,14 @@ export async function handle(req, ctx) {
       return json({
         ok: true,
         tiers: Object.values(TIERS),
+        /* the two ads the page sells itself, with when the next free slot is */
+        ads: await Promise.all(['rail', 'alert'].map(async id => {
+          const t = AD_TIERS[id], ms = t.hours * 36e5, now = Date.now();
+          const at = adSchedule((await ctx.store.get(t.key).catch(() => null)) || [], now, ms, t.max);
+          return { id, label: t.label, usd: t.usd, hours: t.hours, startsAt: at - now > AD_QUEUE_DAYS * 864e5 ? null : at };
+        })),
+        /* how many groups a buy-alert ad reaches: counted, not claimed */
+        groups: ((await ctx.store.get('tg:groups').catch(() => null)) || []).length,
         treasury: ctx.env.TREASURY_WALLET || null,
         active: [...byMint.values()].sort((a, b) => b.spentUsd - a.spentUsd),
         count: live.length,
@@ -2738,6 +2755,7 @@ export async function handle(req, ctx) {
         code: order.ref, usd: order.usd, payer: payment.payer,
       });
       const boost = await activateBoost(ctx.store, order, payment);
+      await openPrizes(ctx, [boost]);
       return json({ ok: true, status: 'paid', order, boost });
     }
 
@@ -2833,6 +2851,7 @@ export async function handle(req, ctx) {
           if (ctx.env.TREASURY_WALLET) {
             const got = await sweepPayments(ctx.store, paymentRpcs(ctx.env), ctx.env.TREASURY_WALLET,
               args => resolveReferral(ctx.store, args)).catch(() => []);
+            await openPrizes(ctx, got);
             if (tgEnabled(ctx.env)) for (const x of got || []) if (x && x.notify) await tgNotifyPaid(ctx.env, x).catch(() => null);
           }
           const sold = await readBoosts().catch(() => []);
@@ -2938,8 +2957,8 @@ export async function handle(req, ctx) {
             arena: ctx.arena ? await (async () => {
               try {
                 const [st, c] = await Promise.all([ctx.arena('state'), ctx.arena('cfg')]);
-                return { tokens: (st.tokens || []).map(t => ({ key: t.key, sym: t.sym, taps: t.taps, award: t.award, lastTap: t.lastTap, added: t.added })),
-                         idleHours: (c && c.cfg && c.cfg.idleHours) || 24 };
+                return { tokens: (st.tokens || []).map(t => ({ key: t.key, sym: t.sym, taps: t.taps, award: t.award, lastTap: t.lastTap, added: t.added, people: t.people, lock: t.lock, quiet: !!t.quiet, until: t.until || 0 })),
+                         idleHours: (c && c.cfg && c.cfg.idleHours) || 24, minMembers: (st.round && st.round.members) ?? 30 };
               } catch { return null; }
             })() : null,
             token: (await ctx.store.get('ourtoken')) || null,
@@ -3105,8 +3124,8 @@ export async function handle(req, ctx) {
         }
         if (action === 'tap.config') {
           if (!ctx.arena) return json({ ok: false, error: 'the arena is not running' }, 503);
-          const r = await ctx.arena('config', { cfg: { idleHours: body.idleHours } });
-          arenaCache.at = 0;
+          const r = await ctx.arena('config', { cfg: { idleHours: body.idleHours, minMembers: body.minMembers } });
+          arenaCache.at = 0; cacheFor('taps').at = 0;
           return json(r, r.ok ? 200 : 400);
         }
 
@@ -3554,6 +3573,7 @@ export async function handle(req, ctx) {
 
       const activated = await sweepPayments(ctx.store, paymentRpcs(ctx.env), ctx.env.TREASURY_WALLET,
         args => resolveReferral(ctx.store, args));
+      await openPrizes(ctx, activated);
       /* a buyer who paid from the bot hears it there, tab or no tab */
       if (tgEnabled(ctx.env)) {
         for (const b of activated) if (b && b.notify) await tgNotifyPaid(ctx.env, b).catch(() => null);
@@ -3629,6 +3649,17 @@ export async function handle(req, ctx) {
         }
         ads.push({ ...a, img });
       }
+      /* A Whale boost comes with a place in the strip for as long as it lasts:
+         the page had said so since the tiers were written, and nothing did it. */
+      try {
+        const { live } = await activeBoosts(ctx.store);
+        for (const b of live.filter(b => b.tier === 'whale' && b.sig && !b.house)) {
+          if (ads.some(a => a.mint === b.mint)) continue;
+          let img = b.img || '';
+          if (img && ctx.env.IMG_SECRET && !img.startsWith('/api/img?')) img = '/api/img?u=' + encodeURIComponent(img) + '&s=' + await signUrl(img, ctx.env.IMG_SECRET).catch(() => '');
+          ads.push({ title: '$' + b.sym, sub: 'boosted', img, mint: b.mint, url: tapUrl((b.chain || 'solana') === 'solana' ? { mint: b.mint } : { addr: b.mint, chain: b.chain }) });
+        }
+      } catch { /* the rail without them */ }
       /* Slots won by taps fill whatever is not sold. Sold ads always come
          first: a free slot is what is left over, never what displaces a
          paying one. */
@@ -3650,6 +3681,12 @@ export async function handle(req, ctx) {
           token = { mint: String(o.mint), sym: clean(String(o.sym || ''), 12), name: clean(String(o.name || ''), 48) };
         }
       } catch { token = null; }
+      if (url.searchParams.get('open') === '1' && ctx.store?.available) {
+        try {
+          await record(req, '/', ctx.env.IMG_SECRET || 'salt', /^[a-z0-9.-]{3,80}$/i.test(url.searchParams.get('from') || '') ? url.searchParams.get('from').toLowerCase() : '');
+          if (dueForFlush()) { const p = flushStats(ctx.store); if (ctx.waitUntil) ctx.waitUntil(p); else await p; }
+        } catch { /* best effort */ }
+      }
       return json({ ok: true, ads, contact: ctx.env.AD_CONTACT || '', token, fill: await railFill(ctx) });
     }
 

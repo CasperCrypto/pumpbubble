@@ -189,11 +189,11 @@ try {
   /* 2026-12-10: pasting the address is the setup; the group is told it got
      free taps and invited to tap; /tap shows where it stands */
   console.log('\npaste to set up, and the tap invite');
-  const { Arena, BOT_BONUS: BONUS } = await import('../src/taps.mjs');
+  const { Arena, arenaOp, BOT_BONUS: BONUS } = await import('../src/taps.mjs');
   const AR = Arena.from(null);
   /* a chat of its own: group configs are memoised per isolate, and -100123 is set up above */
   const gm2 = (text, id) => ({ update_id: id, message: { message_id: id, text, chat: { id: -100555, type: 'supergroup', title: 'Fresh' }, from: { id: 777, first_name: 'Admin' } } });
-  const tctx = { env, store: mem(), arena: async (op, b = {}) => op === 'grant' ? AR.grant(b.tok, b.n) : AR.state() };
+  const tctx = { env, store: mem(), arena: async (op, b = {}) => arenaOp(AR, op, b) };
   await handleUpdate(tctx, gm2(MINT, 410));
   let psent = take().filter(c => c.method === 'sendMessage').map(c => c.body);
   is('an admin pasting an address in a new group sets it up', psent.some(b => b.text.includes('Tracking <b>HELL</b>')), true);
@@ -201,6 +201,7 @@ try {
   is('the group is told it got the free taps', !!inv && inv.text.includes(BONUS + ' free taps'), true);
   is('and invited to tap, with the rewards', !!inv && inv.text.includes('free ad slot') && inv.text.includes('golden bubble'), true);
   is('with one button to the token in Tap wars', !!inv && inv.reply_markup.inline_keyboard[0][0].url.includes('source=taps&pin=' + MINT), true);
+  is('and its coin may win from that moment', AR.state().tokens.find(r => r.key === MINT).lock === 'bot', false);
   is('no gold is given away any more', ((await tctx.store.get('boosts')) || []).length, 0);
   await handleUpdate(tctx, gm2('/setup ' + MINT, 411));
   psent = take().filter(c => c.method === 'sendMessage').map(c => c.body);

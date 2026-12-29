@@ -18,7 +18,7 @@
 
 import { offensive } from './decent.mjs';
 import { TIERS, AD_TIERS } from './boosts.mjs';
-import { ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE, AD_MIN, GOLD_MIN } from './taps.mjs';
+import { ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE, GOLD_MIN, PRIZE_MS } from './taps.mjs';
 
 export const POSTS_KEY = 'tg:posts';
 export const REMIND_DAYS = 3;
@@ -32,6 +32,7 @@ const people = n => n0(n) + (n === 1 ? ' person' : ' people');
 const taps = n => n0(n) + (Math.round(n) === 1 ? ' tap' : ' taps');
 const said = s => { const c = clean(String(s || '').replace(/^\$+/, '')); return c && !offensive(c) ? '$' + c : ''; };     // a name we would not print is not printed
 const OFF = '\n\n<i>One post every few days at most. Admins can turn these off in /settings.</i>';
+const HOURS = PRIZE_MS / 36e5;
 const PRIZE = `The most taps by ${ROUND_HOUR}:00 UTC tomorrow wins a free ad slot for a day`;
 
 const rowOf = (st, key) => ((st && st.tokens) || []).find(r => r.key === key) || null;
@@ -55,7 +56,8 @@ export function remindText(kind, sym, st = null, key = '') {
   if (kind === 'ad') return `📣 <b>Put ${S} at the top of the map</b>\n\nA map ad shows ${S} to every visitor of pumpbubble.fun for ${AD_TIERS.rail.hours} hours. $${AD_TIERS.rail.usd}, paid in SOL, set up inside the bot.\n\nOr win a slot free: tap for ${S} in Tap wars.` + OFF;
   const r = rowOf(st, key), up = above(st, r);
   const now = r && r.taps > 0 ? `\n${S} has <b>${taps(r.taps)}</b> and is #${r.rank}${up && said(up.sym) && up.taps > r.taps ? `, ${n0(up.taps - r.taps)} behind ${said(up.sym)}` : ''}.\n` : '';
-  return `👆 <b>A new Tap wars round is on</b>\n${now}\nTap for ${S}, it's free. ${PRIZE}: it takes ${CROWN_TAPS} taps from ${CROWN_PEOPLE} people or more.` + OFF;
+  return `👆 <b>A new Tap wars round is on</b>\n${now}\nTap for ${S}, it's free. ${PRIZE}: it takes ${CROWN_TAPS} taps from ${CROWN_PEOPLE} people or more.`
+    + (r && r.lock === 'small' && st.round ? `\n\n🔒 A group needs ${n0(st.round.members)} members for its coin to win.` : '\n\nOnly coins whose group runs this bot can win.') + OFF;
 }
 
 /* something that happened to this group's token */
@@ -66,8 +68,8 @@ export function alertText(e, key, st) {
   if (e.key !== key) return '';
   const r = rowOf(st, key), c = st && st.round && st.round.crown;
   if (e.kind === 'crown') return `👑 <b>${S} won the tap round</b>${c && c.key === key ? ` with ${taps(c.taps)} from ${people(c.people)}` : ''}.\n\nIt has a free ad slot on the map until ${ROUND_HOUR}:00 UTC tomorrow.`;
-  if (e.kind === 'gold' && r && r.award === 'gold') return `🏅 <b>${S} is golden on the map</b>: your taps took it past ${n0(GOLD_MIN)}.\n\nIt stays gold while it holds the taps. They halve every day.`;
-  if (e.kind === 'ad' && r && r.award === 'ad') return `🎟 <b>${S} won a free ad slot</b> on the map with ${taps(r.taps)}.\n\nIt stays while it holds over ${n0(AD_MIN)} and nobody passes it.`;
+  if (e.kind === 'gold' && r && r.award === 'gold') return `🏅 <b>${S} is golden on the map</b>: your taps took it past ${n0(GOLD_MIN)}.\n\nThat is ${HOURS} hours of gold, once a round. A boost keeps it gold for longer, from $${TIERS.spark.usd}.`;
+  if (e.kind === 'ad' && r && r.award === 'ad') return `🎟 <b>${S} won a free ad slot</b> on the map with ${taps(r.taps)}.\n\nIt has the slot for ${HOURS} hours, unless a coin with more taps takes it. At ${n0(GOLD_MIN)} taps it turns gold.`;
   return '';
 }
 

@@ -42,11 +42,11 @@ import { buysFromPayload, walletSwapsFromPayload } from './solbuy.mjs';
 import { syncWebhook, webhookInfo, addrHash, KEY as HELIUS_KEY } from './helius.mjs';
 import { solPolling } from './solwatch.mjs';
 import { TTLS, KICK_S } from './guard.mjs';
-import { TIERS as BOOST_TIERS, AD_TIERS } from './boosts.mjs';
+import { TIERS as BOOST_TIERS, AD_TIERS, paidKeys, paidNow } from './boosts.mjs';
 import { UNSUB, MAX_FOLLOWS } from './audience.mjs';
 import { smartWallets, topSmart, smartSignal, SMART_WATCH } from './smartset.mjs';
 import { buyCardSpec } from './buycard.mjs';
-import { BOT_BONUS, AD_MIN, GOLD_MIN, ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE } from './taps.mjs';
+import { BOT_BONUS, AD_MIN, GOLD_MIN, ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE, PRIZE_MS, MIN_MEMBERS } from './taps.mjs';
 import { POSTS_KEY, REMIND_DAYS, ROTA, tapLine, remindText, planAlerts, alertText, tapTweet } from './groupnews.mjs';
 import { TOP_N as CALL_TOP_N } from './callers.mjs';
 
@@ -953,9 +953,9 @@ async function onGroup(ctx0, msg) {
     if (!g) return say(env, chatId, 'Not tracking a token here yet — an admin can paste its contract address.');
     const key = g.token || g.mint;
     const tok = g.token ? { addr: g.token, chain: g.chain, sym: g.sym } : { mint: g.mint, chain: 'solana', sym: g.sym };
-    let row = null;
-    if (ctx.arena) { const st = await ctx.arena('state').catch(() => null); row = st && (st.tokens || []).find(r => String(r.key).toLowerCase() === String(key).toLowerCase()); }
-    return tapInvite(ctx, chatId, tok, 0, row ? { taps: row.taps, rank: row.rank } : {});
+    let row = null, need;
+    if (ctx.arena) { const st = await ctx.arena('state').catch(() => null); row = st && (st.tokens || []).find(r => String(r.key).toLowerCase() === String(key).toLowerCase()); need = st && st.round && st.round.members; }
+    return tapInvite(ctx, chatId, tok, 0, row ? { taps: row.taps, rank: row.rank, lock: row.lock, ...(need ? { members: need } : {}) } : {});
   }
 
   const ADMIN_CMDS = new Set(['setup', 'emoji', 'step', 'minbuy', 'web', 'x', 'tg', 'stop', 'test', 'media', 'whalemedia', 'settings', 'welcome']);
@@ -1114,7 +1114,7 @@ async function setupToken(ctx, msg, addr, wantChain) {
     if (polled && ctx.sol) await ctx.sol('track').catch(() => null);
     const sync = polled ? { ok: true } : await resync(ctx);
     const tapTok = { mint: addr, chain: 'solana', sym: cfg.sym, name: cfg.name, img: t.img || '', mcap: t.mcap || 0 };
-    const gift = await tapHeadStart(ctx, tapTok);
+    const gift = await tapHeadStart(ctx, tapTok, chatId);
     const feed = polled ? await feedState(ctx, cfg) : null;
     const warn = sync && sync.ok ? (feed && !feed.ok ? '\n\n' + FEED_DOWN : '') : `\n\n⚠️ Saved, but the buy feed could not be registered: ${tgEsc(sync && sync.error || 'unknown')}`;
     /* graduation comes from pump.fun's own flag, not from whether a pool
@@ -1279,7 +1279,7 @@ async function setupEvm(ctx, msg, addr, want) {
     .catch(e => ({ ok: false, error: String(e && e.message || e) }));
   const warn = r && r.ok ? '' : `\n\n⚠️ Saved, but the ${CHAINS[chain].name} watcher did not answer: ${tgEsc(r && r.error || 'unknown')}`;
   const tapTok = { addr, chain, sym: cfg.sym, name: cfg.name, img: okUrl(info.imageUrl) || '', mcap: num(top.marketCap) || num(top.fdv) };
-  const gift = await tapHeadStart(ctx, tapTok);
+  const gift = await tapHeadStart(ctx, tapTok, chatId);
   const dexes = [...new Set(pools.map(p => p.dex).filter(Boolean))].join(', ');
   const out = await say(env, chatId,
     `✅ Tracking <b>${tgEsc(cfg.sym)}</b> — ${tgEsc(cfg.name)} on ${CHAINS[chain].name}\n`
@@ -1294,9 +1294,11 @@ async function setupEvm(ctx, msg, addr, want) {
 /* Tap wars' head start for a token whose group installed the bot — the
    reason for a project to pick us over another buy bot. Once per token;
    returns how many taps were given (0 when the token had them already). */
-async function tapHeadStart(ctx, tok) {
+async function tapHeadStart(ctx, tok, chatId) {
   if (!ctx.arena) return 0;
-  const r = await ctx.arena('grant', { tok, n: BOT_BONUS }).catch(() => null);
+  /* how many people the group has decides whether its token may win (taps.mjs) */
+  const members = await tg(ctx.env, 'getChatMemberCount', { chat_id: chatId }).then(num, () => null);
+  const r = await ctx.arena('grant', { tok, n: BOT_BONUS, bot: true, members }).catch(() => null);
   return r && r.ok && r.granted ? r.granted : 0;
 }
 
@@ -1307,18 +1309,19 @@ const tapUrl = (env, tok) => site(env) + '/?source=taps&pin=' + encodeURICompone
    members (the setup reply is for the admin): what they are, what tapping
    wins, and one button to go and tap. Taps are free; the rewards are the
    arena's own, so nothing here is a promise the arena does not keep. */
-export function tapInviteText(sym, { granted = 0, taps = null, rank = null } = {}) {
+export function tapInviteText(sym, { granted = 0, taps = null, rank = null, lock = '', members = MIN_MEMBERS } = {}) {
   const S = '$' + tgEsc(sym);
   const head = granted
     ? `🎁 <b>${S} just got ${granted.toLocaleString('en-US')} free taps</b> in Tap wars on pumpbubble.fun`
     : `👆 <b>Tap for ${S}</b> in Tap wars on pumpbubble.fun`;
-  const now = taps != null ? `\n${S} has <b>${Math.round(taps).toLocaleString('en-US')} taps</b>${rank ? ` · #${rank} in the arena` : ''}.` : '';
+  const now = taps != null ? `\n${S} has <b>${Math.round(taps).toLocaleString('en-US')} taps</b>${rank && taps > 0 ? ` · #${rank} in this round` : ''}.` : '';
   return head + now
     + '\n\nTapping is free, and every tap counts for ' + S + ':\n'
     + `• most taps by ${ROUND_HOUR}:00 UTC → a free ad slot for a day (from ${CROWN_TAPS} taps and ${CROWN_PEOPLE} people)\n`
-    + `• ${AD_MIN.toLocaleString('en-US')} taps → a free ad slot on the map\n`
-    + `• ${GOLD_MIN.toLocaleString('en-US')} taps → a golden bubble on the map\n\n`
-    + 'Taps fade over a day, so tap now and keep ' + S + ' on top. While it is boosted, every tap counts double.';
+    + `• ${AD_MIN.toLocaleString('en-US')} taps → a free ad slot for ${PRIZE_MS / 36e5} hours\n`
+    + `• ${GOLD_MIN.toLocaleString('en-US')} taps → a golden bubble for ${PRIZE_MS / 36e5} hours\n\n`
+    + (lock === 'small' ? `🔒 A group needs ${members} members for its coin to win. Invite a few more, or boost ${S}.\n\n` : '')
+    + `Only coins whose group runs this bot can win. Everyone starts from zero at ${ROUND_HOUR}:00 UTC, and while ${S} is boosted every tap counts double.`;
 }
 async function tapInvite(ctx, chatId, tok, granted, state = {}) {
   return say(ctx.env, chatId, tapInviteText(tok.sym, { granted, ...state }),
@@ -2398,7 +2401,7 @@ export function helpScreen(env, bot, topic) {
         + '1. Tap <b>Add the buy bot to my group</b>, pick the group, and keep the admin rights it asks for — the captcha needs them.\n'
         + '2. In the group, paste the token\u2019s contract address — that is the setup (or send <code>/setup &lt;address&gt;</code>). Solana, Base, Ethereum and Robinhood Chain all work. (Faster still: paste the address here and tap <b>Buy alerts in my group</b>; the bot arrives set up.)\n'
         + '3. Send /settings for buttons: a picture or GIF on every buy, the emoji, a minimum buy, and 🛡 Guard — join captcha, welcome message, clean joins.\n\n'
-        + `A token\u2019s first setup also gets ${BOT_BONUS.toLocaleString('en-US')} free Tap wars taps, and the group is invited to tap: ${AD_MIN.toLocaleString('en-US')} taps win a free ad slot on the map, ${GOLD_MIN.toLocaleString('en-US')} a golden bubble. /tap shows where it stands.`,
+        + `A token\u2019s first setup also gets ${BOT_BONUS.toLocaleString('en-US')} free Tap wars taps, and the group is invited to tap: ${AD_MIN.toLocaleString('en-US')} taps in a day win a free ad slot for ${PRIZE_MS / 36e5} hours, ${GOLD_MIN.toLocaleString('en-US')} a golden bubble. Only coins whose group runs this bot can win. /tap shows where it stands.`,
       keyboard: [...(add ? [add] : []), back],
     },
     wallets: {
@@ -2871,9 +2874,9 @@ const newsKb = (env, botName, kind, sym, key, evm) => {
   return { inline_keyboard: kind === 'boost' ? [[gold], [tap]] : kind === 'ad' ? [[{ text: '📣 Get a map ad', url: bot('ads') }], [tap]]
     : kind === 'pass' ? [[tap], [{ text: `⚡ Boost ${S}: every tap counts double`, url: bot('boost_' + key) }]]
       : kind === 'taps' ? [[tap], [gold]]
-        : [[tap], [{ text: '𝕏 Share it', url: tapTweet(clean(sym, 12), key, site(env), kind === 'gold' ? 'went gold' : kind === 'crown' ? 'won the round' : 'won a free ad slot') }]] };
+        : [...(kind === 'gold' ? [[{ text: `⚡ Keep ${S} gold — ${BOOST_TIERS.spark.hours} hours from $${BOOST_TIERS.spark.usd}`, url: bot('boost_' + key) }]] : []), [tap], [{ text: '𝕏 Share it', url: tapTweet(clean(sym, 12), key, site(env), kind === 'gold' ? 'went gold' : kind === 'crown' ? 'won the round' : 'won a free ad slot') }]] };
 };
-const NEWS_BATCH = 16, HOME_BATCH = 6;
+const NEWS_BATCH = 16, HOME_BATCH = 6, COUNT_BATCH = 8;
 /* more to list: the next five-minute run takes them, though it starts a few seconds early */
 const HOME_AGAIN = 3600_000 - 200_000;
 
@@ -2894,7 +2897,18 @@ export async function postsTick(env, store, arena, { now = Date.now(), resolve =
     return groups;
   };
   if (now - (p.homeAt || 0) > 3600_000) {
-    const r = await arena('home', { keys: [...new Set((await read()).map(g => g.key))] }).catch(() => null);
+    /* how many people each group has: once a day each, the most overdue first */
+    const list = await read(), mem = { ...(p.mem || {}) };
+    const due = new Date(now).getUTCHours() === WAR_HOUR ? [] : list;          // that hour's requests are the daily post's
+    for (const g of due.filter(g => now - ((mem[g.id] || [])[1] || 0) > 864e5).sort((a, b) => ((mem[a.id] || [])[1] || 0) - ((mem[b.id] || [])[1] || 0)).slice(0, COUNT_BATCH)) {
+      const n = await tg(env, 'getChatMemberCount', { chat_id: g.id }).then(num, () => null);
+      mem[g.id] = [n === null ? (mem[g.id] || [null])[0] : n, now];
+    }
+    for (const id of Object.keys(mem)) if (!list.some(g => String(g.id) === id)) delete mem[id];
+    const most = new Map();
+    for (const g of list) { const n = (mem[g.id] || [null])[0]; most.set(g.key, n === null ? most.get(g.key) ?? null : Math.max(n, most.get(g.key) || 0)); }
+    p = { ...p, mem };
+    const r = await arena('home', { keys: [...most], paid: await paidKeys(store, now).catch(() => null) }).catch(() => null);
     const miss = (r && r.missing) || [], from = Math.floor(now / 3600_000) % Math.max(1, miss.length), toks = [];
     for (const k of [...miss.slice(from), ...miss.slice(0, from)].slice(0, HOME_BATCH)) {
       const t = await resolve(k, env.IMG_SECRET).catch(() => null);

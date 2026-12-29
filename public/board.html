@@ -149,10 +149,10 @@ const $=id=>document.getElementById(id);
 (async()=>{
   try{
     const s=await (await fetch('/api/stats')).json();
-    if(!s.ok||!s.total)return;
-    $('traffic').textContent =
-      s.today.views.toLocaleString()+' page views today · '+
-      s.total.toLocaleString()+' since launch';
+    /* the map's visitors are counted since 29 Dec 2026; before a whole day of
+       them there is no figure worth printing */
+    if(!s.ok||!(s.perDay>0))return;
+    $('traffic').textContent = s.perDay.toLocaleString()+' visitors a day this week';
   }catch(e){}
 })();
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>

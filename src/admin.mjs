@@ -264,11 +264,14 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 
   <div class="card" data-tab="map">
     <h2>Tap wars</h2>
+    <p class="dim" style="font-size:12px;margin:0 0 8px">Only coins whose group runs the bot, or that bought something in the last 7 days, can win. Free gold and free ads last 3 hours, once a round.</p>
     <div id="arena"></div>
     <div class="row">
-      <span class="dim">Remove tokens nobody tapped for</span>
+      <span class="dim">Take coins off the board after</span>
       <input id="tIdle" style="width:70px" inputmode="numeric">
-      <span class="dim">hours</span>
+      <span class="dim">hours without a tap · a group needs</span>
+      <input id="tMembers" style="width:70px" inputmode="numeric">
+      <span class="dim">members to win</span>
       <button class="go" id="tIdleSave">Save</button>
     </div>
   </div>
@@ -676,7 +679,7 @@ $('dmTest').onclick=()=>busy($('dmTest'),'Sending…',async()=>{
 });
 /* ready texts for the mass DM: filled in, never sent, and only over an empty box unless he says so */
 const TPL={
-  taps:['👆 <b>Tap wars has a new round every day</b>\\n\\nPick a coin and tap. The one with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\\n\\nYou get a level, a streak for every round you play, and a lucky tap worth ten now and then.','👆 Play, it is free','https://pumpbubble.fun/?source=taps'],
+  taps:['👆 <b>Tap wars has a new round every day</b>\\n\\nPick a coin and tap. The one with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\\n\\nOnly coins whose group runs this bot can win. You get a level, a streak for every round you play, and a lucky tap worth ten now and then.','👆 Play, it is free','https://pumpbubble.fun/?source=taps'],
   boost:['⚡ <b>Make your coin gold on the map</b>\\n\\nA boost turns its bubble gold and bigger for 6 hours, from $9, and every tap for it in Tap wars counts double while it lasts.','⚡ Boost a coin','https://t.me/pumpbubblebot?start=boost'],
   ad:['📣 <b>Your coin at the top of the map</b>\\n\\nA map ad shows it to every visitor of pumpbubble.fun for 24 hours. $49, paid in SOL, set up inside the bot.','📣 Get a map ad','https://t.me/pumpbubblebot?start=ads'],
 };
@@ -873,13 +876,14 @@ async function load(){
     : '<div class="dim">nothing hidden</div>';
 
   if(d.arena){
-    $('tIdle').value=d.arena.idleHours;
+    $('tIdle').value=d.arena.idleHours;$('tMembers').value=d.arena.minMembers;
+    const shown=d.arena.tokens.filter(t=>!t.quiet),rest=d.arena.tokens.length-shown.length;
     const ago=t=>{if(!t)return 'never';const m=Math.round((Date.now()-t)/60000);return m<60?m+'m ago':m<2880?Math.round(m/60)+'h ago':Math.round(m/1440)+'d ago'};
-    $('arena').innerHTML=d.arena.tokens.length
-      ? '<table><tr><th>#</th><th>token</th><th>taps</th><th>holds</th><th>last tap</th><th></th></tr>'+d.arena.tokens.map((t,i)=>
-          '<tr><td class="dim">'+(i+1)+'</td><td>'+esc(t.sym)+'</td><td>'+esc(String(t.taps))+'</td><td>'+(t.award==='gold'?'<b style="color:#ffc93c">gold</b>':t.award==='ad'?'rail slot':'<span class="dim">—</span>')+'</td>'+
+    $('arena').innerHTML=(shown.length
+      ? '<table><tr><th>#</th><th>token</th><th>taps</th><th>people</th><th>holds</th><th>can win</th><th>last tap</th><th></th></tr>'+shown.map((t,i)=>
+          '<tr><td class="dim">'+(i+1)+'</td><td>'+esc(t.sym)+'</td><td>'+esc(String(t.taps))+'</td><td>'+esc(String(t.people||0))+'</td><td>'+(t.award==='gold'?'<b style="color:#ffc93c">gold</b>':t.award==='ad'?'rail slot':'<span class="dim">—</span>')+'</td><td>'+(t.lock==='bot'?'<span class="dim">no bot</span>':t.lock?'<span class="dim">small group</span>':'yes')+'</td>'+
           '<td class="dim">'+ago(t.lastTap)+'</td><td style="white-space:nowrap"><button data-tap-reset="'+esc(t.key)+'">reset taps</button> <button class="bad" data-tap-remove="'+esc(t.key)+'">remove</button></td></tr>').join('')+'</table>'
-      : '<div class="dim">the arena is empty</div>';
+      : '<div class="dim">nobody is tapping</div>')+(rest?'<div class="dim" style="font-size:12px">'+rest+' more from groups with the bot, off the board until somebody taps for them</div>':'');
   }else $('arena').innerHTML='<div class="dim">the arena is not running</div>';
 
   $('ourtoken').innerHTML=d.token&&d.token.mint
@@ -988,7 +992,7 @@ $('hAdd').onclick=async()=>{
   catch(e){say(e.message,true)}
 };
 $('tIdleSave').onclick=async()=>{
-  try{ await api('tap.config',{idleHours:+$('tIdle').value}); say('saved'); load(); }
+  try{ await api('tap.config',{idleHours:+$('tIdle').value,minMembers:+$('tMembers').value}); say('saved'); load(); }
   catch(e){say(e.message,true)}
 };
 $('tSet').onclick=async()=>{

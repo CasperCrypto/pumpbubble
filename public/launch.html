@@ -486,7 +486,7 @@ input:focus,textarea:focus{border-color:rgba(61,240,155,.6)}textarea{min-height:
     $('nX').href = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent('$' + v.symbol + ' is live — ' + v.name) + '&url=' + encodeURIComponent(page) + '&via=pumpbubblefun';
     $('nPage').href = page; $('nPageUrl').textContent = page.replace(/^https?:\/\//, '');
     $('nBoost').href = '/?boost=' + mint;
-    $('nGold').textContent = gold ? 'It starts Tap wars with ' + gold + ' free taps — 1,000 win an ad slot, 5,000 a golden bubble. Or make it gold now, sized by what is paid.' : 'A golden bubble on the map, sized by what is paid.';
+    $('nGold').textContent = gold ? 'It starts Tap wars with ' + gold + ' free taps: 1,000 in a day win 3 hours in the ad strip, 5,000 win 3 hours of gold. Or make it gold now, for as long as you like.' : 'A golden bubble on the map, sized by what is paid.';
     $('nPump').href = 'https://pump.fun/coin/' + mint;
   }
 })();

@@ -50,14 +50,21 @@ async function visitorHash(ip, salt) {
 
 /* Only real page reads are counted. API polls would swamp the number — the map
    refetches every 15 seconds — and an inflated figure shown to a bidder is a
-   lie that costs more than it gains. */
+   lie that costs more than it gains.
+
+   The map itself is a static file and never reaches the Worker, so until
+   2026-12-29 its visitors were not counted at all: the board told bidders "12
+   page views today" about a site with hundreds. The page now says it was opened
+   on its first request of the ad rail (`/api/ads?open=1`), which it makes
+   anyway, with the host it came from; `map` in the total is the day that began,
+   and nothing is averaged over days before it. */
 const COUNTED = /^\/(|market|board|partners|affiliate\.html)$/;
 
 export function shouldCount(path, method) {
   return method === 'GET' && COUNTED.test(path.replace(/\/+$/, '') || '/');
 }
 
-export async function record(req, path, salt) {
+export async function record(req, path, salt, from = null) {
   const b = bufFor();
   b.views++;
   const key = (path.replace(/\/+$/, '') || '/');
@@ -65,7 +72,7 @@ export async function record(req, path, salt) {
 
   /* Referrer host only. The full URL can carry search terms and personal
      query strings, and the host is all that answers "where is traffic from". */
-  const ref = req.headers.get('referer') || '';
+  const ref = from === null ? req.headers.get('referer') || '' : from ? 'https://' + from : '';
   if (ref) {
     try {
       const h = new URL(ref).host.replace(/^www\./, '');
@@ -83,38 +90,36 @@ export function dueForFlush() {
   return Date.now() - lastFlush > FLUSH_EVERY && buf && buf.views > 0;
 }
 
-/* Merge this isolate's partial counts into the shared record. Views add;
-   visitors union, which is what makes the daily number right rather than
-   multiplied by however many isolates served the traffic. */
+/* Views add; visitors union, which is what makes the daily number right rather
+   than multiplied by however many isolates served the traffic. */
+export function mergeStats(prev, total, add, max = MAX_SEEN) {
+  const p = prev || { views: 0, paths: {}, refs: {}, seen: [] };
+  const seen = new Set(p.seen || []);
+  for (const h of add.seen || []) if (seen.size < max) seen.add(String(h));
+  const day = { day: add.day, views: (p.views || 0) + add.views, paths: { ...p.paths }, refs: { ...p.refs }, seen: [...seen] };
+  for (const [k, v] of Object.entries(add.paths || {})) day.paths[k] = (day.paths[k] || 0) + v;
+  for (const [k, v] of Object.entries(add.refs || {})) if (day.refs[k] || Object.keys(day.refs).length < 200) day.refs[k] = (day.refs[k] || 0) + v;
+  /* A running total, so "since launch" survives the daily records expiring. */
+  const t = { ...(total || { views: 0, since: add.day }) };
+  t.views = (t.views || 0) + add.views;
+  t.since = t.since || add.day;
+  if (!t.map && (add.paths || {})['/']) t.map = add.day;
+  return { day, total: t };
+}
+
+/* This isolate's partial counts, into the shared record. */
 export async function flush(store) {
   const b = buf;
   if (!b || !b.views) return null;
   buf = fresh();
   lastFlush = Date.now();
-
-  const dayKey = 'stats:' + b.day;
+  const dayKey = 'stats:' + b.day, add = { day: b.day, views: b.views, paths: b.paths, refs: b.refs, seen: [...b.seen] };
   try {
-    const prev = (await store.get(dayKey)) || { views: 0, paths: {}, refs: {}, seen: [] };
-    const seen = new Set(prev.seen || []);
-    for (const h of b.seen) { if (seen.size < MAX_SEEN) seen.add(h); }
-
-    const merged = {
-      day: b.day,
-      views: (prev.views || 0) + b.views,
-      paths: { ...prev.paths },
-      refs: { ...prev.refs },
-      seen: [...seen],
-    };
-    for (const [k, v] of Object.entries(b.paths)) merged.paths[k] = (merged.paths[k] || 0) + v;
-    for (const [k, v] of Object.entries(b.refs)) merged.refs[k] = (merged.refs[k] || 0) + v;
-    await store.put(dayKey, merged, { ttlSec: 100 * 24 * 3600 });
-
-    /* A running total, so "since launch" survives the daily records expiring. */
-    const total = (await store.get('stats:total')) || { views: 0, since: b.day };
-    total.views = (total.views || 0) + b.views;
-    total.since = total.since || b.day;
-    await store.put('stats:total', total);
-    return merged;
+    if (store.count) return await store.count(dayKey, add, MAX_SEEN);
+    const next = mergeStats(await store.get(dayKey), await store.get('stats:total'), add);
+    await store.put(dayKey, next.day, { ttlSec: 100 * 24 * 3600 });
+    await store.put('stats:total', next.total);
+    return next.day;
   } catch {
     return null;   // losing a counter is never worth failing a request over
   }
@@ -123,15 +128,17 @@ export async function flush(store) {
 /* What the public endpoint and the pages show. */
 export async function summary(store, days = 7) {
   const today = DAY();
-  const out = { today: { views: 0, visitors: 0 }, days: [], top: [], refs: [], total: 0, since: today };
+  const out = { today: { views: 0, visitors: 0 }, days: [], top: [], refs: [], total: 0, since: today, map: '', perDay: null };
 
   try {
+    const dayOf = i => new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+    if (store.getMany) await store.getMany(['stats:total', ...Array.from({ length: days }, (_, i) => 'stats:' + dayOf(i))]).catch(() => null);
     const total = await store.get('stats:total');
-    if (total) { out.total = total.views || 0; out.since = total.since || today; }
+    if (total) { out.total = total.views || 0; out.since = total.since || today; out.map = total.map || ''; }
 
     const refs = {};
     for (let i = 0; i < days; i++) {
-      const d = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
+      const d = dayOf(i);
       const rec = await store.get('stats:' + d);
       const views = rec?.views || 0;
       const visitors = (rec?.seen || []).length;
@@ -146,6 +153,9 @@ export async function summary(store, days = 7) {
     }
     out.refs = Object.entries(refs).sort((a, b) => b[1] - a[1]).slice(0, 12)
       .map(([host, n]) => ({ host, views: n }));
+    /* visitors a day, over whole days counted in full: the figure a buyer is shown */
+    const full = out.days.filter(d => out.map && d.day > out.map && d.day < today);
+    if (full.length) out.perDay = Math.round(full.reduce((a, d) => a + d.visitors, 0) / full.length);
   } catch { /* an empty summary is better than an error page */ }
 
   /* Fold in this isolate's unflushed counts. Without this the totals include

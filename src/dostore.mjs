@@ -28,7 +28,12 @@
    ========================================================================== */
 
 export const OBJECT_KEYS = new Set(['boosts', 'pending', 'ads', 'alertads', 'dmads', 'bids', 'welcomed', 'hidden', 'ourtoken', 'affiliates', 'etf']);
-export const inObject = key => typeof key === 'string' && (key.startsWith('tg:') || OBJECT_KEYS.has(key));
+/* `stats:` (2026-12-29): visits are counted in the object, one request a flush.
+   In KV two copies of the site adding at once lost one of the two, and each
+   flush was two of the day's thousand writes. */
+export const inObject = key => typeof key === 'string' && (key.startsWith('tg:') || key.startsWith('stats:') || OBJECT_KEYS.has(key));
+
+import { mergeStats } from './stats.mjs';
 
 const clone = v => v == null ? null : structuredClone(v);
 
@@ -94,6 +99,15 @@ export function objectStore(base, call, { ttl = 30_000, mem = new Map(), now = (
       catch (e) { down.at = now(); down.err = String(e && e.message || e).slice(0, 160); throw e; }
       mem.set(key, { at: now(), v: clone(value) });
     },
+    /* Add a partial count to a day's record and to the running total. The first
+       time a key is met the object asks for KV's older copy to start from. */
+    async count(key, add, max) {
+      const send = base => call({ op: 'count', key, add, max, ...(base ? { base } : {}) });
+      let r = await send(null);
+      if (r && r.need) r = await send({ [key]: await base.get(key), 'stats:total': await base.get('stats:total') });
+      mem.delete(key); mem.delete('stats:total');
+      return r;
+    },
     outage() { return down.at ? { at: down.at, agoS: Math.round((now() - down.at) / 1000), err: down.err } : null; },
   };
 }
@@ -123,6 +137,15 @@ export class StoreDO {
     if (b && b.op === 'put' && typeof b.key === 'string') {
       await s.put(b.key, { v: b.v ?? null, exp: +b.exp || 0 });
       return Response.json({ ok: true });
+    }
+    if (b && b.op === 'count' && /^stats:\d{4}-\d\d-\d\d$/.test(b.key) && b.add) {
+      const [day, tot] = [await s.get(b.key), await s.get('stats:total')];
+      if ((!day || !tot) && !b.base) return Response.json({ need: true });
+      const from = (e, k) => (e ? e.v : (b.base || {})[k]) || null;
+      const next = mergeStats(from(day, b.key), from(tot, 'stats:total'), b.add, +b.max || 50_000);
+      await s.put(b.key, { v: next.day, exp: Date.now() + 100 * 864e5 });
+      await s.put('stats:total', { v: next.total, exp: 0 });
+      return Response.json({ ok: true, views: next.day.views });
     }
     if (b && b.op === 'keys') {
       const m = await s.list({ limit: 1000 });

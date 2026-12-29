@@ -393,6 +393,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #tapbar input:focus{outline:none;border-color:rgba(255,201,60,.5)}
 #tapbar .foot .who{opacity:.85;font-size:11.5px}#tapbar .foot .who .ic{color:#ff9a3c;margin:0 1px 0 0}
 #tapbar button.full{background:rgba(40,224,140,.16);border-color:rgba(40,224,140,.45);color:var(--mint2)}
+#tapbar .pz{font-size:11.5px}#tapbar .pz>.ic{color:var(--gold)}#tapbar .pz span{flex:1;min-width:0;opacity:.9}
 #tapbar .rung{position:relative;height:14px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
 #tapbar .rung i{position:absolute;inset:0 auto 0 0;border-radius:999px;background:linear-gradient(90deg,#ff9a3c,var(--gold));transition:width .18s}
 #tapbar .rung span{position:absolute;inset:0;text-align:center;font-size:10px;line-height:14px;font-weight:600;text-shadow:0 1px 2px rgba(0,0,0,.6)}
@@ -1194,6 +1195,15 @@ body.embed #brandbadge.on{display:flex}
 .bx-tok .who b{display:block;font-size:14.5px;font-weight:700}
 .bx-tok .who span{display:block;font-size:11px;color:var(--dim);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bx-tok+.ca{margin-top:8px}
+.bx-lab b{font-weight:inherit}.bx-tok[hidden]{display:none}
+.bx-kind{display:flex;gap:4px;padding:3px;margin:0 0 14px;border-radius:12px;background:rgba(255,255,255,.05)}
+.bx-kind button{flex:1;height:34px;border:0;border-radius:9px;background:none;color:var(--dim);font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
+.bx-kind button.on{background:rgba(255,201,60,.18);color:var(--gold)}
+.bx-kind button:disabled{opacity:.4;cursor:default}
+.bx-tiers.two{grid-template-columns:repeat(2,1fr)}
+.bx-adp{margin:10px 2px 0;font-size:12px;line-height:1.5;color:var(--dim)}.bx-adp a{color:var(--mint2)}
+.bx.ad .bx-prev{display:none}
+.slot.pitch{cursor:pointer}
 .bx-tiers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .bt{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 11px 11px;border-radius:14px;
   border:1px solid var(--line);background:var(--glass);color:var(--ink);cursor:pointer;text-align:left;transition:.15s;min-width:0}
@@ -1483,7 +1493,7 @@ body.embed #brandbadge.on{display:flex}
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 <symbol id="i-verified" viewBox="0 0 24 24"><path d="M12 2.5l2.4 1.8 3-.2.9 2.9 2.4 1.8-.9 2.9.9 2.9-2.4 1.8-.9 2.9-3-.2L12 21.5l-2.4-1.8-3 .2-.9-2.9-2.4-1.8.9-2.9-.9-2.9 2.4-1.8.9-2.9 3 .2zM8.5 12.2l2.4 2.4 4.6-4.8"/></symbol>
 <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19zM12 10v4.5M12 17.3h.01"/></symbol>
-<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 11a1.5 1.5 0 0 1 3 0v3a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-5-2.7l-2.6-4a1.5 1.5 0 0 1 2.5-1.6L8 14.5"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol><symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V5.5a1.5 1.5 0 0 1 3 0V11M11 10.5V4a1.5 1.5 0 0 1 3 0v6.5M14 10.5V5.5a1.5 1.5 0 0 1 3 0V12M17 11a1.5 1.5 0 0 1 3 0v3a7 7 0 0 1-7 7h-1.5a6 6 0 0 1-5-2.7l-2.6-4a1.5 1.5 0 0 1 2.5-1.6L8 14.5"/></symbol>
 <symbol id="i-profit" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 7.5-7.5M14.5 7.5h6v6"/></symbol>
 <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M15 16.5l4.5-4.5L15 7.5M19.5 12H9"/></symbol>
 <symbol id="i-medal" viewBox="0 0 24 24"><path d="M12 21a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8.5 10.8 6 3h4l2 5.5L14 3h4l-2.5 7.8M12 13.3v4.4"/></symbol>
@@ -1842,11 +1852,13 @@ body.embed #brandbadge.on{display:flex}
     <div class="bx-head">
       <span class="bx-bolt"><svg class="ic f" aria-hidden="true"><use href="#i-bolt"/></svg></span>
       <div class="bx-title">
-        <h3>Boost <em id="mtk">your bubble</em></h3>
-        <p class="sub">Gold and bigger than everyone, sized by what is paid, not market cap. It fades, so keep it pumped.</p>
+        <h3><span id="bxVerb">Boost</span> <em id="mtk">your bubble</em></h3>
+        <p class="sub" id="bxSub">Gold and bigger than everyone, sized by what is paid, not market cap. It fades, so keep it pumped.</p>
       </div>
       <button class="bx-x" id="mclose" type="button" aria-label="Close">&times;</button>
     </div>
+
+    <div class="bx-kind" id="bxKind" role="group" aria-label="What to buy"><button type="button" data-kind="boost" class="on">Golden bubble</button><button type="button" data-kind="ad">Ad</button></div>
 
     <!-- 1. the token: the one tapped on the map, or any contract pasted here -->
     <div class="bx-step">
@@ -1863,8 +1875,9 @@ body.embed #brandbadge.on{display:flex}
 
     <!-- 2. the size -->
     <div class="bx-step">
-      <div class="bx-lab"><span>2</span>Size <small>taps count double in Tap wars while it lasts</small></div>
+      <div class="bx-lab"><span>2</span><b id="bxL2">Size</b> <small id="bxS2">taps count double in Tap wars while it lasts</small></div>
       <div class="bx-tiers" id="bxTiers"></div>
+      <p class="bx-adp" id="bxAdTxt" hidden></p>
       <div class="bx-prev">
         <div class="bp-row"><span class="bp-a" id="bpA"></span><span class="bp-arrow">&rarr;</span><span class="bp-b" id="bpB"></span></div>
         <p id="bxPrevTxt"></p>
@@ -2430,7 +2443,7 @@ async function fetchLive(){
     signals:Array.isArray(t.signals)?t.signals.slice(0,4).map(g=>({type:String(g.type||''),dir:String(g.dir||''),why:String(g.why||'')})):[],
     sigDir:String(t.sigDir||''),
     smartWho:Array.isArray(t.smartWho)?t.smartWho.slice(0,6).map(w=>({name:String(w.name||''),xh:String(w.xh||''),realized:+w.realized||0})):[],
-    key:t.addr||t.mint||'', taps:+t.taps||0, tapsTotal:+t.tapsTotal||0, tapRank:+t.tapRank||0, today:+t.today||0, people:+t.people||0, top:Array.isArray(t.top)?t.top:[], crown:!!t.crown, award:t.award||'', tapGold:+t.tapGold||0, goldSince:+t.goldSince||0, adSince:+t.adSince||0,
+    key:t.addr||t.mint||'', taps:+t.taps||0, tapsTotal:+t.tapsTotal||0, tapRank:+t.tapRank||0, today:+t.today||0, people:+t.people||0, top:Array.isArray(t.top)?t.top:[], crown:!!t.crown, award:t.award||'', lock:t.lock||'', quiet:!!t.quiet, prizeUntil:+t.prizeUntil||0, used:t.used||'', tapGold:+t.tapGold||0, goldSince:+t.goldSince||0, adSince:+t.adSince||0,
     kind:t.kind||'', slug:t.slug||'', vol7d:+t.vol7d||0, grp:t.grp||'',
     /* a call and its caller, or a caller's record: objects from our own API,
        escaped wherever they are written */
@@ -2541,6 +2554,8 @@ async function refresh(first){
    so it is hoisted above the mapper that calls it. */
 function NN(v){return (v==null||!Number.isFinite(+v))?null:+v}
 function merge(fresh){
+  /* a group's coin nobody has tapped for a day keeps its seat, for the bot's link, and is not on the board */
+  fresh=fresh.filter(t=>!t.quiet||t.key===S.pin||t.key===String(S.pin||'').toLowerCase());
   const old=new Map(S.tokens.map(t=>[t.id,t]));
   /* Carry physics across a refresh so bubbles keep their place and momentum.
      Boost is deliberately NOT carried: it is paid for, so the server owns it.
@@ -4827,7 +4842,7 @@ function openCard(t){
     botLink.innerHTML=ic('bot')+' Free buy alerts for $'+esc(t.sym||'this token')+' in your Telegram group \u2192';
     /* the link carries the token, so the group is set up the moment the bot joins */
     const ca=t.addr||t.mint;
-    botLink.href='https://t.me/pumpbubblebot?startgroup=setup'+(/^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$/.test(ca)?'_'+ca:'')+'&admin=delete_messages+restrict_members+pin_messages+invite_users';
+    botLink.href=botUrl(ca);
   }
   /* the operator's pump.fun invite, on Solana tokens only */
   const jn=document.getElementById('cJoin');
@@ -5063,9 +5078,7 @@ function openCard(t){
   const tapLine=(t.via==='taps'||t.tapGold)
     ? '<div class="warn" style="opacity:.9">'+ic('tap')+(t.via==='taps'
         ? '<b>'+nf(t.taps)+' taps</b> · #'+esc(String(t.tapRank||0))+' in Tap wars'
-          +(t.award==='gold'?' · <b>golden bubble</b> on every tab'+(t.goldSince?' since '+ago(t.goldSince):''):'')
-          +(t.award==='ad'?' · <b>free ad slot</b> in the rail'+(t.adSince?' since '+ago(t.adSince):''):'')
-          +(!t.award?(t.taps>=5000?' · in line for gold':t.taps>=1000?' · in line for a rail slot':' · '+nf(Math.max(0,1000-t.taps))+' more to a free ad slot'):'')
+          +(prizeOf(t)?' · '+esc(prizeOf(t).s):t.taps<1000?' · '+nf(1000-t.taps)+' more to a free ad slot':'')
           +' · <span style="opacity:.7">'+nf(t.tapsTotal)+' all time</span>'
         : 'golden by taps — <b>'+nf(t.tapGold)+' taps</b> in Tap wars, not paid for')
       +'</div>'
@@ -5692,20 +5705,45 @@ const noteEl=document.getElementById('mnote');
 /* the tiers are the server's (GET /api/boosts), so a price is never quoted
    here that the order route would not charge; these are only until it answers */
 let TIERS=[{id:'spark',label:'Spark',mult:1.5,usd:9,hours:6},{id:'pump',label:'Pump',mult:2.4,usd:49,hours:24},{id:'whale',label:'Whale',mult:4,usd:149,hours:72}];
-const PERKS={spark:'a gold shell',pump:'gold, a glow, and pinned on screen',whale:'everything, plus the top of the ad rail'};
-let tier=TIERS[1];
+const PERKS={spark:'gold, bigger and always on screen',pump:'gold, bigger and always on screen',whale:'gold, the biggest, and a place in the strip above the map'};
+/* The two ads, from the same route. They were sold only inside the bot, and the
+   strip's own "your ad here" opened a private chat (until 2026-12-29). */
+let ADT=[{id:'rail',label:'Map ad',usd:49,hours:24,startsAt:0},{id:'alert',label:'Buy-alert ad',usd:79,hours:24,startsAt:0}],GROUPS=0,buying='boost',adTier='rail';
+let tier=TIERS[0];
 let order=null,orderToken='',poll=null;
 jget('/api/boosts',8000).then(j=>{
   if(j&&Array.isArray(j.tiers)&&j.tiers.length){
     TIERS=j.tiers.filter(t=>t&&t.id&&+t.usd>0).map(t=>({id:String(t.id),label:String(t.label||t.id),mult:+t.mult,usd:+t.usd,hours:+t.hours}));
-    tier=TIERS.find(t=>t.id===tier.id)||TIERS[Math.min(1,TIERS.length-1)];
+    tier=TIERS.find(t=>t.id===tier.id)||TIERS[0];
+    if(Array.isArray(j.ads)&&j.ads.length)ADT=j.ads.filter(a=>a&&a.id&&+a.usd>0).map(a=>({id:String(a.id),label:String(a.label||a.id),usd:+a.usd,hours:+a.hours,startsAt:a.startsAt===null?null:+a.startsAt||0}));
+    GROUPS=+j.groups||0;
     if(veil.classList.contains('on')&&!order)renderTiers();
   }
 }).catch(()=>{});
 
+const adNow=()=>ADT.find(a=>a.id===adTier)||ADT[0];
+const adWhen=a=>a.startsAt===null?'sold out this week':a.startsAt>Date.now()+6e4?'next free slot in '+hm(a.startsAt-Date.now()):'starts right away';
+function renderKind(){
+  const ad=buying==='ad',e=id=>document.getElementById(id);
+  veil.querySelector('.modal').classList.toggle('ad',ad);
+  document.querySelectorAll('#bxKind button').forEach(b=>{b.classList.toggle('on',b.dataset.kind===buying);b.disabled=!!order});
+  e('bxVerb').textContent=ad?'Advertise':'Boost';
+  e('bxSub').textContent=ad?'Its picture and ticker where people are looking, for a day. The ad links to the token’s own page.':'Gold and bigger than everyone, sized by what is paid, not market cap. It fades, so keep it pumped.';
+  e('bxL2').textContent=ad?'Where':'Size';e('bxS2').hidden=ad;e('bxAdTxt').hidden=!ad;
+}
+document.getElementById('bxKind').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||order)return;buying=b.dataset.kind;renderTiers()});
 function renderTiers(){
+  renderKind();
+  document.getElementById('bxTiers').classList.toggle('two',buying==='ad');
+  if(buying==='ad'){
+    const a=adNow();
+    document.getElementById('bxTiers').innerHTML=ADT.map(t=>`<button type="button" class="bt${t.id===a.id?' on':''}" data-ad="${esc(t.id)}"><span class="bt-n">${esc(t.label)}</span><span class="bt-h">${esc(String(t.hours))} hours</span><span class="bt-h">${esc(adWhen(t))}</span><span class="bt-p">$${esc(String(t.usd))}</span></button>`).join('');
+    document.getElementById('bxAdTxt').innerHTML=(a.id==='alert'?'One line under every buy alert'+(GROUPS>1?' in <b>'+nf0(GROUPS)+' Telegram groups</b>':' in every group with our bot')+'. One coin at a time.'
+      :'In the strip above the map, on every tab. Up to '+4+' at once.')+(/^https:\/\//.test(AD_CONTACT)?' <a href="'+esc(AD_CONTACT)+'" target="_blank" rel="noopener">Something bigger? Ask us</a>':'');
+    if(!order)renderSummary();
+    return;
+  }
   document.getElementById('bxTiers').innerHTML=TIERS.map(t=>`<button type="button" class="bt${t.id===tier.id?' on':''}" data-tier="${esc(t.id)}">`
-    +(t.id==='pump'?'<span class="pop">most picked</span>':'')
     +`<span class="bt-n">${esc(t.label)}</span><span class="bt-m">×${esc(String(t.mult))}</span>`
     +`<span class="bt-h">${esc(String(t.hours))} hours</span><span class="bt-p">$${esc(String(t.usd))}</span></button>`).join('');
   /* The preview is the map's own rule: a boost multiplies the radius by
@@ -5721,20 +5759,20 @@ function renderTiers(){
 }
 document.getElementById('bxTiers').addEventListener('click',e=>{
   const b=e.target.closest('.bt');if(!b||order)return;
-  tier=TIERS.find(t=>t.id===b.dataset.tier)||tier;
+  if(b.dataset.ad)adTier=b.dataset.ad;else tier=TIERS.find(t=>t.id===b.dataset.tier)||tier;
   renderTiers();
 });
 /* what the button will do, before there is an order */
 function renderSummary(){
-  const sol=S.sol>0?tier.usd/S.sol:0;
-  payBox.innerHTML='<div class="bx-sum"><b>$'+esc(String(tier.usd))+'</b><span>'+(sol?'≈ '+sol.toFixed(sol<1?3:2)+' SOL at today’s price':'paid in SOL')+'</span></div>'
+  const ad=buying==='ad'?adNow():null,usd=ad?ad.usd:tier.usd,sol=S.sol>0?usd/S.sol:0;
+  payBox.innerHTML='<div class="bx-sum"><b>$'+esc(String(usd))+'</b><span>'+(sol?'≈ '+sol.toFixed(sol<1?3:2)+' SOL at today’s price':'paid in SOL')+'</span></div>'
     +'<div class="payfine">Next: the exact amount to send, unique to your order. No account, no card.</div>';
   /* the token the button names: a pasted contract once it has resolved, else
      the bubble that was tapped — never the words "pasted contract" */
   const typed=typeof caInput!=='undefined'&&caInput?caInput.value.trim():'';
   const sym=typed?(caToken&&caToken.sym)||'':(S.target&&S.target.sym)||'';
-  goBtn.disabled=false;
-  goBtn.innerHTML=ic('bolt','f')+' Boost '+(sym?'$'+esc(sym)+' ':'')+'· $'+esc(String(tier.usd));
+  goBtn.disabled=!!ad&&ad.startsAt===null;
+  goBtn.innerHTML=ic(ad?'megaphone':'bolt',ad?'':'f')+(ad?' Advertise ':' Boost ')+(sym?'$'+esc(sym)+' ':'')+'· $'+esc(String(usd));
 }
 /* The size preview shows the token itself: today's bubble, and the same art
    gold and grown. Our own image proxy only (same origin), never a raw URL. */
@@ -5761,9 +5799,9 @@ function resetPay(keepCA){
   noteEl.textContent='Payment is on-chain — only send from a wallet you control.';
   renderTiers();
 }
-function openBoost(t){
-  S.target=t||null;
-  document.getElementById('mtk').textContent=t?t.sym:'your bubble';
+function openBoost(t,kind){
+  S.target=t||null;buying=kind==='ad'?'ad':'boost';
+  document.getElementById('mtk').textContent=t?t.sym:buying==='ad'?'your coin':'your bubble';
   tokChip(t&&(t.mint||t.addr)?t:null);
   caInput.placeholder=t&&(t.mint||t.addr)?'or paste another contract address':'Paste a contract address — Solana, Base, Ethereum or Robinhood';
   resetPay();
@@ -5866,12 +5904,14 @@ async function payWithWallet(){
   }
 }
 
+const orderAd=o=>o&&o.kind==='ad'?ADT.find(a=>a.id===o.tier)||{label:'Ad'}:null;
 function renderPay(o){
-  const w=walletPick();
+  const w=walletPick(),ad=orderAd(o);
+  buying=ad?'ad':'boost';renderKind();
   /* The exact amount is what identifies this payment, so it has to be trivial
      to copy without transcription errors. */
   payBox.innerHTML=`
-    <div class="bx-sum"><b>${esc(o.amountSol)} SOL</b><span>$${esc(String(o.usd))} · ${esc(o.tier||'')} ×${esc(String(o.mult||''))} · ${esc(String(o.hours||''))}h</span></div>
+    <div class="bx-sum"><b>${esc(o.amountSol)} SOL</b><span>$${esc(String(o.usd))} · ${ad?esc(ad.label):esc(o.tier||'')+' ×'+esc(String(o.mult||''))} · ${esc(String(o.hours||''))}h</span></div>
     <div class="bx-alt" style="margin-top:10px">
       <a href="${esc(o.payUrl)}" id="bxApp">${ic('share')} Open in a wallet app</a>
     </div>
@@ -5911,7 +5951,7 @@ function renderPay(o){
   goBtn.disabled=false;
   goBtn.innerHTML=w?walletImg(w)+' Pay '+esc(o.amountSol)+' SOL with '+esc(w.name):'Open wallet →';
   const p=o.projection;
-  noteEl.innerHTML=p
+  noteEl.innerHTML=ad?`${esc(ad.label)} for <b>${esc(o.sym||'')}</b>, ${esc(String(o.hours))} hours, ${o.startsAt>Date.now()+6e4?'starting in '+hm(o.startsAt-Date.now()):'starting when the payment lands'}`:p
     ? `takes <b>${esc(o.sym||'this bubble')}</b> from ×${p.from} to <b style="color:var(--gold)">×${p.to}</b>`
       +(p.stackedOn?` · stacking on ${p.stackedOn} live boost${p.stackedOn>1?'s':''}`:'')
       +` · ${o.hours}h, then it decays`
@@ -5946,9 +5986,11 @@ function startPoll(){
       const st=document.getElementById('mstat');
       if(j.status==='paid'){
         clearInterval(poll);clearSaved();
-        if(st)st.innerHTML='<b style="color:var(--gold)">paid '+ic('check')+' your bubble is gold</b>';
+        const ad=orderAd(order),from=j.boost&&+j.boost.from;
+        if(st)st.innerHTML='<b style="color:var(--gold)">paid '+ic('check')+(ad?' your ad '+(from>Date.now()+6e4?'starts in '+hm(from-Date.now()):'is live'):' your bubble is gold')+'</b>';
+        if(ad){loadAds();setTimeout(closeVeil,3200);return}
         await refresh(false);
-        const t=S.tokens.find(x=>x.mint===order.mint);
+        const t=S.tokens.find(x=>(x.addr||x.mint)===order.mint);
         celebrate(t);
         setTimeout(closeVeil,1400);
       }else if(j.status==='expired'){
@@ -6062,7 +6104,7 @@ goBtn.onclick=async()=>{
   try{
     const r=await fetch('/api/boost/order',{method:'POST',
       headers:{'content-type':'application/json'},
-      body:JSON.stringify({mint,tier:tier.id,ref:readRef()})});
+      body:JSON.stringify({mint,...(buying==='ad'?{kind:'ad',tier:adNow().id}:{tier:tier.id}),ref:readRef()})});
     const j=await r.json();
     if(!j.ok)throw new Error(j.error||'could not create the order');
     order=j.order;orderToken=j.token;saveOrder();
@@ -6092,8 +6134,9 @@ async function resumePendingOrder(){
     const j=await jget('/api/boost/status?t='+encodeURIComponent(orderToken),9000);
     if(j.status==='paid'){
       clearSaved();
+      if(order.kind==='ad'){loadAds();return}
       await refresh(false);
-      const t=S.tokens.find(x=>x.mint===order.mint);
+      const t=S.tokens.find(x=>(x.addr||x.mint)===order.mint);
       celebrate(t);
       return;
     }
@@ -6111,8 +6154,11 @@ async function resumePendingOrder(){
    sold ad slots (from KV, so a slot can be filled without a deploy). Empty
    slots stay visible on purpose — they are the sales pitch. */
 let ADS=[],AD_CONTACT='',OUR=null,FILL=[];
+/* the first read also says a person opened the map, and the site they came from */
+let opened=false;
 async function loadAds(){
-  try{const j=await jget('/api/ads',8000);ADS=Array.isArray(j.ads)?j.ads:[];AD_CONTACT=j.contact||'';
+  let q='';if(!opened){opened=true;if(!EMBED){let h='';try{h=document.referrer?new URL(document.referrer).host:''}catch(e){}q='?open=1'+(h?'&from='+encodeURIComponent(h):'')}}
+  try{const j=await jget('/api/ads'+q,8000);ADS=Array.isArray(j.ads)?j.ads:[];AD_CONTACT=j.contact||'';
     FILL=Array.isArray(j.fill)?j.fill:[];
     OUR=(j.token&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(j.token.mint||'')))?j.token:null;rail();official();
     /* an empty arena offers the trending list, which arrives with this */
@@ -6160,14 +6206,14 @@ document.getElementById('official').addEventListener('click',async e=>{
    inventory that should be for sale. */
 function rail(){
   /* sold first, then slots won by taps, then the pitch, then trending */
-  const ads=ADS.slice(0,4)
+  const ads=ADS.slice(0,8)
     .map(a=>({kind:a.tap?'tap':'ad',sym:a.title||'AD',img:a.img,url:a.url,tag:a.tap?'won':'AD',sub:a.sub||''}));
-  const pitch={kind:'pitch',sym:'YOUR AD HERE',url:AD_CONTACT,sub:'this slot is for sale'};
+  const usd='$'+((ADT.find(a=>a.id==='rail')||{}).usd||49),pitch={kind:'pitch',sym:'YOUR AD HERE',sub:usd+' for a day'};
   const fill=FILL.slice(0,14).map(t=>({kind:'trend',sym:t.sym,img:t.img,key:t.key,pc:t.pc,
     tag:t.rank?'#'+t.rank+' trending':'trending'}));
   let items=[...ads,pitch,...fill];
   /* before trending has loaded the rail is what it always was: four slots */
-  if(!fill.length)items=[...ads,pitch,{kind:'pitch',sym:'SLOT OPEN',url:AD_CONTACT,sub:'ad here'},{kind:'pitch',sym:'SLOT OPEN',url:AD_CONTACT,sub:'ad here'}].slice(0,4);
+  if(!fill.length)items=[...ads,pitch,{kind:'pitch',sym:'SLOT OPEN',sub:'ad here'},{kind:'pitch',sym:'SLOT OPEN',sub:'ad here'}].slice(0,4);
   const html=items.map(t=>{
     const av=t.img?`<img class="av" src="${esc(t.img)}" alt="" loading="lazy"
         onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'av',textContent:'${esc(t.sym[0])}'}))">`
@@ -6178,6 +6224,7 @@ function rail(){
        javascript: URL, even though ad rows come from our own KV */
     const href=/^https?:\/\//i.test(t.url||'')?t.url:'';
     if(t.kind==='trend')return `<div class="slot trend" data-key="${esc(t.key||'')}" role="button" tabindex="0">${inner}</div>`;
+    if(t.kind==='pitch')return `<div class="slot pitch" data-buy="ad" role="button" tabindex="0">${inner}</div>`;
     return href
       ? `<a class="slot ${t.kind}" href="${esc(href)}" target="_blank" rel="noopener nofollow${t.kind==='ad'?' sponsored':''}">${inner}</a>`
       : `<div class="slot ${t.kind}">${inner}</div>`;
@@ -6210,6 +6257,7 @@ function rail(){
 /* A trending item opens that token: on the map if it is here, else on the
    Trending tab with the bubble pinned. */
 document.getElementById('rail').addEventListener('click',e=>{
+  if(e.target.closest('[data-buy]')){openBoost(S.target||null,'ad');return}
   const d=e.target.closest('[data-key]');if(!d)return;
   railOpen(d.dataset.key);
 });
@@ -6223,7 +6271,7 @@ document.getElementById('rail').addEventListener('click',e=>{
   document.addEventListener('visibilitychange',()=>hold(document.hidden));
 })();
 document.getElementById('rail').addEventListener('keydown',e=>{
-  if(e.key!=='Enter'&&e.key!==' ')return;const d=e.target.closest('[data-key]');if(!d)return;e.preventDefault();railOpen(d.dataset.key);
+  if(e.key!=='Enter'&&e.key!==' ')return;if(e.target.closest('[data-buy]')){e.preventDefault();openBoost(S.target||null,'ad');return}const d=e.target.closest('[data-key]');if(!d)return;e.preventDefault();railOpen(d.dataset.key);
 });
 async function railOpen(key){
   if(!key)return;
@@ -6491,6 +6539,23 @@ function rivalOf(t){
   return{o,ahead:i===0,gap:Math.max(0,Math.round(Math.abs(o.taps-t.taps))),rank:i+1,of:l.length};
 }
 function rungOf(n){const to=RUNGS.find(v=>n<v);if(!to)return null;const k=RUNGS.indexOf(to),from=k?RUNGS[k-1]:0;return{to,from,p:Math.max(0,Math.min(1,(n-from)/(to-from)))}}
+/* what a token holds, or what stands between it and the prizes: one line, and
+   the one thing to press. Prizes are for coins whose group runs the free bot, or
+   that bought something here (src/taps.mjs). */
+const hm=ms=>{const m=Math.max(1,Math.round(ms/6e4));return m>=60?Math.floor(m/60)+'h'+(m%60?' '+m%60+'m':''):m+'m'};
+function prizeOf(t){
+  const left=t.prizeUntil>Date.now()?' for '+hm(t.prizeUntil-Date.now())+' more':'',need=(S.arena&&S.arena.round&&S.arena.round.members)||30;
+  if(t.award&&t.lock)return{i:'lock',s:(t.award==='gold'?'Gold':'Free ad')+left+'. After that, only coins with our free bot can win',act:'bot'};
+  if(t.award)return{i:'medal',s:(t.award==='gold'?'Gold':'Free ad')+left,act:t.award==='gold'?'keep':''};
+  if(t.lock==='small')return{i:'lock',s:'Its group needs '+need+' members to win',act:'keep'};
+  if(t.lock)return{i:'lock',s:'Needs our free bot to win prizes',act:'bot'};
+  if(t.used)return{i:'medal',s:'Had its free '+(t.used==='gold'?'gold':'ad')+' this round',act:'keep'};
+  const more=t.taps>=5000&&t.people<10?10-t.people:t.taps>=1000&&t.people<3?3-t.people:0;
+  if(more)return{i:'hand',s:nf0(more)+' more '+(more===1?'person':'people')+' tapping to win '+(t.taps>=5000?'gold':'the free ad'),act:''};
+  return null;
+}
+const prizeBtn=p=>p.act==='bot'?'Add the free bot':p.act==='keep'?'Gold from $'+TIERS[0].usd:'';
+const botUrl=key=>'https://t.me/pumpbubblebot?startgroup=setup'+(/^([1-9A-HJ-NP-Za-km-z]{32,44}|0x[0-9a-fA-F]{40})$/.test(key||'')?'_'+key:'')+'&admin=delete_messages+restrict_members+pin_messages+invite_users';
 function roundLeft(){const e=S.arena&&S.arena.round&&S.arena.round.ends,ms=e?e-Date.now():0;return ms>0?(ms>=36e5?Math.floor(ms/36e5)+'h ':'')+Math.max(1,Math.floor(ms%36e5/6e4))+'m':''}
 const comboWord=n=>n>=100?'LEGENDARY':n>=50?'UNSTOPPABLE':n>=25?'ON FIRE':n>=10?'NICE':'';
 
@@ -6538,7 +6603,7 @@ function tapHit(t,at){
   const box=document.getElementById('stage').getBoundingClientRect();
   tapFx(at?at.x:box.left+(t.x||0),at?at.y:box.top+(t.y||0)-(t.dr||t.r||20)*.5,gain,lucky);
   const r=RUNGS.find(v=>before<v&&t.taps>=v);
-  if(r)tapSay('<b>$'+esc(t.sym)+'</b> reached '+nf0(r)+' taps'+(r===5000?': in line for gold':r===1000?': in line for a free ad slot':''),'win');
+  if(r)tapSay('<b>$'+esc(t.sym)+'</b> reached '+nf0(r)+' taps'+(t.lock||t.used?'':r===5000?': in line for gold':r===1000?': in line for a free ad slot':''),'win');
   if(TAP.n>=25)flushTaps();
   else if(!TAP.timer)TAP.timer=setTimeout(flushTaps,lucky||!TAP.me||!TAP.me.played?400:1500);
   tapbar();
@@ -6559,7 +6624,7 @@ async function flushTaps(){
     }else{
       /* the server's count, plus whatever has been tapped since this batch left */
       const more=TAP.key===key?TAP.gain:0,was=TAP.me;
-      if(t){t.taps=j.score+more;t.today=(j.today||0)+more;t.tapRank=j.rank||t.tapRank;t.award=j.award||''}
+      if(t){t.taps=j.score+more;t.today=(j.today||0)+more;t.tapRank=j.rank||t.tapRank;t.award=j.award||'';t.lock=j.lock||'';if(j.people)t.people=j.people}
       TAP.left=j.left;
       if(j.me){
         const p=TAP.n;TAP.me=j.me;                         // taps made since it left are already behind the lucky one's count
@@ -6587,12 +6652,13 @@ function tapRivals(){
 }
 const evText=e=>{const a='<b>$'+esc(e.sym)+'</b>';return e.kind==='pass'?a+' passed <b>$'+esc(e.from)+'</b>':e.kind==='crown'?a+' won the round':e.kind==='gold'?a+' went gold':e.kind==='ad'?a+' won a free ad slot':e.kind==='rung'?a+' reached '+nf0(e.taps)+' taps':e.kind==='lost'?a+' lost its slot':a+' left'};
 /* the newest thing worth saying: nobody comes to read that a coin dropped out yesterday */
-const evNow=()=>(S.events||[]).find(e=>e.kind!=='lost'&&Date.now()-e.at<6*36e5);
+const evNow=()=>(S.events||[]).find(e=>e.kind!=='lost'&&e.kind!=='expired'&&Date.now()-e.at<6*36e5);
 function tapShare(t){
   const m=TAP.me,u='https://pumpbubble.fun/?source=taps&pin='+encodeURIComponent(t.key),tag=/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(t.sym)?'$'+t.sym:t.sym;
   const txt=(m&&m.today?'I gave '+tag+' '+nf0(m.today)+' taps today'+(m.streak>1?', '+m.streak+' rounds in a row':'')+'. ':'')+tag+' is #'+(rivalOf(t)||{rank:t.tapRank}).rank+' in Tap wars on @pumpbubblefun. Tap for it, it’s free:';
   return'https://twitter.com/intent/tweet?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent(u);
 }
+function prizeGo(act,t){if(act==='bot')open(botUrl(t.key),'_blank','noopener');else openBoost(t)}
 /* the full-screen view (public/tapwars.js): one token a screen, swipe for the next */
 function tapFeed(open){
   if(open&&!S.feedOpen){
@@ -6625,11 +6691,12 @@ function tapbar(){
   const msg=TAP.msg&&Date.now()-TAP.msgAt<6000?`<span class="msg">${esc(TAP.msg)}</span>`:'';
   const av=t?(t.img?`<img class="av" src="${esc(t.img)}" alt="">`:`<span class="av">${esc((t.sym||'?')[0])}</span>`):'';
   const badge=t?(t.award==='gold'?'<span class="badge gold">GOLD</span>':t.crown?'<span class="badge gold">WON THE ROUND</span>':t.award==='ad'?'<span class="badge ad">FREE AD</span>':''):'';
-  const rv=t&&rivalOf(t),rg=t&&rungOf(t.taps);
+  const rv=t&&rivalOf(t),rg=t&&rungOf(t.taps),pz=t&&prizeOf(t);
   const sel=t
     ?`<div class="row">${av}<b>$${esc(t.sym)}</b><span class="cnt">${ic('tap')} ${nf0(t.taps)}</span>${badge}${rv?`<span class="dim">#${rv.rank} · ${rv.gap} ${rv.ahead?'ahead of':'behind'} $${esc(rv.o.sym)}</span>`:''}
         <button type="button" data-boost="1" title="While a token is boosted, every tap for it counts double">${ic('bolt')}${tapX2(t)?'×2 on':'×2 taps'}</button><button type="button" data-tshare="1">share</button><button type="button" data-card="1">details</button>${msg}</div>`
       +(rg?`<div class="rung" title="${nf0(rg.to-t.taps)} to ${nf0(rg.to)} taps"><i style="width:${(rg.p*100).toFixed(1)}%"></i><span>${nf0(Math.ceil(rg.to-t.taps))} to ${nf0(rg.to)}</span></div>`:'')
+      +(pz?`<div class="row pz">${ic(pz.i)}<span>${esc(pz.s)}</span>${prizeBtn(pz)?`<button type="button" class="go" data-prize="${pz.act}">${esc(prizeBtn(pz))}</button>`:''}</div>`:'')
     :`<div class="row"><b>${n?'Tap a bubble.':'The arena is empty.'}</b><span class="dim">${n?'The most taps in the round win a free ad slot.':'Add the first token and start tapping.'}</span>${msg}</div>`;
   /* An empty arena is a blank map, and a blank map reads as a broken one. Offer
      what is trending right now, one tap each, beside the box for any address. */
@@ -6650,6 +6717,7 @@ const nf0=n=>Math.round(n||0).toLocaleString('en-US');
 document.getElementById('tapbar').addEventListener('click',async e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.dataset.card&&TAP.sel){openCard(TAP.sel);return}
+  if(b.dataset.prize&&TAP.sel){prizeGo(b.dataset.prize,TAP.sel);return}
   if(b.dataset.boost&&TAP.sel){openBoost(TAP.sel);return}
   if(b.dataset.tshare&&TAP.sel){open(tapShare(TAP.sel),'_blank','noopener');return}
   if(b.dataset.feed){tapFeed(true);return}
@@ -6791,6 +6859,8 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   if(pin&&CA.test(pin)){S.pin=pin;tapbar.link=true}
   const bo=q.get('boost');
   if(bo&&CA.test(bo))S.boostOnLoad=bo;
+  /* ?ad=1 opens the same box on its ads, ?ad=<address> with the coin filled in */
+  const adl=q.get('ad');if(adl){S.adOnLoad=true;S.boostOnLoad=CA.test(adl)?adl:' '}
   /* Light the pills the link actually chose. Setting S.mode alone left the map
      showing chains under a highlighted "pump.fun" tab — the state was right and
      the page said otherwise, which is worse than either being wrong on its own,
@@ -6801,10 +6871,10 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
      the boostTop handler's neighbourhood, which executes earlier in the file
      than this IIFE, so it checked the flag before anything had set it. */
   if(S.boostOnLoad){
-    const ca=S.boostOnLoad;S.boostOnLoad='';
-    openBoost(null);
+    const ca=S.boostOnLoad.trim();S.boostOnLoad='';
+    openBoost(null,S.adOnLoad?'ad':'boost');
     const inp=document.getElementById('mca');
-    if(inp){inp.value=ca;lookupCA(ca)}
+    if(inp&&ca){inp.value=ca;lookupCA(ca)}
   }
 })();
 

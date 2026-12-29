@@ -10,6 +10,7 @@
    production and on a Map in local dev.
    ========================================================================== */
 
+import { PAID_MS } from './taps.mjs';
 import { once } from './once.mjs';
 import { tfetch } from './tfetch.mjs';
 import { applyBid, bidOrderFields } from './bids.mjs';
@@ -613,6 +614,23 @@ export async function activeBoosts(store, now = Date.now()) {
   }
   for (const cur of byMint.values()) cur.bonus = bonusFromSpend(cur.liveUsd);
   return { live, byMint };
+}
+
+/* Tokens somebody paid for in the last week, as [key, until]: it opens the
+   prizes in Tap wars (src/taps.mjs). House bubbles and unpaid ads are not here:
+   only what carries a payment's signature. */
+const tapKey = b => { const k = String(b.mint || b.key || ''); return /^0x/i.test(k) ? k.toLowerCase() : k; };
+/* the same for sales confirmed a moment ago, so the buyer does not wait for the next hourly read */
+export const paidNow = (list, now = Date.now()) => list.filter(b => b && tapKey(b)).map(b => [tapKey(b), now + PAID_MS]);
+export async function paidKeys(store, now = Date.now()) {
+  const lists = await Promise.all(['boosts', 'ads', 'alertads', 'dmads'].map(k => store.get(k)));
+  const out = new Map();
+  for (const b of lists.flat()) {
+    if (!b || !b.sig || b.house) continue;
+    const key = tapKey(b), at = +b.paidAt || +b.startedAt || +b.at || 0;
+    if (key && at + PAID_MS > now) out.set(key, Math.max(out.get(key) || 0, at + PAID_MS));
+  }
+  return [...out];
 }
 
 export async function activateBoost(store, order, payment) {

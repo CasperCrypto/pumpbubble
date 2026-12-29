@@ -3,14 +3,15 @@
 
        node scripts/taps.test.mjs
 
-   What is pinned here is the contract the tab makes with a community: taps
-   decay by halves, thresholds are floors and rank decides, being out-tapped
-   loses the slot and says so, and one address cannot out-tap a crowd.
+   What is pinned here is the contract the tab makes with a community: a round is
+   a day and everyone starts it from nothing, a prize needs taps and people, lasts
+   three hours, once a round, and only a token that gives something back can win
+   one; rank decides who wears it; one address cannot out-tap a crowd.
    ========================================================================== */
 
-import { Arena, decayed, HALF_LIFE_MS, AD_MIN, GOLD_MIN, AD_SLOTS, GOLD_SLOTS, KEEP,
+import { Arena, arenaOp, AD_MIN, GOLD_MIN, AD_SLOTS, GOLD_SLOTS, PRIZE_MS, MIN_MEMBERS, GOLD_PEOPLE,
          TAP_MAX_PER_REQ, IP_PER_10S, IP_PER_DAY, ADD_PER_IP_DAY, MAX_TOKENS, BOT_BONUS,
-         roundOf, roundEnds, nameOf, STREAK_BONUS, LUCKY, BONUS_IP_DAY, HOME_MS } from '../src/taps.mjs';
+         roundOf, roundEnds, nameOf, STREAK_BONUS, LUCKY, BONUS_IP_DAY, HOME_MS, SUPPORT_MS, PAID_MS } from '../src/taps.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
@@ -21,6 +22,14 @@ const T0 = 1_800_000_000_000;
 const B58 = '123456789ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz';
 const MINT = i => 'M' + B58[i % 50] + B58[Math.floor(i / 50) % 50] + 'x'.repeat(29) + 'pump';   // 36 base58 chars
 const tok = (i, o = {}) => ({ mint: MINT(i), chain: 'solana', sym: 'T' + i, name: 'Token ' + i, img: '', mcap: 1000 * i, ...o });
+
+/* the group of each of these runs the bot, `m` people in it */
+const bots = (a, is, now, m = 200) => a.home({ keys: is.map(i => [MINT(i), m]) }, now);
+/* taps from at least `p` addresses, so the people a prize asks for are there */
+function many(a, key, n, now, seed = 0, p = GOLD_PEOPLE) {
+  for (let i = 0; i < p; i++) a.tap(key, 1, '10.9.' + seed % 250 + '.' + i, now);
+  crowd(a, key, n - p, now, seed);
+}
 
 /* Tap `n` from as many addresses as it takes, so per-IP caps do not get in
    the way of testing the ranking. */
@@ -33,14 +42,6 @@ function crowd(a, key, n, now, seed = 0) {
     left -= r.counted;
     if (r.counted < Math.min(TAP_MAX_PER_REQ, left + r.counted)) ipn++;
   }
-}
-
-console.log('\ndecay');
-{
-  is('a score halves after one half-life', decayed(1000, T0, T0 + HALF_LIFE_MS), 500);
-  is('quarters after two', decayed(1000, T0, T0 + 2 * HALF_LIFE_MS), 250);
-  is('nothing decays before it is written', decayed(1000, T0, T0 - 5000), 1000);
-  is('zero stays zero', decayed(0, T0, T0 + 1), 0);
 }
 
 console.log('\nadd');
@@ -89,35 +90,37 @@ console.log('\nrank and awards');
 {
   const a = new Arena();
   for (let i = 1; i <= 8; i++) a.add(tok(i), '1.1.1.' + i, T0);
-  crowd(a, MINT(1), AD_MIN - 1, T0, 100);
+  bots(a, [1, 2, 3, 4, 5, 6, 7, 8], T0);
+  many(a, MINT(1), AD_MIN - 1, T0, 100);
   let st = a.state(T0);
   is('999 taps wins nothing', st.tokens[0].award, '');
   crowd(a, MINT(1), 1, T0, 200);
   st = a.state(T0);
   is('1000 taps and first: a rail slot', st.tokens[0].award, 'ad');
   is('…recorded as an event', st.events[0].kind + ':' + st.events[0].sym, 'ad:T1');
-  crowd(a, MINT(2), GOLD_MIN, T0, 300);
+  is('…for three hours', st.tokens[0].until - T0, PRIZE_MS);
+  many(a, MINT(2), GOLD_MIN, T0, 300);
   st = a.state(T0);
   is('5000 taps: gold', st.tokens[0].sym + ':' + st.tokens[0].award, 'T2:gold');
   is('the 1000-tap token still has its rail slot', st.tokens[1].award, 'ad');
   is('gold holders do not also take a rail slot', st.ad.some(r => r.key === MINT(2)), false);
   /* fill gold */
-  crowd(a, MINT(3), GOLD_MIN + 10, T0, 400);
-  crowd(a, MINT(4), GOLD_MIN + 20, T0, 500);
-  crowd(a, MINT(5), GOLD_MIN + 30, T0, 600);
+  many(a, MINT(3), GOLD_MIN + 10, T0, 400);
+  many(a, MINT(4), GOLD_MIN + 20, T0, 500);
+  many(a, MINT(5), GOLD_MIN + 30, T0, 600);
   st = a.state(T0);
   is('only ' + GOLD_SLOTS + ' golds', st.gold.length, GOLD_SLOTS);
   is('the fourth 5000+ token falls to a rail slot', st.tokens[3].sym + ':' + st.tokens[3].award, 'T2:ad');
   is('rail slots are ' + AD_SLOTS, st.ad.length, AD_SLOTS);
   is('…held by the next two: T2 and T1', st.ad.map(r => r.sym).join(','), 'T2,T1');
-  crowd(a, MINT(7), AD_MIN + 5, T0, 650);
+  many(a, MINT(7), AD_MIN + 5, T0, 650);
   st = a.state(T0);
   is('T1 is pushed out of the rail by a bigger tapper', st.tokens.find(r => r.sym === 'T1').award, '');
   is('…T7 has the slot', st.ad.map(r => r.sym).join(','), 'T2,T7');
   is('…and the loss is an event', st.events.some(e => e.kind === 'lost' && e.sym === 'T1'), true);
   is('…naming who took it', st.events.find(e => e.kind === 'ad' && e.sym === 'T7').from, 'T1');
   /* outbid gold */
-  crowd(a, MINT(6), GOLD_MIN + 100, T0, 700);
+  many(a, MINT(6), GOLD_MIN + 100, T0, 700);
   st = a.state(T0);
   const flip = st.events.find(e => e.kind === 'gold' && e.sym === 'T6');
   is('a bigger tapper takes gold', st.tokens[0].sym, 'T6');
@@ -127,41 +130,56 @@ console.log('\nrank and awards');
   is('…and zero for the rest', st.tokens[7].goldSince, 0);
 }
 
-console.log('\ndecay in the arena');
+console.log('\nwho may win');
 {
-  const a = new Arena();
-  a.add(tok(1), '1.1.1.1', T0);
-  crowd(a, MINT(1), GOLD_MIN, T0, 100);
-  is('gold today', a.state(T0).tokens[0].award, 'gold');
-  is('half the taps tomorrow', a.state(T0 + HALF_LIFE_MS).tokens[0].taps, GOLD_MIN / 2);
-  is('…so a rail slot, not gold', a.state(T0 + HALF_LIFE_MS).tokens[0].award, 'ad');
-  const r = a.tap(MINT(1), 10, '2.2.2.2', T0 + HALF_LIFE_MS);
-  is('a tap after decay adds to the decayed score', r.score, GOLD_MIN / 2 + 10);
-  /* the 24-hour rule: nobody tapped it for a day, so it has left the arena */
-  is('…and gone once nobody tapped it for a day', a.state(T0 + 3 * HALF_LIFE_MS).tokens.length, 0);
+  const a = new Arena(); for (let i = 1; i <= 4; i++) a.add(tok(i), 'x' + i, T0);
+  many(a, MINT(1), GOLD_MIN * 2, T0, 100);
+  let r = a.state(T0).tokens[0];
+  is('twice the taps and no bot: it leads, and wins nothing', [r.sym, r.rank, r.award, r.lock].join(), 'T1,1,,bot');
+  is('the tap’s own answer says so too', a.tap(MINT(1), 1, 'y', T0).lock, 'bot');
+  bots(a, [1], T0, MIN_MEMBERS - 1); r = a.state(T0).tokens[0];
+  is('a group of ' + (MIN_MEMBERS - 1) + ' is too small', r.award + r.lock, 'small');
+  bots(a, [1], T0, MIN_MEMBERS); r = a.state(T0).tokens[0];
+  is('the bot in a real group opens it at once, for taps already made', r.award + r.lock, 'gold');
+  is('a count that failed does not close it', (a.home({ keys: [MINT(1)] }, T0), a.state(T0).tokens[0].award), 'gold');
+  is('a day after the bot was taken out it is locked again', a._lock(MINT(1), T0 + SUPPORT_MS + 1), 'bot');
+  /* or by paying */
+  many(a, MINT(2), AD_MIN, T0, 300); is('no purchase', a.state(T0).tokens[1].award, '');
+  a.home({ paid: [[MINT(2), T0 + PAID_MS], ['junk', T0 * 2], [MINT(3), T0 - 1]] }, T0);
+  is('a boost or an ad opens the prizes for a week', [a.state(T0).tokens[1].award, a._lock(MINT(2), T0 + PAID_MS - 1), a._lock(MINT(2), T0 + PAID_MS + 1), a._lock(MINT(3), T0)].join(), 'ad,,bot,bot');
+  is('…and a later list without it does not take it away', (a.home({ paid: [] }, T0 + 5), a._lock(MINT(2), T0 + 6)), '');
+  /* people */
+  bots(a, [4], T0); for (let i = 0; i < 26; i++) for (const ip of 'abcd') a.tap(MINT(4), 50, ip, T0 + i * 11_000);
+  is('5000 taps from four people are not gold', a.state(T0 + 300_000).tokens.find(x => x.sym === 'T4').award, 'ad');
+  is('the number is the operator’s', [a.config({ minMembers: 500 }).ok, a.state(T0).round.members, a._lock(MINT(4), T0), a.config({ minMembers: -1 }).ok].join(), 'true,500,small,false');
 }
 
-console.log('\nkeeping a slot');
+console.log('\nthree hours, once a round');
 {
-  const a = new Arena();
-  a.add(tok(1), '1.1.1.1', T0);
-  a.add(tok(2), '1.1.1.2', T0);
-  crowd(a, MINT(1), AD_MIN, T0, 100);
-  is('won at the floor', a.state(T0).tokens[0].award, 'ad');
-  /* a few minutes of decay takes it under 1,000 */
-  const later = T0 + 10 * 60_000;
-  is('…and kept just under it', a.state(later).tokens[0].award, 'ad');
-  is('…no stutter in the event feed', a.state(later).events.filter(e => e.kind === 'lost').length, 0);
-  const gone = T0 + HALF_LIFE_MS * 0.3;   // ~81% of the floor
-  is('lost under ' + Math.round(KEEP * 100) + '% of the floor', a.state(gone).tokens[0].award, '');
-  /* a bigger tapper still takes it at any count */
-  const b = new Arena();
-  b.add(tok(1), '1.1.1.1', T0); b.add(tok(2), '1.1.1.2', T0); b.add(tok(3), '1.1.1.3', T0);
-  crowd(b, MINT(1), AD_MIN, T0, 100);
-  b.state(T0);
-  crowd(b, MINT(2), AD_MIN + 1, T0 + 60_000, 300);
-  crowd(b, MINT(3), AD_MIN + 2, T0 + 60_000, 500);
-  is('out-tapped by two, the holder is out', b.state(T0 + 60_000).tokens.find(r => r.sym === 'T1').award, '');
+  const H = 36e5, start = T0 - 14 * H + 24 * H, a = new Arena(); a.add(tok(1), 'x', start); bots(a, [1], start);
+  many(a, MINT(1), GOLD_MIN, start + H, 100);
+  is('gold', a.state(start + H).tokens[0].award, 'gold');
+  is('still gold just before', a.state(start + H + PRIZE_MS - 1).tokens[0].award, 'gold');
+  let r = a.state(start + H + PRIZE_MS + 1).tokens[0];
+  is('and then it is over: the rail hours ran under the gold', r.award + ' ' + r.used, ' gold');
+  is('nothing more this round, whatever it is tapped', [r.award, r.used, (many(a, MINT(1), 2000, start + 8 * H, 300), a.state(start + 8 * H).tokens[0].award)].join(), ',gold,');
+  is('and it may again the next', (bots(a, [1], start + 24 * H), many(a, MINT(1), GOLD_MIN, start + 25 * H, 500), a.state(start + 25 * H).tokens[0].award), 'gold');
+  is('a prize begun in one round runs on into the next', (() => { const b = new Arena(); b.add(tok(1), 'x', start); bots(b, [1], start + 23 * H); many(b, MINT(1), GOLD_MIN, start + 23 * H, 1); b.state(start + 23 * H); const n = b.state(start + 25 * H).tokens[0]; return n.taps + n.award; })(), '0gold');
+}
+
+console.log('\nthe round these rules arrived in');
+{
+  const H = 36e5, start = T0 - 14 * H + 24 * H;
+  const a = new Arena(); for (let i = 1; i <= 3; i++) a.add(tok(i), 'x' + i, start);
+  many(a, MINT(1), 60000, start + H, 100); many(a, MINT(2), 1500, start + H, 700); a.state(start + H);
+  const saved = JSON.parse(JSON.stringify(a.toJSON())); delete saved.v; delete saved.free; delete saved.sup; saved.held = { gold: [MINT(1)], ad: [] };
+  const b = Arena.from(saved); let st = b.state(start + 2 * H);
+  is('who held a prize keeps it, and is told what is missing', st.tokens.map(r => r.sym + r.award + '/' + r.lock).join(), 'T1gold/bot,T2/bot,T3/bot');
+  const g = JSON.parse(JSON.stringify(saved)); g.tokens[MINT(3)].home = start + H; g.tokens[MINT(3)].added = start - 90 * H; g.tokens[MINT(3)].lastTap = 0;
+  is('a group’s coin saved before is still a group’s coin', Arena.from(g).state(start + 2 * H).tokens.filter(r => !r.lock).map(r => r.sym + !!r.quiet).join(), 'T3true');
+  is('…to the end of that round', st.tokens[0].until, roundEnds(start));
+  st = Arena.from(JSON.parse(JSON.stringify(b.toJSON()))).state(start + 24 * H + 1);
+  is('and then it is over, crown and all', [st.gold.length, st.ad.length, st.round.crown, st.round.last.rows[0].lock].join(), '0,0,,1');
 }
 
 console.log('\nfull arena');
@@ -180,10 +198,11 @@ console.log('\nround trip');
 {
   const a = new Arena();
   a.add(tok(1), '1.1.1.1', T0);
-  crowd(a, MINT(1), 1234, T0, 100);
+  bots(a, [1], T0); many(a, MINT(1), 1234, T0, 100);
   a.state(T0);
   const b = Arena.from(JSON.parse(JSON.stringify(a.toJSON())));
   is('taps survive serialisation', b.state(T0).tokens[0].taps, 1234);
+  is('…and who runs the bot', b.state(T0).tokens[0].lock, '');
   is('awards survive serialisation', b.state(T0).tokens[0].award, 'ad');
   is('events survive serialisation', b.state(T0).events.map(e => e.kind + (e.kind === 'rung' ? e.taps : '')).join(' '), a.state(T0).events.map(e => e.kind + (e.kind === 'rung' ? e.taps : '')).join(' '));
 }
@@ -193,11 +212,11 @@ console.log('\nthe 24-hour rule');
   const a = new Arena();
   a.add(tok(1), '1.1.1.1', T0);
   a.add(tok(2), '1.1.1.2', T0);
-  crowd(a, MINT(1), GOLD_MIN, T0, 100);
+  bots(a, [], T0); many(a, MINT(1), GOLD_MIN, T0, 100); a.home({ paid: [[MINT(1), T0 + 9 * 864e5]] }, T0);
   is('a token tapped within the day stays', a.state(T0 + 20 * 36e5).tokens.some(r => r.sym === 'T1'), true);
   is('a token added and never tapped leaves after a day', a.state(T0 + 25 * 36e5).tokens.some(r => r.sym === 'T2'), false);
   is('the round it won keeps its slot to the end of the next one', a.state(T0 + 25 * 36e5).ad.map(r => r.sym).join(), 'T1');
-  is('…and then gold nobody defends is gone', a.state(T0 + 35 * 36e5).tokens.some(r => r.sym === 'T1'), false);
+  is('…and then what nobody taps is gone', a.state(T0 + 35 * 36e5).tokens.some(r => r.sym === 'T1'), false);
   is('…and says so in the feed', a.state(T0 + 35 * 36e5).events.some(e => e.kind === 'expired' && e.sym === 'T1'), true);
 
   const b = new Arena();
@@ -218,7 +237,7 @@ console.log('\nthe console');
 {
   const a = new Arena();
   a.add(tok(1), '1.1.1.1', T0);
-  crowd(a, MINT(1), AD_MIN + 10, T0, 100);
+  bots(a, [1], T0); many(a, MINT(1), AD_MIN + 10, T0, 100); a.state(T0);
   is('reset takes the taps to zero', (a.reset(MINT(1), T0), a.state(T0).tokens[0].taps), 0);
   is('…and the slot with them', a.state(T0).tokens[0].award, '');
   is('remove takes it out', (a.remove(MINT(1)), a.state(T0).tokens.length), 0);
@@ -234,7 +253,10 @@ console.log('\nthe buybot head start');
   is('a bot token enters the arena with the head start', g.granted, BOT_BONUS);
   is('and holds it as taps', a.state(T0).tokens.find(t => t.key === tok.mint).taps, BOT_BONUS);
   is('a second setup grants nothing', a.grant(tok, BOT_BONUS, T0 + 1000).granted, 0);
-  is('it decays like any tap', a.state(T0 + HALF_LIFE_MS).tokens.find(t => t.key === tok.mint).taps, Math.round(BOT_BONUS / 2));
+  is('for the round it came in', a.state(T0 + 20 * 36e5).tokens.find(t => t.key === tok.mint).taps, 0);
+  const via = new Arena(); arenaOp(via, 'grant', { tok, n: BOT_BONUS, bot: true, members: 80 }, T0);
+  is('a setup counts as running the bot from that moment', via._lock(tok.mint, T0), '');
+  is('and a launch with the Launch Kit as a purchase', (() => { const l = new Arena(); arenaOp(l, 'grant', { tok, n: 1, paid: true }, T0); return l._lock(tok.mint, T0 + PAID_MS - 1); })(), '');
   const b = new Arena();
   for (let i = 0; i < ADD_PER_IP_DAY; i++) b.add({ mint: '1111111111111111111111111111111' + String.fromCharCode(65 + i) }, 'ip', T0);
   is('server-side, so no address limit applies', b.grant({ addr: '0x' + 'ab'.repeat(20), chain: 'base', sym: 'B' }, BOT_BONUS, T0).granted, BOT_BONUS);
@@ -250,7 +272,7 @@ console.log('\nthe round');
   const a = new Arena(); a.add(tok(1), 'a', start); a.add(tok(2), 'b', start); a.add(tok(3), 'c', start);
   for (const ip of ['1.1.1.1', '2.2.2.2', '3.3.3.3']) for (let i = 0; i < 2; i++) a.tap(MINT(1), 50, ip, start + H + i * 11_000);
   for (let i = 0; i < 10; i++) a.tap(MINT(2), 50, '9.9.9.9', start + H + i * 11_000);      // more taps, one person
-  let st = a.state(start + 2 * H);
+  bots(a, [1, 2], start + 23 * H); let st = a.state(start + 2 * H);
   is('taps this round, and how many people', st.tokens.find(r => r.sym === 'T1').today + '/' + st.tokens.find(r => r.sym === 'T1').people, '300/3');
   is('nobody is crowned before it ends', st.round.crown, null);
   st = a.state(start + 24 * H + 1000);
@@ -316,11 +338,15 @@ console.log('\nthe groups’ tokens');
   is('who is missing', a.home({ keys: [MINT(1), 'junk'] }, now).missing.join(), MINT(1));
   a.home({ toks: [tok(1)], keys: [MINT(1)] }, now);
   crowd(a, MINT(1), 90, now, 1);
-  let st = a.state(now + 30 * H);
-  is('nobody tapped for a day: its taps go, its place stays', st.tokens.map(r => r.sym + r.taps).join(), 'T10');
+  let r = a.state(now + 30 * H).tokens[0];
+  is('nobody tapped for a day: off the board, with its seat kept', [r.sym, r.taps, r.quiet, a.state(now + 30 * H).n].join(), 'T1,0,true,0');
+  is('one tap and it is back', (a.tap(MINT(1), 1, 'z', now + 31 * H), !!a.state(now + 31 * H).tokens[0].quiet), false);
+  const q = new Arena(); q.home({ toks: [tok(1)], keys: [MINT(1)] }, now);
+  is('a seat nobody asked for is not on the board', !!q.state(now).tokens[0].quiet, true);
+  is('…until somebody adds it', [q.add(tok(1), 'p', now).existed, !!q.state(now).tokens[0].quiet].join(), 'true,false');
   a.home({ keys: [MINT(1)] }, now + 90 * H);
-  is('as long as its group is there', a.state(now + 100 * H).tokens.length, 1);
-  is('and three days after, it leaves', a.state(now + 90 * H + HOME_MS + H).tokens.length, 0);
+  is('it stays as long as its group is there', a.state(now + 100 * H).tokens.length, 1);
+  is('and three days after, it leaves', (a.home({ keys: [] }, now + 90 * H + HOME_MS + H), a.state(now + 90 * H + HOME_MS + H).tokens.length), 0);
 }
 
 console.log(`\n  ${pass} passed, ${fail} failed\n`);

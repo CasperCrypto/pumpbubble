@@ -36,16 +36,39 @@ const object = () => {
   const data = new Map();
   const storage = { get: async k => data.get(k), put: async (k, v) => { data.set(k, structuredClone(v)); }, list: async () => new Map(data) };
   const o = new StoreDO({ storage });
-  let calls = 0, down = false;
+  let calls = 0, down = false, gate = Promise.resolve();
   const call = async body => {
     calls++;
     if (down) throw new Error('object unreachable');
-    const r = await o.fetch(new Request('https://store/', { method: 'POST', body: JSON.stringify(body) }));
+    /* the runtime lets no other request in while one waits for storage */
+    const r = await (gate = gate.then(() => o.fetch(new Request('https://store/', { method: 'POST', body: JSON.stringify(body) }))));
     if (!r.ok) throw new Error('store ' + r.status);
     return r.json();
   };
   return { call, data, get calls() { return calls; }, down(v = true) { down = v; }, up() { down = false; } };
 };
+
+console.log('\nvisits');
+{
+  const base = kv({ 'stats:total': { views: 747, since: '2026-08-22' }, 'stats:2026-12-29': { day: '2026-12-29', views: 12, paths: { '/market': 12 }, refs: {}, seen: ['a'] } });
+  const o = object(), A = objectStore(base, o.call), B = objectStore(base, o.call), day = 'stats:2026-12-29';
+  const add = (n, seen, paths = { '/': n }) => ({ day: '2026-12-29', views: n, paths, refs: { 'x.com': 1 }, seen });
+  await A.count(day, add(3, ['a', 'b']));
+  ok('the first count starts from KV\'s copy', (await A.get(day)).views === 15 && (await A.get('stats:total')).views === 750 && (await A.get(day)).seen.length === 2);
+  await Promise.all([A.count(day, add(2, ['c'])), B.count(day, add(5, ['b', 'd']))]);
+  const d = await A.get(day), t = await A.get('stats:total');
+  ok('two copies of the site adding at once lose nothing', d.views === 22 && d.seen.length === 4 && d.paths['/'] === 10 && d.refs['x.com'] === 3, JSON.stringify(d));
+  ok('and it knows the day the map began to be counted', t.views === 757 && t.map === '2026-12-29' && t.since === '2026-08-22');
+  ok('nothing was written to KV', base.m.get('stats:total').views === 747);
+  ok('only a day\'s record can be counted into', (await o.call({ op: 'count', key: 'boosts', add: add(1, []) }).catch(e => e.message)) === 'store 400');
+}
+{
+  const S = await import('../src/stats.mjs'), today = new Date().toISOString().slice(0, 10), ago = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const day = (n, v) => ['stats:' + ago(n), { views: v * 2, seen: Array.from({ length: v }, (_, i) => String(i)), paths: {}, refs: {} }];
+  const st = Object.fromEntries([day(0, 5), day(1, 300), day(2, 200), day(3, 90), day(4, 7), ['stats:total', { views: 900, since: '2026-08-22', map: ago(3) }]]);
+  ok('visitors a day is over whole days counted in full', (await S.summary({ get: async k => st[k] || null })).perDay === 250);
+  ok('and is nothing at all before there is one', (await S.summary({ get: async k => (k === 'stats:total' ? { views: 9, map: today } : null) })).perDay === null);
+}
 
 console.log('\nwhich keys');
 {

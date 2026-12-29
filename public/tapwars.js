@@ -42,6 +42,11 @@
 #tapFeed .tfN{margin-top:clamp(10px,2.4vh,20px);font-size:clamp(34px,6.4vh,52px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #tapFeed .tfT{font-size:17px;font-weight:600}#tapFeed .tfT span{color:var(--dim);font-weight:500}
 #tapFeed .tfTo{font-size:12.5px;color:#ffcf6b;font-weight:600;min-height:16px}
+#tapFeed .tfPz{display:flex;align-items:center;gap:7px;max-width:min(330px,82vw);padding:6px 7px 6px 11px;border-radius:14px;background:rgba(255,255,255,.07);font-size:12px;line-height:1.35;text-align:left}
+#tapFeed .tfPz:empty{display:none}#tapFeed .tfPz .ic{flex:0 0 auto;color:var(--gold)}
+#tapFeed .tfPz button{flex:0 0 auto;height:30px;padding:0 11px;border:0;border-radius:10px;background:var(--gold);color:#2b1c00;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
+#tapFeed .tfP{overflow:hidden}#tapFeed .tfP.pz .tfB{width:min(52vw,27vh,250px)}#tapFeed .tfP.pz .tfTo:empty,#tapFeed .tfP.pz .tfTopT{display:none}
+@media (max-height:700px){#tapFeed .tfP.pz .tfB{width:min(46vw,23vh)}#tapFeed .tfP.pz .tfN{margin-top:8px;font-size:32px}}
 #tapFeed .tfVs{width:min(280px,66vw);font-size:12px}
 #tapFeed .tfVs .bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:rgba(255,77,106,.75);margin-bottom:5px}
 #tapFeed .tfVs .bar i{background:var(--mint);transition:width .18s}
@@ -78,6 +83,7 @@
       <div class="tfN">0</div>
       <div class="tfT">$${esc(t.sym)} <span></span></div>
       <div class="tfTo"></div>
+      <div class="tfPz"></div>
       <div class="tfVs"></div>
       <div class="tfTopT"></div>
       <div class="tfAct"><button type="button" class="g" data-a="boost"><i>×2</i><span></span></button><button type="button" data-a="share"><i>${ic('share')}</i>Share</button><button type="button" data-a="card"><i>${ic('chart')}</i>Details</button></div>
@@ -89,7 +95,7 @@
       <div class="tfT">Put your coin in</div><p>Paste its contract address, any chain. Then send the link to your group: the round is won by a crowd.</p>
       <input id="tfCa" placeholder="contract address" autocomplete="off" spellcheck="false"><button type="button" class="go" data-a="add">Add it</button>
       ${seeds.length ? `<p>Trending now: ${seeds.map(x => `<a href="#" data-seed="${esc(x.key)}">$${esc(x.sym)}</a>`).join(' · ')}</p>` : ''}
-      <p><a href="https://t.me/pumpbubblebot?startgroup=setup" target="_blank" rel="noopener">Add the free buy bot</a> and your coin always has a place here.</p>
+      <p><a href="https://t.me/pumpbubblebot?startgroup=setup" target="_blank" rel="noopener">Add the free buy bot</a> to its group: only coins with the bot win prizes.</p>
     </section>`;
   };
 
@@ -122,11 +128,13 @@
       q('.tfN').textContent = nf0(t.taps);
       q('.tfT span').textContent = (rv ? '#' + rv.rank + ' of ' + rv.of : '') + (t.award === 'gold' ? ' · gold' : t.crown ? ' · won the round' : t.award === 'ad' ? ' · free ad' : '');
       q('.pr').style.strokeDashoffset = (RC * (1 - (rg ? rg.p : 1))).toFixed(1);
-      q('.tfTo').textContent = rg ? nf0(Math.ceil(rg.to - t.taps)) + ' more to ' + nf0(rg.to) + (rg.to === 1000 ? ': a free ad' : rg.to === 5000 ? ': gold' : '') : '';
+      q('.tfTo').textContent = rg ? nf0(Math.ceil(rg.to - t.taps)) + ' more to ' + nf0(rg.to) + (t.lock || t.used ? '' : rg.to === 1000 ? ': a free ad' : rg.to === 5000 ? ': gold' : '') : '';
+      const pz = prizeOf(t), pzHtml = pz ? `${ic(pz.i)}<span>${esc(pz.s)}</span>${prizeBtn(pz) ? `<button type="button" data-a="prize" data-act="${pz.act}">${esc(prizeBtn(pz))}</button>` : ''}` : '';
+      if (q('.tfPz').dataset.h !== pzHtml) { q('.tfPz').dataset.h = pzHtml; q('.tfPz').innerHTML = pzHtml; p.classList.toggle('pz', !!pzHtml); }
       const sum = rv ? t.taps + rv.o.taps : 0;
       q('.tfVs').innerHTML = !rv ? '' : `<div class="bar"><i style="width:${(sum > 0 ? 100 * t.taps / sum : 50).toFixed(1)}%"></i></div><div class="r"><span>$${esc(t.sym)} ${nf0(t.taps)}</span><span>${nf0(rv.o.taps)} $${esc(rv.o.sym)}</span></div>`
         + `<small>${rv.ahead ? (rv.gap ? nf0(rv.gap) + ' ahead. Keep it' : 'Tied. One tap decides') : nf0(rv.gap + 1) + ' to take #' + (rv.rank - 1)}</small>`;
-      q('.tfTopT').textContent = t.top && t.top.length ? 'Best this round: ' + t.top.slice(0, 2).map(x => x.name + ' (' + nf0(x.n) + ')').join(', ') : t.people ? t.people + (t.people === 1 ? ' person' : ' people') + ' tapping' : '';
+      q('.tfTopT').textContent = pz ? '' : t.top && t.top.length ? 'Best this round: ' + t.top.slice(0, 2).map(x => x.name + ' (' + nf0(x.n) + ')').join(', ') : t.people ? t.people + (t.people === 1 ? ' person' : ' people') + ' tapping' : '';
       q('.g span').textContent = tapX2(t) ? 'On' : 'Boost';
     }
     const strip = box.querySelector('.tfStrip');
@@ -206,8 +214,9 @@
       if (a.dataset.a === 'add') { const i = box.querySelector('#tfCa'), v = i.value.trim(); if (v) add(v); else i.focus(); return; }
       if (!t) return;
       if (a.dataset.a === 'share') { open(tapShare(t), '_blank', 'noopener'); return; }
+      if (a.dataset.a === 'prize' && a.dataset.act === 'bot') { prizeGo('bot', t); return; }
       /* the shop and the card belong to the page under this one */
-      tapFeed(false); if (a.dataset.a === 'boost') openBoost(t); else openCard(t);
+      tapFeed(false); if (a.dataset.a === 'boost' || a.dataset.a === 'prize') openBoost(t); else openCard(t);
     });
     box.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'tfCa') add(e.target.value.trim()); });
     addEventListener('keydown', e => {
