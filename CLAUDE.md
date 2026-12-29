@@ -2726,6 +2726,27 @@ stops after one batch when the message itself is refused (`status: 'refused'`), 
 is set again when the console looks. `TG_BOT_TOKEN` in the dev server's env runs the DM list locally; use a
 test bot's.
 
+**Messages from the console, to groups as well as people** (2026-12-29, "if bot is added to group we should be able send
+there message" and "a good editor so I can make a message with graphic, links, good text edits"). `src/composer.mjs` is the
+editor (its own markup, styles and script, put into the console's Messages tab), `src/announce.mjs` decides what may be sent
+and posts it, `Audience` (audience.mjs) keeps the queue, the pictures and the last ten sends.
+- **One message, two audiences**: the DM list (whole or a segment, Unsubscribe as before) or groups (running alerts by default,
+  *not set up yet*, or picked one by one). `{sym}` and `{address}` are each group's own coin; a group with no coin reads "your
+  coin" and loses a button that needs an address. Ready texts take prices from `TIERS` / `AD_TIERS`.
+- **The groups' way out is the same switch as Tap wars & offers** (`g.news === false`, now "News, Tap wars & offers"), named in the
+  last line of every post, which the operator cannot remove. In a group that never ran /setup it is `/stop` (`mute` on the
+  AudienceDO's `g:` record); a confirmed /stop in a set-up group mutes it too, until /setup runs again.
+- **Nothing is posted twice**: the ids are in the job and a batch is marked before it goes out, so a restart leaves a group out.
+  Stop pressed while a batch is out used to be overwritten by that batch's own save; `settle()` lets it stand (DMs too).
+  *Delete it from the groups* works for 47 hours, Telegram's own limit being 48.
+- **A picture is uploaded to Telegram once.** It goes up raw to `<console>/media`, sits in the AudienceDO in 1 MB pieces (the
+  last twelve), the first chat gets the bytes alone and everybody after that the `file_id`. In `mediaFor()` the word `id` means
+  Telegram's id only: ours under that name was sent as a file id, and only the pretend Telegram's log showed it.
+- **The editor is contenteditable with `white-space:normal`** so Enter is always a `<br>`; its header says why undo is ours. Its
+  test is a browser one (scratch), the sending's is `scripts/announce.test.mjs`. The live pictures come from `/api/card`, which
+  `npm run dev` cannot draw.
+- Button colours are Telegram's own (`style`: primary, success, danger).
+
 **Measured 2026-10-01 from the account's KV analytics**: 933 writes on 2026-09-29, 1,661 on
 2026-09-30 (and 194,000 reads, past the 100,000 free — the Helius flood). Background jobs alone
 spent most of the 1,000: history saved every five minutes by the cron *and* by every isolate, and

@@ -18,7 +18,7 @@
    ========================================================================== */
 
 import { SMART_WATCH } from './smartset.mjs';
-import { TIERS, AD_TIERS } from './boosts.mjs';
+import { COMPOSER_CSS, COMPOSER_HTML, COMPOSER_JS } from './composer.mjs';
 
 const enc = new TextEncoder();
 
@@ -173,7 +173,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
 .sub{font-size:11px;color:var(--dim)}
 .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;border:1px solid var(--line)}
 .pill.up{border-color:#1d5b36}.pill.gold{color:var(--gold);border-color:#5b4a1d}
-</style></head><body>
+${COMPOSER_CSS}</style></head><body>
 
 <div id="login" class="card">
   <h2>console</h2>
@@ -337,6 +337,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
       <select id="gStatus"><option value="">every group</option><option value="tracking">tracking</option><option value="not set up">not set up</option><option value="removed">removed</option></select>
       <input id="gFind" placeholder="filter: group, @username, token, who added it" style="flex:1;min-width:180px">
       <button id="gCsv">Export CSV</button>
+      <button class="go" id="gSay">Write to these groups</button>
     </div>
     <div class="dim" id="gSum" style="margin-top:6px"></div>
     <div class="tscroll"><table id="gTable"></table></div>
@@ -354,6 +355,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     <div style="overflow-x:auto;margin-top:8px"><table id="oTable"></table></div>
   </div>
 
+${COMPOSER_HTML}
   <div class="card" data-tab="dm">
     <h2>DM list — everyone you can message</h2>
     <div class="dim" style="font-size:12px;margin-bottom:8px">Everyone who pressed Start on the bot: from the menu, a shop or boost link, or by verifying to join a group in private chat.
@@ -369,34 +371,7 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
   </div>
 
   <div class="card" data-tab="dm">
-    <h2>Mass DM</h2>
-    <div class="dim" id="dmCount">—</div>
-    <div class="row">
-      <span class="dim">Send to</span>
-      <select id="dmSeg" style="flex:1;min-width:220px"></select>
-      <b id="dmSegN" class="up"></b>
-    </div>
-    <textarea id="bText" rows="5" placeholder="HTML allowed: &lt;b&gt;, &lt;i&gt;, &lt;a href&gt;. Every message carries an Unsubscribe button." style="width:100%;margin-top:8px;background:#0d1117;color:inherit;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font:inherit"></textarea>
-    <div class="row" style="margin-top:6px"><span class="dim" style="font-size:12px">Start from a ready text:</span>
-      <button type="button" data-tpl="taps">Tap wars</button><button type="button" data-tpl="boost">Boost</button><button type="button" data-tpl="ad">Map ad</button></div>
-    <div class="row" style="margin-top:8px">
-      <input id="dmBtnText" placeholder="button text (optional)" style="flex:1">
-      <input id="dmBtnUrl" placeholder="https://… (optional)" style="flex:2">
-    </div>
-    <h3>Test it on yourself first</h3>
-    <div class="row" style="margin-top:0">
-      <input id="dmTestId" placeholder="your Telegram @username or id" autocomplete="off" spellcheck="false" style="flex:1;min-width:200px">
-      <button id="dmTest">Send me a test</button>
-    </div>
-    <div class="res" id="dmTestMsg" role="status"></div>
-    <div class="dim" style="font-size:12px;margin-top:4px">Press Start on the bot once, or Telegram will not let it write to you. Send the bot <code>/id</code> to see your id. This browser remembers it.</div>
-    <h3>Send it</h3>
-    <div class="row" style="margin-top:0">
-      <button class="go" id="bSend">Send to everyone chosen</button>
-      <button id="dmCancel">Stop the send</button>
-    </div>
-    <div class="dim" id="bOut" style="margin-top:6px"></div>
-    <h2 style="margin-top:16px">Who is on the list</h2>
+    <h2>Who is on the list</h2>
     <div class="row" style="margin-top:0">
       <button id="uNewest">Newest</button><button id="uAll">Everyone, by id</button>
       <select id="uSrc"><option value="">every source</option></select>
@@ -405,7 +380,10 @@ h3{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);
     </div>
     <div class="tscroll" style="max-height:440px"><table id="uTable"></table></div>
     <div class="row"><button id="uMore" class="hide">Load more</button><span class="dim" id="uSum"></span></div>
-    <h2 style="margin-top:16px">Smart money channel</h2>
+  </div>
+
+  <div class="card" data-tab="dm">
+    <h2>Smart money channel</h2>
     <div class="dim" style="margin-bottom:6px">A public Telegram channel where the bot posts new positions of 1 SOL or more by pump.fun's ${SMART_WATCH} best traders by profit banked, with ⚡ Copy buy — the free feed that brings people to the bot. Make the bot an admin of the channel, then put its @username here (empty to switch off).</div>
     <div class="row"><input id="chName" placeholder="@yourchannel" style="flex:1"><button class="go" id="chSave">Save channel</button></div>
     <h2 style="margin-top:16px">Paid DM blasts</h2>
@@ -447,19 +425,17 @@ const SRC={start:'pressed Start',chat:'messaged the bot',v:'group captcha',boost
   track:'wallet tracker link',setup:'setup link',launch:'Launch Kit',help:'help link','?':'unknown'};
 const srcName=k=>SRC[k]||k;
 const segLabel=g=>!g?'everyone':[g.src?'from '+srcName(g.src):'',g.via?'via '+titleOf(g.via):'',g.days?'joined in the last '+(g.days===1?'24 hours':g.days+' days'):''].filter(Boolean).join(', ');
-const jobLine=j=>!j?'':(j.status==='sending'?'sending ':j.status==='refused'?'stopped, Telegram refused the message — ':j.status+' ')+(j.label||'')+(j.seg?' ('+segLabel(j.seg)+')':'')+': '
-  +j.sent+' sent of '+j.total+(j.gone?' · '+j.gone+' had blocked the bot and were removed':'')+(j.failed?' · '+j.failed+' failed':'')
-  +((j.again||[]).length?' · '+j.again.length+' waiting for Telegram':'')+(j.why&&(j.failed||j.status==='refused')?' · reason: '+j.why:'')+(j.startedAt?' · started '+when(j.startedAt):'');
+let dmT=0;
 async function dmLoad(){
   try{
     const r=await api('dm.status');DM=r;
     $('dmCount').textContent=(r.count||0).toLocaleString()+' people on the list';
-    $('bOut').textContent=jobLine(r.job);$('bOut').style.color=r.job&&(r.job.status==='refused'||r.job.failed)?'#ff9aa4':'';
+    const going=cmp.status(r);
     $('dmReviews').innerHTML=(r.reviews||[]).slice().reverse().map(a=>'<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:6px 0">'
       +'<span><b>'+esc(a.title)+'</b> '+esc(a.name||'')+' · $'+esc(a.usd)+' · '+esc((+a.sol||0).toFixed(4))+' SOL from '+esc(String(a.payer||'').slice(0,6))+'… · <a href="'+esc(a.url)+'" target="_blank" rel="noopener">token</a></span>'
       +(a.status==='review'?'<span><button class="go" data-dmok="'+esc(a.id)+'">Approve &amp; send</button> <button class="go" data-dmno="'+esc(a.id)+'">Decline</button></span>':'<span class="dim">'+esc(a.status)+'</span>')
       +'</div>').join('')||'<span class="dim">none yet</span>';
-    if(r.job&&r.job.status==='sending')setTimeout(dmLoad,3000);
+    clearTimeout(dmT);if(going)dmT=setTimeout(dmLoad,2500);
   }catch(e){$('dmCount').textContent=e.message}
 }
 /* who a send goes to: everyone, or one slice of the list — the count is read
@@ -470,17 +446,10 @@ async function segCount(){
   $('dmSegN').textContent='…';
   try{SEGN=(await api('dm.segCount',{seg:SEG})).count||0;$('dmSegN').textContent=SEGN.toLocaleString()+(SEGN===1?' person':' people')}
   catch(e){SEGN=0;$('dmSegN').textContent=e.message}
+  cmp.sync();
 }
 $('dmSeg').onchange=segCount;
-$('bSend').onclick=async()=>{
-  const text=$('bText').value.trim();if(!text){say('write the message first',true);return}
-  if(!SEGN){say('nobody in that audience',true);return}
-  if(!confirm('Send this to '+SEGN.toLocaleString()+' people ('+segLabel(SEG)+')?'))return;
-  try{ await api('dm.send',{text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value,seg:SEG}); say('Sending. Progress shows under the button.'); dmLoad(); }
-  catch(e){say(e.message,true)}
-};
 $('chSave').onclick=async()=>{try{const r=await api('tg.channel',{channel:$('chName').value});say(r.channel?'posting to '+(r.channel.username?'@'+r.channel.username:r.channel.title):'channel off')}catch(e){say(e.message,true)}};
-$('dmCancel').onclick=async()=>{try{await api('dm.cancel');say('Send stopped');dmLoad()}catch(e){say(e.message,true)}};
 
 /* Groups: the ones tracking a token, the ones that added the bot and never
    set it up, and the ones that removed it — who added each one and when, how
@@ -509,7 +478,7 @@ function grpRender(){
     +members.toLocaleString()+' members in the ones read (20 more on each Refresh) · '+brought.toLocaleString()+' people on the DM list via their captchas';
   $('gTable').innerHTML=rows.length?'<tr><th>Group</th><th>Status</th><th>Token</th><th>Members</th><th>Captcha</th><th>On DM list</th><th>Added</th><th>Added by</th></tr>'+rows.map(x=>{
     const nm=esc(x.title||'(no title)');
-    const name=(x.username?tgLink(x.username,nm):nm)+'<div class="sub">'+(x.username?'@'+esc(x.username)+' · ':'')+esc(x.type||'group')+' · <code>'+esc(x.id)+'</code></div>';
+    const name=(x.username?tgLink(x.username,nm):nm)+'<div class="sub">'+(x.username?'@'+esc(x.username)+' · ':'')+esc(x.type||'group')+' · <code>'+esc(x.id)+'</code>'+(x.status==='removed'?'':x.news===false?' · turned our posts off':' <button data-gsay="'+esc(x.id)+'" style="padding:1px 6px;font-size:10px">write</button>')+'</div>';
     const st=x.status==='tracking'?'<span class="pill up">tracking</span>'+(x.setupAt?'<div class="sub">set up '+esc(ago(x.setupAt))+'</div>':'')
       :x.status==='not set up'?'<span class="pill gold">not set up</span>':'<span class="pill">removed</span>'+(x.leftAt?'<div class="sub">'+esc(when(x.leftAt))+'</div>':'');
     const tok=x.token?'$'+esc(x.token.sym||'?')+'<div class="sub">'+esc(x.token.chain)+'</div>':'<span class="dim">—</span>';
@@ -529,10 +498,11 @@ function grpRender(){
 async function grpLoad(fresh){
   try{
     const r=await api('tg.groups',{fresh:!!fresh});
-    GR={groups:r.groups||[],events:r.events||[]};grpRender();aRender();
+    GR={groups:r.groups||[],events:r.events||[]};grpRender();aRender();cmp.groups();
   }catch(e){$('gSum').textContent=e.message}
 }
 $('gRefresh').onclick=()=>grpLoad(true);
+$('gSay').onclick=()=>cmp.toGroups(grpRows().filter(x=>x.status!=='removed').map(x=>x.id));
 $('gStatus').onchange=grpRender;
 $('gFind').oninput=grpRender;
 /* a spreadsheet of what the table holds, in this browser — nothing is uploaded */
@@ -667,28 +637,6 @@ $('uCsv').onclick=async()=>{
   }catch(e){say(e.message,true)}
   b.disabled=false;b.textContent='Export CSV';
 };
-const testId=v=>{$('dmTestId').value=v;oStore('pb_dm_test',v)};
-$('dmTestId').value=oStore('pb_dm_test')||'';
-const testSay=(t,ok)=>{const m=$('dmTestMsg');m.textContent=t;m.className='res'+(ok==null?'':ok?' ok':' bad');m.scrollIntoView({block:'nearest'})};
-$('dmTest').onclick=()=>busy($('dmTest'),'Sending…',async()=>{
-  const text=$('bText').value.trim(),id=$('dmTestId').value.trim();
-  if(!text)return testSay('Write the message first.',false);
-  if(!id)return testSay('Put your Telegram @username or id in the box first.',false);
-  oStore('pb_dm_test',id);testSay('Sending…');
-  try{const r=await api('dm.test',{id,text,buttonText:$('dmBtnText').value,buttonUrl:$('dmBtnUrl').value});testSay('Delivered to '+r.to+'. Check your chat with the bot.',true)}
-  catch(e){testSay('Not delivered: '+e.message,false)}
-});
-/* ready texts for the mass DM: filled in, never sent, and only over an empty box unless he says so */
-const TPL={
-  taps:['👆 <b>Tap wars has a new round every day</b>\\n\\nPick a coin and tap. The one with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\\n\\nOnly coins whose group runs this bot can win. You get a level, a streak for every round you play, and a lucky tap worth ten now and then.','👆 Play, it is free','https://pumpbubble.fun/?source=taps'],
-  boost:['⚡ <b>Make your coin gold on the map</b>\\n\\nA boost turns its bubble gold and bigger for ${TIERS.spark.hours} hours, from $${TIERS.spark.usd}, and every tap for it in Tap wars counts double while it lasts.','⚡ Boost a coin','https://t.me/pumpbubblebot?start=boost'],
-  ad:['📣 <b>Your coin at the top of the map</b>\\n\\nA map ad shows it to every visitor of pumpbubble.fun for ${AD_TIERS.rail.hours} hours. $${AD_TIERS.rail.usd}, paid in SOL, set up inside the bot.','📣 Get a map ad','https://t.me/pumpbubblebot?start=ads'],
-};
-document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>{
-  const t=TPL[b.dataset.tpl],box=$('bText');
-  if(box.value.trim()&&!Object.values(TPL).some(x=>x[0]===box.value)&&!confirm('Replace what is in the box?'))return;
-  box.value=t[0];$('dmBtnText').value=t[1];$('dmBtnUrl').value=t[2];
-});
 /* Buy wars: the last count, the switch, and the post itself to the operator first */
 const warsShow=w=>{
   $('wOff').textContent=w.off?'Turn on':'Turn off';$('wOff').dataset.off=w.off?'1':'';
@@ -927,8 +875,9 @@ document.addEventListener('click',async e=>{
   try{
     if(b.dataset.segvia){const v=JSON.stringify({via:+b.dataset.segvia});
       if(![...$('dmSeg').options].some(o=>o.value===v))$('dmSeg').insertAdjacentHTML('beforeend','<option value="'+esc(v)+'">Verified in: '+esc(titleOf(b.dataset.segvia))+'</option>');
-      showTab('dm');$('dmSeg').value=v;segCount();$('dmSeg').scrollIntoView({block:'center'});say('audience set — write the message, then Send');return}
-    if(b.dataset.uid){showTab('dm');testId(b.dataset.uid);$('dmTestId').scrollIntoView({block:'center'});say('Test goes to '+b.dataset.uid+' — write the message, then Send me a test');return}
+      cmp.toPeople();$('dmSeg').value=v;segCount();say('Audience set. Write the message, then Send.');return}
+    if(b.dataset.gsay){cmp.toGroups([b.dataset.gsay]);return}
+    if(b.dataset.uid){cmp.testTo(b.dataset.uid);say('Your test goes to '+b.dataset.uid+'.');return}
     if(b.dataset.delAd){await api('ad.remove',{title:b.dataset.delAd});say('removed');return load()}
     if(b.dataset.delBoost){await api('boost.remove',{mint:b.dataset.delBoost});say('removed');return load()}
     if(b.dataset.feed){await api('feed.switch',{feed:b.dataset.feed,value:b.dataset.val});say('source set — on the site in a minute or two');return load()}
@@ -950,7 +899,7 @@ document.addEventListener('click',async e=>{
 
 $('in').onclick=async()=>{
   PW=$('pw').value;
-  try{ await load(); showTab(TAB); dmLoad().then(()=>attention(D)); warsLoad(); postsLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
+  try{ await load(); showTab(TAB); cmp.start(); dmLoad().then(()=>attention(D)); warsLoad(); postsLoad(); grpLoad(); aLoad(); oLoad(); uLoad('newest'); $('login').classList.add('hide'); $('app').classList.remove('hide');
     /* unlock ready posts on the map, in this browser */
     try{localStorage.setItem('pb_op','1')}catch(_){}
     opState(); }
@@ -1010,5 +959,6 @@ $('sAdd').onclick=async()=>{
     $('sAddr').value=''; say('pinned — live on the next sweep'); load(); }
   catch(e){say(e.message,true)}
 };
-</script></body></html>`;
+</script>
+<script>${COMPOSER_JS}</script></body></html>`;
 }

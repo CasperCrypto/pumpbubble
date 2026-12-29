@@ -26,7 +26,7 @@ import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { altGateways } from '../src/core.mjs';
 import { etfTick } from '../src/etfflows.mjs';
 import { Audience, memoryStorage as audienceStorage, audienceOp, TICK_MS } from '../src/audience.mjs';
-import { dmResult } from '../src/tgbot.mjs';
+import { audienceTick, previewTo } from '../src/announce.mjs';
 
 const ROOT = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = +(process.env.PORT || 8787);
@@ -92,11 +92,14 @@ const ctx = {
   audience: (() => {
     const a = new Audience(audienceStorage());
     const tick = async () => {
-      const j = await a.job(), sending = j && j.status === 'sending';
-      const r = await (sending ? a.step((id, h, b) => dmResult(env, id, h, b)) : a.drain((id, h, b) => dmResult(env, id, h, b, { unsub: false })));
-      if (r.more || await a.hasQueue()) setTimeout(tick, Math.max(TICK_MS, r.wait || 0));
+      const r = await audienceTick(a, env, store);
+      if (r.more) setTimeout(tick, Math.max(TICK_MS, r.wait || 0));
     };
-    return async (op, b = {}) => { const r = await audienceOp(a, { ...b, op }); if (r.wake != null && env.TG_BOT_TOKEN) setTimeout(tick, r.wake); delete r.wake; return r; };
+    return async (op, b = {}, raw = null) => {
+      if (raw) b = { ...b, bytes: new Uint8Array(await new Response(raw).arrayBuffer()) };
+      if (op === 'media.get') { const f = await a.getMedia(b.id); return f ? new Response(f.bytes, { headers: { 'content-type': f.type } }) : new Response('', { status: 404 }); }
+      if (op === 'preview') return previewTo(a, env, b.id, b.m, { groups: !!b.groups });
+      const r = await audienceOp(a, { ...b, op }); if (r.wake != null && env.TG_BOT_TOKEN) setTimeout(tick, r.wake); delete r.wake; return r; };
   })(),
   /* the callers' watcher, in memory — production keeps it in a Durable Object */
   callers: withKols(memoryCallers(), callersHttp()),

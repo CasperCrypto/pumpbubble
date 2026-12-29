@@ -144,7 +144,7 @@ console.log('\n  the sender');
   await quiet(() => warsTick(env, s, { now: NOW, arena, png: async () => null })); globalThis.fetch = had;
   is('the daily post carries the tap line and button, except where these are off', log.map(x => [/Tap wars/.test(x.text), x.kb.inline_keyboard.flat().some(b => /Tap for/.test(b.text))]), [[true, true], [false, false]]);
   const btn = g => settingsView(g).kb.flat().find(b => b.callback_data === 'cfg:news').text;
-  is('a switch in settings, kept by /setup', [btn({ sym: 'A' }), btn({ sym: 'A', news: false }), keptChoices({ news: false }, false).news], ['✅ 📣 Tap wars & offers', '⬜ 📣 Tap wars & offers', false]);
+  is('a switch in settings, kept by /setup', [btn({ sym: 'A' }), btn({ sym: 'A', news: false }), keptChoices({ news: false }, false).news], ['✅ 📣 News, Tap wars & offers', '⬜ 📣 News, Tap wars & offers', false]);
 }
 console.log(`\n${pass} passed, ${fail} failed\n`);
 process.exit(fail ? 1 : 0);

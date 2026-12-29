@@ -12,7 +12,8 @@
 import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies } from '../src/edgecopy.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
-import { guardExpire, onEvmBuys, dmResult, followed, warsTick, postsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
+import { audienceTick, previewTo } from '../src/announce.mjs';
+import { guardExpire, onEvmBuys, followed, warsTick, postsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
 import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { walletList } from '../src/solwallets.mjs';
 import { WAR_HOUR } from '../src/buywars.mjs';
@@ -746,7 +747,14 @@ export class AudienceDO {
   constructor(state, env) { this.state = state; this.env = env; this.a = new Audience(state.storage); }
   async fetch(req) {
     let b = {};
-    try { b = await req.json(); } catch { b = {}; }
+    /* a picture for a message comes as it is, not as JSON */
+    if ((req.headers.get('content-type') || '') === 'application/octet-stream') b = { op: 'media.put', name: new URL(req.url).searchParams.get('name') || '', bytes: new Uint8Array(await req.arrayBuffer()) };
+    else try { b = await req.json(); } catch { b = {}; }
+    if (b.op === 'media.get') {
+      const f = await this.a.getMedia(String(b.id || ''));
+      return f ? new Response(f.bytes, { headers: { 'content-type': f.type } }) : new Response('', { status: 404 });
+    }
+    if (b.op === 'preview') return new Response(JSON.stringify(await previewTo(this.a, this.env, b.id, b.m, { groups: !!b.groups })), { headers: { 'content-type': 'application/json' } });
     /* Buy wars' daily posts: a request of this object has fifty calls of its
        own, where the cron's are spoken for. One at a time. */
     if (b.op === 'wars') {
@@ -766,39 +774,29 @@ export class AudienceDO {
     const out = await audienceOp(this.a, b);
     /* a send or a fan-out just queued: wake the alarm that paces it */
     if (out.wake) {
-      if (out.ok && b.op === 'start') await this.state.storage.setAlarm(Date.now() + out.wake);
+      if (out.ok && (b.op === 'start' || b.op === 'takeback')) await this.state.storage.setAlarm(Date.now() + out.wake);
       else if (out.ok) await rearm(this.state, out.wake);
       delete out.wake;
-    } else if (out.job && out.job.status === 'sending') await rearm(this.state);   // a send whose alarm was lost goes on when the console looks at it
+    } else if ((out.job && out.job.status === 'sending') || (out.hist || []).some(h => h.back && h.back.left.length)) await rearm(this.state);   // a send whose alarm was lost goes on when the console looks at it
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }
   async alarm() {
     if (!this.env.TG_BOT_TOKEN) return;
-    /* a mass DM first; the fan-out queue (tracker alerts) between sends */
-    const j = await this.a.job();
-    let more = false, wait = 0;
-    if (j && j.status === 'sending') {
-      const r = await this.a.step((id, html, buttons) => dmResult(this.env, id, html, buttons));
-      more = r.more || await this.a.hasQueue(); wait = r.wait;
-      if (r.job && r.job.status !== 'sending') console.log(JSON.stringify({ ev: 'dm-done', status: r.job.status, sent: r.job.sent, gone: r.job.gone, failed: r.job.failed, why: r.job.why || '' }));
-    } else {
-      const r = await this.a.drain((id, html, buttons) => dmResult(this.env, id, html, buttons, { unsub: false }));
-      more = r.more; wait = r.wait;
-    }
+    const r = await audienceTick(this.a, this.env, makeStore(this.env));
+    if (r.job && r.job.status !== 'sending') console.log(JSON.stringify({ ev: 'dm-done', to: r.job.to || 'people', status: r.job.status, sent: r.job.sent, gone: r.job.gone, failed: r.job.failed, why: r.job.why || '' }));
     /* Telegram names its own pause when it wants one */
-    if (more) await this.state.storage.setAlarm(Date.now() + Math.max(TICK_MS, wait || 0));
+    if (r.more) await this.state.storage.setAlarm(Date.now() + Math.max(TICK_MS, r.wait || 0));
   }
 }
 
 function audienceClient(env) {
   if (!env.AUDIENCE) return null;
   const stub = () => env.AUDIENCE.get(env.AUDIENCE.idFromName('audience'));
-  return async (op, body = {}) => {
-    const r = await stub().fetch('https://audience/', {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ op, ...body }),
-    });
-    return r.json();
+  return async (op, body = {}, raw = null) => {
+    const r = await (raw
+      ? stub().fetch('https://audience/?name=' + encodeURIComponent(body.name || ''), { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: raw })
+      : stub().fetch('https://audience/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, ...body }) }));
+    return op === 'media.get' ? r : r.json();
   };
 }
 

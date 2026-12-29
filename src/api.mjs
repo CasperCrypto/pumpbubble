@@ -9,6 +9,7 @@ import { ownTf } from './traders.mjs';
 import { tfetch } from './tfetch.mjs';
 import { tgPolling } from './tgpoll.mjs';
 import { sponsoredDm } from './audience.mjs';
+import { cleanMessage, fill as fillMessage, MEDIA_MAX } from './announce.mjs';
 import { buildSnapshot, verifyUrl, isMint, isCA, isEvmAddr, fetchCoin, fetchSolPrice, clean,
          signUrl, enrich, resolveAnyToken, dexStatus, _dexMemForTests, fastImage } from './core.mjs';
 import { embedConfig, safeAccent } from './embed.mjs';
@@ -74,7 +75,7 @@ import { creds as xCreds, KEY as XBOT_KEY, topMovers, build as buildPost } from 
 import {
   enabled as tgEnabled, webhookSecret as tgWebhookSecret, handleUpdate as tgUpdate,
   onTrade as tgTrade, ensureWebhook as tgEnsure, status as tgStatus, broadcast as tgBroadcast, notifyPaid as tgNotifyPaid, tokenLinks as tgTokenLinks, setChannel as tgSetChannel,
-  warPreview as tgWarPreview, postsPreview as tgPostsPreview, syncHelius as tgSyncHelius, groupList as tgGroups, dmResult as tgDmResult, tracked as tgTracked,
+  warPreview as tgWarPreview, postsPreview as tgPostsPreview, syncHelius as tgSyncHelius, groupList as tgGroups, tracked as tgTracked,
 } from './tgbot.mjs';
 import { leads as outreachLeads } from './outreach.mjs';
 import { deliveryAuth as heliusAuth } from './helius.mjs';
@@ -2803,7 +2804,7 @@ export async function handle(req, ctx) {
         });
       }
 
-      if (path === root + '/api' && req.method === 'POST') {
+      if ((path === root + '/api' && req.method === 'POST') || (path === root + '/media' && (req.method === 'POST' || req.method === 'GET'))) {
         /* Throttle guessing, not use.
 
            The first version counted every request to this endpoint, which locked
@@ -2837,6 +2838,20 @@ export async function handle(req, ctx) {
            person clicking around. */
         const busy = rateLimit(req, 'adminuse', 240, 60_000);
         if (busy) return busy;
+
+        /* the picture of a message: up as it is, and back for the console to
+           show (src/audience.mjs keeps it; nothing here is public) */
+        if (path === root + '/media') {
+          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
+          if (req.method === 'GET') {
+            const f = await ctx.audience('media.get', { id: url.searchParams.get('id') || '' });
+            return new Response(f.body, { status: f.status, headers: { 'content-type': f.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" } });
+          }
+          if (!req.body) return json({ ok: false, error: 'the file is empty' }, 400);
+          if (+req.headers.get('content-length') > MEDIA_MAX) return json({ ok: false, error: 'the file is over ' + Math.round(MEDIA_MAX / 1e6) + ' MB' }, 413);
+          const r = await ctx.audience('media.put', { name: String(url.searchParams.get('name') || '').slice(0, 60) }, req.body);
+          return json(r, r.ok ? 200 : 400);
+        }
 
         let body = {};
         try { body = await req.json(); } catch { /* empty body is a bad action */ }
@@ -3179,7 +3194,7 @@ export async function handle(req, ctx) {
             if (ids.length) st = await ctx.audience('status');
           }
           const reviews = ((await ctx.store.get('dmads')) || []).filter(a => a.status === 'review' || a.status === 'sent' || a.status === 'rejected').slice(-20);
-          return json({ ok: true, count: st.count || 0, job: st.job || null, reviews });
+          return json({ ok: true, count: st.count || 0, job: st.job || null, hist: st.hist || [], reviews });
         }
         /* who is on the DM list: the newest first, or every record a page at a time */
         if (action === 'dm.list') {
@@ -3201,18 +3216,27 @@ export async function handle(req, ctx) {
           if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
           return json(await ctx.audience('segCount', { seg: body.seg || null }));
         }
-        /* one message to one person before the list gets it: the same HTML,
-           button and Unsubscribe the send would carry */
-        if (action === 'dm.test') {
+        /* A message from the console's editor (src/announce.mjs), to the DM list or
+           to the groups chosen: to the operator alone first, then to everyone. */
+        if (action === 'msg.preview' || action === 'msg.send') {
           if (!tgEnabled(ctx.env)) return json({ ok: false, error: 'bot is not configured' }, 400);
-          const html = String(body.text || '').slice(0, 3500);
-          if (!html.trim()) return json({ ok: false, error: 'write the message first' }, 400);
+          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
+          const groups = body.to === 'groups', c = cleanMessage(body.msg, { to: groups ? 'groups' : 'people' });
+          if (c.error) return json({ ok: false, error: c.error }, 400);
+          const want = new Set((Array.isArray(body.ids) ? body.ids : []).map(String));
+          /* only groups the bot is in, and never one whose admins turned these off */
+          const chosen = groups ? (await tgGroups(ctx, { live: false })).filter(g => want.has(String(g.id)) && g.status !== 'removed' && g.news !== false) : [];
+          if (groups && !chosen.length) return json({ ok: false, error: 'choose at least one group' }, 400);
+          if (action === 'msg.send') return json(await ctx.audience('start', { ...c.m, label: 'console', to: groups ? 'groups' : 'people', ids: chosen.map(g => g.id), seg: groups ? null : body.seg || null }));
           const t = await dmTarget(ctx, body.id);
           if (t.error) return json({ ok: false, error: t.error }, 400);
-          const bt = String(body.buttonText || '').trim().slice(0, 40), bu = String(body.buttonUrl || '').trim();
-          if (bt && !/^https:\/\/[^\s"'<>]{4,300}$/i.test(bu)) return json({ ok: false, error: 'the button needs a full link that starts with https://' }, 400);
-          const r = await tgDmResult(ctx.env, t.id, html, bt ? [[{ text: bt, url: bu }]] : []);
-          return r.r === 'ok' ? json({ ok: true, to: t.to }) : json({ ok: false, error: dmWhy(r, t.to) }, 400);
+          const as = chosen.find(g => g.token) || chosen[0], coin = as && as.token ? { sym: as.token.sym, address: as.token.addr } : null;
+          const r = await ctx.audience('preview', { id: t.id, m: groups ? fillMessage(c.m, coin) : c.m, groups });
+          return r.r === 'ok' ? json({ ok: true, to: t.to, as: as ? as.title : '' }) : json({ ok: false, error: dmWhy(r, t.to) }, 400);
+        }
+        if (action === 'msg.takeback') {
+          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
+          return json(await ctx.audience('takeback', { id: String(body.id || '') }));
         }
         /* Buy wars: today's count and its posts, the switch, and the post itself sent to one person first */
         if (action === 'wars.status' || action === 'wars.toggle') {
@@ -3262,14 +3286,6 @@ export async function handle(req, ctx) {
             events = (ev && ev.list) || [];
           }
           return json({ ok: true, groups, events });
-        }
-        if (action === 'dm.send') {
-          if (!ctx.audience) return json({ ok: false, error: 'the audience object is not deployed yet' }, 503);
-          const html = String(body.text || '').slice(0, 3500);
-          const bt = String(body.buttonText || '').trim().slice(0, 40), bu = String(body.buttonUrl || '').trim();
-          if (bt && !/^https:\/\/[^\s"'<>]{4,300}$/i.test(bu)) return json({ ok: false, error: 'the button needs a full link that starts with https://' }, 400);
-          const buttons = bt ? [[{ text: bt, url: bu }]] : [];
-          return json(await ctx.audience('start', { html, buttons, label: 'console', seg: body.seg || null }));
         }
         /* the public smart-money channel the tracker posts top traders' buys to */
         if (action === 'tg.channel') {

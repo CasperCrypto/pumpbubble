@@ -67,7 +67,7 @@ const site = (env = {}) => String(env.PUBLIC_ORIGIN || SITE).replace(/\/+$/, '')
 
 /* KV layout. Indexes are kept as plain arrays because the store has no prefix
    listing, and none of these grows past what one JSON value carries. */
-const K = {
+export const K = {
   group: id => 'tg:group:' + id,        // one group's config
   groups: 'tg:groups',                  // [chatId] — every configured group
   mint: m => 'tg:mint:' + m,            // [chatId] — who wants alerts for this mint
@@ -554,7 +554,7 @@ export async function getGroup(store, chatId) {
   return v;
 }
 
-async function putGroup(store, chatId, cfg) {
+export async function putGroup(store, chatId, cfg) {
   await store.put(K.group(chatId), cfg);
   groupMem.set(chatId, { at: Date.now(), v: cfg });
   let ids = [];
@@ -1002,6 +1002,10 @@ async function onGroup(ctx0, msg) {
   }
 
   const g = await getGroup(store, chatId);
+  if (!g && c.cmd === 'stop') {
+    if (ctx.audience) await ctx.audience('mute', { id: chatId }).catch(() => null);
+    return say(env, chatId, 'No alerts are running here, and I will not post news here either. An admin can paste a contract address any time to start buy alerts.');
+  }
   if (!g) return say(env, chatId, 'Run /setup <code>&lt;contract address&gt;</code> first.');
   return groupCommand(ctx, msg, c, g);
 }
@@ -1123,7 +1127,7 @@ async function setupToken(ctx, msg, addr, wantChain) {
       `✅ Tracking <b>${tgEsc(cfg.sym)}</b> — ${tgEsc(cfg.name)}\n`
       + `MCap ${fmtUsd(t.mcap)} · ${t.grad === false ? 'bonding curve' : 'graduated'}\n\n`
       + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
-      + `⚔️ Once a day at ${WAR_HOUR}:00 UTC I also post its place in Buy wars; the settings turn that off.\n`
+      + `⚔️ Once a day at ${WAR_HOUR}:00 UTC I also post its place in Buy wars, and now and then our news. The settings turn both off.\n`
       + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
       settingsMarkup());
     if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
@@ -1285,6 +1289,7 @@ async function setupEvm(ctx, msg, addr, want) {
     `✅ Tracking <b>${tgEsc(cfg.sym)}</b> — ${tgEsc(cfg.name)} on ${CHAINS[chain].name}\n`
     + `MCap ${fmtUsd(num(top.marketCap) || num(top.fdv))} · watching ${pools.length} pool${pools.length > 1 ? 's' : ''}${dexes ? ' (' + tgEsc(dexes) + ')' : ''}\n\n`
     + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
+    + 'Now and then I also post our news. The settings turn that off.\n'
     + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + warn,
     settingsMarkup());
   if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
@@ -1872,7 +1877,7 @@ This also switches the 🛡 Guard off. To track a different token instead, just 
       [{ text: '💵 Min buy', callback_data: 'cfg:min' }, { text: '📊 $ per emoji', callback_data: 'cfg:step' }],
       [{ text: '🧪 Test alert', callback_data: 'cfg:test' }, { text: '🔗 Links', callback_data: 'cfg:links' }],
       [{ text: '🛡 Guard', callback_data: 'cfg:guard' }, ...(g.token ? [] : [{ text: (g.wars === false ? '⬜' : '✅') + ' ⚔️ Buy wars', callback_data: 'cfg:wars' }])],
-      [{ text: (g.news === false ? '⬜' : '✅') + ' 📣 Tap wars & offers', callback_data: 'cfg:news' }],
+      [{ text: (g.news === false ? '⬜' : '✅') + ' 📣 News, Tap wars & offers', callback_data: 'cfg:news' }],
       [{ text: '⏹ Stop alerts', callback_data: 'cfg:stop' }],
       /* only where it would change something: opened in a topic the buys do not go to */
       ...(here !== null && here !== num(g.thread) ? [[{ text: '📍 Post buys in this topic', callback_data: 'cfg:topic' }]] : []),
@@ -1931,7 +1936,7 @@ async function onSettings(ctx0, q, act) {
     return show(settingsView(g, 'guard'));
   }
   if (what === 'wars') return save({ wars: g.wars === false }, g.wars === false ? 'Buy wars on: your place, once a day at ' + WAR_HOUR + ':00 UTC' : 'Buy wars off');
-  if (what === 'news') return save({ news: g.news === false }, g.news === false ? 'On: a reminder every few days at most, and when your token wins or is passed' : 'Tap wars and offer posts off');
+  if (what === 'news') return save({ news: g.news === false }, g.news === false ? 'On: our news, a reminder every few days at most, and when your token wins or is passed' : 'News, Tap wars and offer posts off');
   if (what === 'topic') return save({ thread: here }, here ? 'Buys post in this topic now' : 'Buys post in the main chat now');
   if (what === 'wmin' && val != null && WHALES[i]) {
     g = { ...g, whaleMin: WHALES[i] };
@@ -1992,6 +1997,7 @@ async function onSettings(ctx0, q, act) {
   if (what === 'stop' && val === 'yes') {
     await untrackOld(ctx, chat.id, g, '');
     await removeGroup(store, chat.id);
+    if (ctx.audience) await ctx.audience('mute', { id: chat.id }).catch(() => null);      // stopped is stopped: no news either
     await resync(ctx);
     await ack('Stopped');
     return tg(env, 'editMessageText', { chat_id: chat.id, message_id: q.message.message_id,
@@ -2195,21 +2201,37 @@ async function onVerifyAnswer(ctx, q, rest) {
 
 /* One DM from the list (the AudienceDO's sender). Every message carries the
    way out; 'gone' means blocked or deleted, and the list forgets them. */
-export async function dmResult(env, id, html, buttons = [], { unsub = true } = {}) {
+export async function dmResult(env, id, html, buttons = [], { unsub = true, media = null, above = false, silent = false, preview = unsub } = {}) {
   try {
-    await tg(env, 'sendMessage', {
-      chat_id: id, text: html, parse_mode: 'HTML', link_preview_options: { is_disabled: !unsub },
-      /* a mass DM carries Unsubscribe; a tracker alert carries its own way out */
-      reply_markup: { inline_keyboard: [...(Array.isArray(buttons) ? buttons : []), ...(unsub ? [[UNSUB]] : [])] },
-    });
-    return { r: 'ok' };
-  } catch (e) {
-    const why = String(e.description || e.message || '').replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 200);
-    if (/blocked|deactivated|chat not found|user not found|PEER_ID_INVALID|initiate conversation/i.test(why)) return { r: 'gone', why };
-    if (e.code === 429 || /too many requests/i.test(why)) return { r: 'limited', why, after: num(e.params && e.params.retry_after) || 5 };
-    if (/can.t parse|message (text )?is (empty|too long)|BUTTON_|unsupported|URL host|URL is invalid|wrong HTTP URL/i.test(why)) return { r: 'bad', why };
-    return { r: 'fail', why };
-  }
+    /* a mass DM carries Unsubscribe; a tracker alert carries its own way out */
+    const sent = await sendMsg(env, id, { html, media, above, silent, preview, buttons: [...(Array.isArray(buttons) ? buttons : []), ...(unsub ? [[UNSUB]] : [])] });
+    return { r: 'ok', ...(media && !media.id ? { file: fileOf(sent) } : {}) };
+  } catch (e) { return refusal(e); }
+}
+
+/* One message with its picture, GIF or video. `media` is { kind, id } for a file
+   Telegram already has, or { kind, bytes, type, name } for one it does not. */
+const SENDS = { photo: 'sendPhoto', animation: 'sendAnimation', video: 'sendVideo', document: 'sendDocument' };
+export function sendMsg(env, chatId, { html = '', buttons = [], media = null, above = false, silent = false, preview = false } = {}, { thread = 0 } = {}) {
+  const base = { chat_id: chatId, parse_mode: 'HTML', reply_markup: { inline_keyboard: buttons }, ...(thread ? { message_thread_id: thread } : {}), ...(silent ? { disable_notification: true } : {}) };
+  const method = media && SENDS[media.kind];
+  if (!method) return tg(env, 'sendMessage', { ...base, text: html, link_preview_options: { is_disabled: !preview } });
+  const body = { ...base, caption: html, ...(above && media.kind !== 'document' ? { show_caption_above_media: true } : {}) };
+  return media.id ? tg(env, method, { ...body, [media.kind]: media.id })
+    : tgUpload(env, method, body, media.kind, media.bytes, media.name || 'file', { type: media.type, ms: 60_000 });
+}
+/* the file Telegram made of an upload, to send again without the bytes: a GIF or a
+   silent video comes back as an animation whatever it was sent as */
+export const fileOf = m => { const k = m && ['animation', 'video', 'document'].find(x => m[x] && m[x].file_id);
+  return m && m.photo && m.photo.length ? { kind: 'photo', id: m.photo[m.photo.length - 1].file_id } : k ? { kind: k, id: m[k].file_id } : null; };
+
+/* why Telegram said no, in the words the senders go by (src/audience.mjs) */
+export function refusal(e) {
+  const why = String((e && (e.description || e.message)) || '').replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 200);
+  if (/blocked|deactivated|chat not found|user not found|PEER_ID_INVALID|initiate conversation/i.test(why)) return { r: 'gone', why };
+  if ((e && e.code) === 429 || /too many requests/i.test(why)) return { r: 'limited', why, after: num(e.params && e.params.retry_after) || 5 };
+  if (/can.t parse|message (text |caption )?is (empty|too long)|BUTTON_|unsupported|URL host|URL is invalid|wrong HTTP URL|PHOTO_INVALID|IMAGE_PROCESS_FAILED|PHOTO_SAVE_FILE|file is too big|wrong (remote )?file/i.test(why)) return { r: 'bad', why };
+  return { r: 'fail', why };
 }
 
 /* The console's list of groups: every group configured with /setup, joined
@@ -2218,7 +2240,7 @@ export async function dmResult(env, id, html, buttons = [], { unsub = true } = {
    live — for the first 20, since the free plan allows a Worker invocation 50
    subrequests and each group costs two — and kept for five minutes. */
 let groupListMem = { at: 0, v: null }, groupLive = new Map();   // id → { at, title, username, type, members, lost }
-export async function groupList(ctx, { fresh = false } = {}) {
+export async function groupList(ctx, { fresh = false, live: ask = true } = {}) {
   if (!fresh && groupListMem.v && Date.now() - groupListMem.at < 300_000) return groupListMem.v;
   const { env, store } = ctx;
   const ids = (await store.get(K.groups)) || [];
@@ -2234,7 +2256,7 @@ export async function groupList(ctx, { fresh = false } = {}) {
   /* twenty a call, the ones never read or read longest ago first: each press
      of Refresh reads twenty more, and what was read stays */
   const seenAt = r => (groupLive.get(String(r.id)) || {}).at || 0;
-  const live = rows.filter(r => !gone(r)).sort((a, b) => seenAt(a) - seenAt(b) || (b.configured ? 1 : 0) - (a.configured ? 1 : 0)).slice(0, 20);
+  const live = !ask ? [] : rows.filter(r => !gone(r)).sort((a, b) => seenAt(a) - seenAt(b) || (b.configured ? 1 : 0) - (a.configured ? 1 : 0)).slice(0, 20);
   for (let i = 0; i < live.length; i += 5) {
     await Promise.all(live.slice(i, i + 5).map(async r => {
       try {
@@ -2258,11 +2280,12 @@ export async function groupList(ctx, { fresh = false } = {}) {
       guard: !!(c && c.guard && (c.guard.captcha || c.guard.welcome || c.guard.clean)),
       captcha: c && c.guard && c.guard.captcha ? (c.guard.dm ? 'private' : 'in group') : 'off',
       welcome: !!(c && c.guard && c.guard.welcome),
+      news: c ? c.news !== false : !s.mute,                       // whether it takes our posts
       setupAt: (c && c.at) || 0, addedAt: s.addedAt || 0, leftAt: s.leftAt || 0,
       by: s.by ? { id: s.by, name: s.byName || '', user: s.byUser || '' } : (c && c.by ? { id: c.by, name: '', user: '' } : null),
     };
   }).sort((a, b) => rank(a.status) - rank(b.status) || (b.members || 0) - (a.members || 0) || (b.addedAt || 0) - (a.addedAt || 0));
-  groupListMem = { at: Date.now(), v: out };
+  if (ask) groupListMem = { at: Date.now(), v: out };
   return out;
 }
 
@@ -2679,15 +2702,16 @@ export async function buyCardPng(env, spec) {
 }
 
 /* A photo upload: Telegram takes a new file only as multipart. */
-export async function tgUpload(env, method, fields, fileField, bytes, filename) {
+export async function tgUpload(env, method, fields, fileField, bytes, filename, { type = 'image/png', ms = 20000 } = {}) {
   const form = new FormData();
   for (const [k, v] of Object.entries(fields)) if (v != null) form.append(k, typeof v === 'object' ? JSON.stringify(v) : String(v));
-  form.append(fileField, new Blob([bytes], { type: 'image/png' }), filename);
-  const res = await tfetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/' + method, { method: 'POST', body: form }, 20000);
+  form.append(fileField, new Blob([bytes], { type }), filename);
+  const res = await tfetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/' + method, { method: 'POST', body: form }, ms);
   let j = null;
   try { j = await res.json(); } catch { /* below */ }
   if (!j || !j.ok) {
     const e = new Error(method + ': ' + ((j && j.description) || res.status));
+    e.code = j && j.error_code;
     e.description = (j && j.description) || '';
     e.params = (j && j.parameters) || {};
     throw e;
@@ -2703,10 +2727,10 @@ const wantsCard = (g, m) => !m && g.card !== false;
    refusal ends a group's setup: the bot is not in the group any more. It used
    to be any "not enough rights", so a group that lets nobody but admins post
    pictures lost its token, emoji and captcha on its first alert. */
-const LEFT_GROUP = /kicked|not a member|chat not found|was deleted|deactivated/i;
-const NO_MEDIA = /not enough rights to send (photo|animation|gif|video|media|document)|CHAT_SEND_\w+_FORBIDDEN/i;
+export const LEFT_GROUP = /kicked|not a member|chat not found|was deleted|deactivated/i;
+export const NO_MEDIA = /not enough rights to send (photo|animation|gif|video|media|document)|CHAT_SEND_\w+_FORBIDDEN/i;
 const DEAD_FILE = /wrong file identifier|wrong remote file|failed to get HTTP URL|file is too big|WEBPAGE_MEDIA_EMPTY/i;
-const NO_TOPIC = /message thread not found|TOPIC_(CLOSED|DELETED|ID_INVALID)/i;
+export const NO_TOPIC = /message thread not found|TOPIC_(CLOSED|DELETED|ID_INVALID)/i;
 
 export async function sendAlert(env, store, chatId, g, caption, keyboard, { whale = false, react = '', card = null, note = null, photo = null } = {}) {
   const at = () => ({ chat_id: chatId, parse_mode: 'HTML', reply_markup: keyboard, ...(g.thread ? { message_thread_id: g.thread } : {}) });

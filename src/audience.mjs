@@ -26,6 +26,12 @@
    ========================================================================== */
 
 export const BATCH = 25;           // messages per tick, under Telegram's ~30/s
+export const GROUP_BATCH = 10;     // groups per tick: up to four requests each, of the fifty an alarm may make
+export const BACK_BATCH = 20;      // messages taken back per tick
+export const BACK_MS = 47 * 36e5;  // Telegram lets a bot delete its own message for 48 hours
+export const HIST = 10;            // the last sends, for the console
+export const MEDIA_KEEP = 12;      // pictures kept to be sent again
+const CHUNK = 1 << 20;             // a stored value may be 2 MB
 export const MAX_FOLLOWS = 10;     // wallets one person can track
 export const TICK_MS = 1100;
 export const TRIES_DM = 4;         // how often one person is tried again after Telegram said "too many requests"
@@ -72,6 +78,18 @@ const result = x => (typeof x === 'string' ? { r: x } : x && x.r ? x : { r: 'fai
    direction overrides, nothing long. The console escapes them as well. */
 const tidy = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, n);
 const handle = s => /^[A-Za-z0-9_]{4,32}$/.test(String(s || '')) ? String(s) : '';
+
+/* What a file is, by its first bytes and never by its name. */
+export function sniffMedia(b) {
+  const at = (i, s) => [...s].every((c, k) => b[i + k] === c.charCodeAt(0));
+  if (!b || b.length < 12) return { error: 'the file is empty' };
+  if (b.length > 15e6) return { error: 'the file is over 15 MB' };
+  const pic = b[0] === 0x89 && at(1, 'PNG') ? 'png' : b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'jpg' : at(0, 'RIFF') && at(8, 'WEBP') ? 'webp' : '';
+  if (pic) return b.length > 10e6 ? { error: 'a picture can be 10 MB at most' } : { kind: 'photo', ext: pic, type: 'image/' + (pic === 'jpg' ? 'jpeg' : pic) };
+  if (at(0, 'GIF8')) return { kind: 'animation', ext: 'gif', type: 'image/gif' };
+  if (at(4, 'ftyp') && !at(8, 'qt')) return /^(heic|heix|hevc|mif1|msf1|avif|avis)$/.test(String.fromCharCode(...b.slice(8, 12))) ? { error: 'this kind of picture cannot be sent: save it as JPG or PNG' } : { kind: 'video', ext: 'mp4', type: 'video/mp4' };
+  return { error: at(4, 'ftyp') ? 'save the video as MP4 first: Telegram does not play MOV everywhere' : 'only JPG, PNG, WebP, GIF or MP4' };
+}
 
 export class Audience {
   constructor(storage) { this.s = storage; }
@@ -214,7 +232,15 @@ export class Audience {
       by: gone ? (prev.by || 0) : (Math.floor(+g.by) || prev.by || 0),
       byName: gone ? (prev.byName || '') : (tidy(g.byName, 48) || prev.byName || ''),
       byUser: gone ? (prev.byUser || '') : (handle(g.byUser) || prev.byUser || ''),
+      ...(prev.mute ? { mute: prev.mute } : {}),
     });
+    return { ok: true };
+  }
+  /* /stop in a group: nothing of ours is posted there until it runs /setup again */
+  async mute(id) {
+    id = Math.trunc(+id);
+    if (!(id < 0)) return { ok: false };
+    await this.s.put('g:' + id, { id, title: '', username: '', type: '', status: '', addedAt: 0, leftAt: 0, by: 0, byName: '', byUser: '', ...((await this.s.get('g:' + id)) || {}), mute: Date.now() });
     return { ok: true };
   }
   async groupEvents(limit = 200) { return ((await this.s.get('gev')) || []).slice(0, Math.max(1, Math.min(EVENTS, +limit || 200))); }
@@ -339,24 +365,51 @@ export class Audience {
     return n;
   }
 
-  async start({ html, buttons = [], label = '', seg = null }) {
+  async start({ html, buttons = [], label = '', seg = null, to = 'people', ids = [], media = null, above = false, silent = false, preview, pin = false }) {
     const cur = await this.job();
     if (cur && cur.status === 'sending') return { ok: false, error: 'a send is already running — wait for it or cancel it' };
-    seg = cleanSeg(seg);
-    const total = await this.segCount(seg);
-    if (!total) return { ok: false, error: seg ? 'nobody on the list matches that audience' : 'nobody on the list yet' };
+    const groups = to === 'groups';
+    seg = groups ? null : cleanSeg(seg);
+    ids = groups ? [...new Set((ids || []).map(x => Math.trunc(+x)).filter(x => x < 0))].slice(0, GROUPS_MAX) : [];
+    const total = groups ? ids.length : await this.segCount(seg);
+    if (!total) return { ok: false, error: groups ? 'no group is chosen' : seg ? 'nobody on the list matches that audience' : 'nobody on the list yet' };
+    if (media) {
+      const f = await this.s.get('md:' + media.mid);
+      if (!f) return { ok: false, error: 'the picture is not kept any more: attach it again' };
+      media = { mid: f.id, kind: f.kind, ...(f.fid ? { fid: f.fid } : {}) };
+    }
     const job = {
-      id: 'dm_' + Date.now().toString(36), html: String(html || '').slice(0, 3500), buttons, label, seg, at0: Date.now(),
+      id: 'dm_' + Date.now().toString(36), html: String(html || '').slice(0, 40000), buttons, label, seg, at0: Date.now(),
       status: 'sending', cursor: '', total, sent: 0, gone: 0, failed: 0, startedAt: Date.now(), doneAt: 0,
+      ...(media ? { media, above: !!above } : {}), ...(silent ? { silent: true } : {}), ...(preview === undefined ? {} : { preview: !!preview }),
+      ...(groups ? { to: 'groups', ids, i: 0, skipped: 0, log: {}, ...(pin ? { pin: true } : {}) } : {}),
     };
-    if (!job.html.trim()) return { ok: false, error: 'empty message' };
+    if (!job.html.trim() && !media) return { ok: false, error: 'empty message' };
     await this.s.put('job', job);
     return { ok: true, job };
   }
 
+  /* A finished send is kept for the console: what went out, to whom, and for a
+     group send which message it was in each group, so it can be taken back. */
+  async keep(j) {
+    if (!j.doneAt) return;
+    const { ids, again, cursor, end, i, bad, ...row } = j, hist = (await this.s.get('hist')) || [], at = hist.findIndex(h => h.id === j.id);
+    if (at >= 0) hist[at] = { ...hist[at], ...row }; else hist.unshift(row);
+    await this.s.put('hist', hist.slice(0, HIST));
+  }
+  async history() { return (await this.s.get('hist')) || []; }
+
+  /* While a batch was out Stop may have been pressed: that word stands. */
+  async settle(j) {
+    const cur = await this.job();
+    if (cur && cur.id === j.id && cur.status === 'cancelled') { j.status = 'cancelled'; j.doneAt = cur.doneAt; j.again = []; }
+    await this.s.put('job', j);
+    await this.keep(j);
+  }
+
   async cancel() {
     const j = await this.job();
-    if (j && j.status === 'sending') { j.status = 'cancelled'; j.doneAt = Date.now(); await this.s.put('job', j); }
+    if (j && j.status === 'sending') { j.status = 'cancelled'; j.doneAt = Date.now(); await this.s.put('job', j); await this.keep(j); }
     return { ok: true, job: j };
   }
 
@@ -368,30 +421,35 @@ export class Audience {
   async step(send) {
     const j = await this.job();
     if (!j || j.status !== 'sending') return { more: false };
+    const file = await this.mediaFor(j.media);
+    if (j.media && !file) return this.lost(j);
+    /* the first one alone while the picture is still ours to upload: Telegram
+       answers with its id, and the others are sent that */
+    const size = file && !file.id ? 1 : BATCH;
     const again = Array.isArray(j.again) ? j.again : [];
-    const due = again.splice(0, BATCH).map(([id, n]) => ({ id, n }));
+    const due = again.splice(0, size).map(([id, n]) => ({ id, n }));
     /* a segment skips the people it does not name: read on until a batch of
        the ones it does, or the end of the list (a bounded number of pages a
        tick, so one tick never reads a huge list whole) */
-    for (let pages = 0; !j.end && due.length < BATCH && pages < 40; pages++) {
+    for (let pages = 0; !j.end && due.length < size && pages < 40; pages++) {
       const opt = { prefix: 'u:', limit: BATCH };
       if (j.cursor) opt.startAfter = j.cursor;
       const page = await this.s.list(opt);
       let took = 0;
       for (const [k, r] of page) {
-        if (due.length >= BATCH) break;
+        if (due.length >= size) break;
         took++;
         j.cursor = k;
         if (segMatch(j.seg, r || {}, j.at0 || Date.now())) due.push({ id: +k.slice(2), n: 0 });
       }
       if (page.size < BATCH && took === page.size) { j.end = true; break; }
     }
-    const res = await Promise.all(due.map(d => Promise.resolve().then(() => send(d.id, j.html, j.buttons)).then(result, e => ({ r: 'fail', why: String((e && e.message) || e) }))));
+    const res = await Promise.all(due.map(d => Promise.resolve().then(() => send(d.id, j.html, j.buttons, { ...j, media: file })).then(result, e => ({ r: 'fail', why: String((e && e.message) || e) }))));
     let after = 0;
     const tried = [];
     for (let i = 0; i < due.length; i++) {
       const { r, why, after: a } = res[i], { id, n } = due[i];
-      if (r === 'ok') j.sent++;
+      if (r === 'ok') { j.sent++; if (res[i].file) await this.gotFile(j, res[i].file); }
       else if (r === 'gone') { j.gone++; await this.purge(id); }
       else if (r === 'limited' && n + 1 < TRIES_DM) { tried.push([id, n + 1]); after = Math.max(after, +a || 5); }
       else j.failed++;
@@ -402,8 +460,123 @@ export class Audience {
     /* refused for what it says, and nobody has had it: stop */
     if (j.bad && !j.sent) { j.status = 'refused'; j.doneAt = Date.now(); j.again = []; }
     else if (j.end && !j.again.length) { j.status = 'done'; j.doneAt = Date.now(); }
-    await this.s.put('job', j);
+    await this.settle(j);
     return { more: j.status === 'sending', wait: after ? Math.min(60, after) * 1000 : 0, job: j };
+  }
+
+  /* The same for a send to groups: the ids are written in the job, and a batch is
+     marked as begun before it goes out, so a restart in the middle leaves a group
+     out rather than posting to it twice. `send(ids, job, media, muted)` answers for
+     all; `muted` said /stop, which holds until the group is set up again. */
+  async stepGroups(send) {
+    const j = await this.job();
+    if (!j || j.status !== 'sending' || j.to !== 'groups') return { more: false };
+    const file = await this.mediaFor(j.media);
+    if (j.media && !file) return this.lost(j);
+    const size = file && !file.id ? 1 : GROUP_BATCH, again = j.again || [], due = again.splice(0, size).map(([id, n]) => ({ id, n }));
+    while (due.length < size && j.i < j.ids.length) due.push({ id: j.ids[j.i++], n: 0 });
+    j.again = again;
+    const muted = new Set();
+    for (const d of due) { j.log[d.id] = { r: '?', why: 'the bot restarted before Telegram answered' }; if (((await this.s.get('g:' + d.id)) || {}).mute) muted.add(d.id); }
+    await this.s.put('job', j);
+    const res = (await send(due.map(d => d.id), j, file, muted)).map(result);
+    let after = 0;
+    const tried = [];
+    for (let k = 0; k < due.length; k++) {
+      const { id, n } = due[k], x = res[k], why = String(x.why || '').slice(0, 200);
+      if (x.r === 'limited' && n + 1 < TRIES_DM) { tried.push([id, n + 1]); after = Math.max(after, +x.after || 5); }
+      j.log[id] = { r: x.r, ...(why && x.r !== 'ok' ? { why } : {}), ...(x.msg ? { msg: x.msg } : {}), ...(x.to ? { to: x.to } : {}), ...(x.plain ? { plain: true } : {}), ...(x.pinned === undefined ? {} : { pinned: x.pinned }) };
+      if (x.r === 'ok') { j.sent++; if (x.file) await this.gotFile(j, x.file); }
+      else if (x.r === 'gone') { j.gone++; await this.seenGroup({ id, status: 'left' }); }
+      else if (x.r === 'skip') j.skipped++;
+      else if (x.r !== 'limited' || n + 1 >= TRIES_DM) { j.failed++; j.why = why; }
+      if (x.r === 'bad') j.bad = (j.bad || 0) + 1;
+    }
+    j.again = tried.concat(again);
+    if (j.bad && !j.sent) { j.status = 'refused'; j.doneAt = Date.now(); j.again = []; }
+    else if (j.i >= j.ids.length && !j.again.length) { j.status = 'done'; j.doneAt = Date.now(); }
+    await this.settle(j);
+    return { more: j.status === 'sending', wait: after ? Math.min(60, after) * 1000 : 0, job: j };
+  }
+
+  /* --------------------------------------------------------- taking it back */
+  /* Deletes one group send everywhere it landed, a batch a tick. */
+  async takeBack(id) {
+    const hist = await this.history(), h = hist.find(x => x.id === id);
+    const cur = await this.job();
+    if (cur && cur.id === id && cur.status === 'sending') return { ok: false, error: 'it is still going out: stop it first' };
+    if (!h || h.to !== 'groups') return { ok: false, error: 'that send is not kept any more' };
+    if (h.back) return { ok: false, error: 'already taken back' };
+    if (Date.now() - h.startedAt > BACK_MS) return { ok: false, error: 'Telegram lets a bot delete its message for 48 hours, and this one is older' };
+    const left = Object.entries(h.log || {}).filter(([, x]) => x.msg).map(([g, x]) => [x.to || +g, x.msg]);
+    if (!left.length) return { ok: false, error: 'it reached no group' };
+    h.back = { at: Date.now(), total: left.length, left, ok: 0, no: 0 };
+    await this.s.put('hist', hist);
+    return { ok: true, total: left.length };
+  }
+  async taking() { return (await this.history()).find(h => h.back && h.back.left.length) || null; }
+  async stepBack(del) {
+    const h = await this.taking();
+    if (!h) return { more: false };
+    const due = h.back.left.slice(0, BACK_BATCH);
+    const res = await Promise.all(due.map(([c, m]) => Promise.resolve().then(() => del(c, m)).then(result, () => ({ r: 'fail' }))));
+    let after = 0;
+    const hist = await this.history(), b = (hist.find(x => x.id === h.id) || h).back, late = [];
+    for (let i = 0; i < due.length; i++) {
+      if (res[i].r === 'limited' && (b.tries || 0) < 10) { late.push(due[i]); after = Math.max(after, +res[i].after || 5); }
+      else if (res[i].r === 'ok') b.ok++;
+      else { b.no++; b.why = String(res[i].why || '').slice(0, 200); }
+    }
+    if (late.length) b.tries = (b.tries || 0) + 1;
+    b.left = b.left.slice(due.length).concat(late);
+    await this.s.put('hist', hist);
+    return { more: b.left.length > 0, wait: after ? Math.min(60, after) * 1000 : 0 };
+  }
+
+  /* ------------------------------------------------------------- the picture */
+  /* Kept here in pieces, so a draft, a preview and the send all have it; once
+     Telegram has had it, its own id for the file is enough. */
+  async putMedia(bytes, name = '') {
+    const f = sniffMedia(bytes);
+    if (f.error) return { ok: false, error: f.error };
+    const id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n = Math.ceil(bytes.length / CHUNK);
+    for (let i = 0; i < n; i++) await this.s.put('mb:' + id + ':' + i, bytes.slice(i * CHUNK, (i + 1) * CHUNK));
+    const rec = { id, kind: f.kind, type: f.type, name: 'pumpbubble.' + f.ext, size: bytes.length, n, at: Date.now(), was: tidy(name, 60) };
+    await this.s.put('md:' + id, rec);
+    const list = [id, ...((await this.s.get('mlist')) || [])], j = await this.job(), busy = j && j.status === 'sending' && j.media && j.media.mid;
+    for (const old of list.slice(MEDIA_KEEP).filter(x => x !== busy)) {
+      const r = await this.s.get('md:' + old);
+      for (let i = 0; i < ((r && r.n) || 0); i++) await this.s.delete('mb:' + old + ':' + i);
+      await this.s.delete('md:' + old);
+    }
+    await this.s.put('mlist', [...list.slice(0, MEDIA_KEEP), ...list.slice(MEDIA_KEEP).filter(x => x === busy)]);
+    return { ok: true, id, kind: f.kind, size: bytes.length };
+  }
+  async getMedia(id) {
+    const r = await this.s.get('md:' + id);
+    if (!r) return null;
+    const out = new Uint8Array(r.size);
+    for (let i = 0; i < r.n; i++) { const c = await this.s.get('mb:' + id + ':' + i); if (!c) return null; out.set(c, i * CHUNK); }
+    return { ...r, bytes: out };
+  }
+  /* what a sender needs: the file's id at Telegram, or the file */
+  async mediaFor(m) {
+    if (!m) return null;
+    if (m.fid) return { kind: m.kind, id: m.fid };
+    const r = await this.s.get('md:' + m.mid);
+    if (r && r.fid) return { kind: r.kind, id: r.fid };
+    const f = r && await this.getMedia(m.mid);
+    return f ? { kind: f.kind, type: f.type, name: f.name, bytes: f.bytes } : null;      // no `id`: that word is Telegram's here, not ours
+  }
+  async setFile(mid, f) {
+    const r = await this.s.get('md:' + mid);
+    if (r && f && f.id) await this.s.put('md:' + mid, { ...r, kind: f.kind, fid: f.id });
+  }
+  async gotFile(j, f) { if (!j.media || !f || !f.id) return; j.media = { ...j.media, kind: f.kind, fid: f.id }; await this.setFile(j.media.mid, f); }
+  async lost(j) {
+    j.status = 'refused'; j.doneAt = Date.now(); j.why = 'the picture is not kept any more: attach it again';
+    await this.settle(j);
+    return { more: false, job: j };
   }
 
   /* ------------------------------------------------------- the fan-out queue */
@@ -465,7 +638,10 @@ export async function audienceOp(a, b = {}) {
     case 'groupEvents': return { ok: true, list: await a.groupEvents(b.limit) };
     case 'remove': return a.remove(b.id);
     case 'count': return { ok: true, count: await a.count() };
-    case 'start': return { ...(await a.start({ html: b.html, buttons: b.buttons, label: b.label, seg: b.seg })), wake: 300 };
+    case 'start': { const { op, ...m } = b; return { ...(await a.start(m)), wake: 300 }; }
+    case 'takeback': return { ...(await a.takeBack(String(b.id || ''))), wake: 300 };
+    case 'mute': return a.mute(b.id);
+    case 'media.put': return a.putMedia(b.bytes, b.name);
     case 'cancel': return a.cancel();
     case 'purge': return a.purge(b.id);
     case 'follow': return a.follow(b.id, b.wallet, b.label);
@@ -481,7 +657,7 @@ export async function audienceOp(a, b = {}) {
     case 'route': return a.route(b.wallets);
     case 'tracker': return a.tracker();
     case 'fanout': return { ...(await a.enqueue({ uids: b.uids, html: b.html, buttons: b.buttons })), wake: 200 };
-    default: return { ok: true, count: await a.count(), job: await a.job() };
+    default: return { ok: true, count: await a.count(), job: await a.job(), hist: await a.history() };
   }
 }
 
