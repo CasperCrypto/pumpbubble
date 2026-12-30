@@ -12,7 +12,11 @@
 
    So every object class is metered: the wall time of each alarm and each
    request, summed per UTC day (Cloudflare's day), kept in the object's own
-   storage under `__busy` and saved at most every five minutes. A request to
+   storage under `__busy`. An object that has nothing to do is put to sleep
+   within seconds and forgets what it had not saved (2026-12-30: saved every five
+   minutes, 200 of 8,000 requests were left in a test of an object that sleeps,
+   and the counts of the day the requests ran out came to 37,574 of 100,000), so
+   the first few of each waking are saved as they come, then every eighth. A request to
    `/__busy` answers the day so far without being metered itself.
    /api/health/do lists them all.
 
@@ -76,7 +80,8 @@ export function spent(objects) {
 
 /* Wraps a Durable Object class's alarm() and fetch() in place. Every class
    here keeps its state as `this.state`. */
-export function meterClass(Cls, { now = () => Date.now(), saveEvery = 300_000 } = {}) {
+export const SAVE_FIRST = 4, SAVE_EACH = 8;
+export function meterClass(Cls, { now = () => Date.now(), saveEvery = 60_000 } = {}) {
   const P = Cls.prototype;
   if (P.__metered) return Cls;
   P.__metered = true;
@@ -87,9 +92,11 @@ export function meterClass(Cls, { now = () => Date.now(), saveEvery = 300_000 } 
   const add = async (self, kind, ms, op) => {
     await load(self);
     self.__busy = addBusy(self.__busy, kind, ms, now(), op);
-    if (!self.__busyAt || now() - self.__busyAt >= saveEvery) {
-      self.__busyAt = now();
-      try { await self.state.storage.put(KEY, self.__busy); } catch { /* the allowance is out: nothing to save into */ }
+    self.__life = (self.__life || 0) + 1; self.__owed = (self.__owed || 0) + 1;
+    if (self.__life <= SAVE_FIRST || self.__owed >= SAVE_EACH || now() - self.__busyAt >= saveEvery) {
+      self.__busyAt = now(); self.__owed = 0;
+      /* the answer does not wait for this to reach the disk */
+      try { await self.state.storage.put(KEY, self.__busy, { allowUnconfirmed: true }); } catch { /* the allowance is out: nothing to save into */ }
     }
   };
   if (typeof P.alarm === 'function') {

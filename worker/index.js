@@ -94,18 +94,24 @@ export class GroupGuard {
    quiet on 2026-10-03 and stayed quiet. So every polling object re-arms
    itself from any request that reaches it when its alarm is missing or more
    than two minutes overdue, and says how it is (`diag`, /api/health/do). */
+/* An object whose timer was refused, and why. On 2026-12-30 the day's requests
+   were back at 00:00 UTC for every object but the Solana watcher: its writes
+   went through and its timer was still answered with the day before's
+   "Exceeded allowed volume of requests", so it stood still and nothing said why. */
+const REFUSED = new WeakMap();
 async function rearm(state, ms = 500) {
   let at = null;
   try { at = await state.storage.getAlarm(); } catch { /* reported by diag */ }
   if (at && at > Date.now() - 120_000) return { at };
-  try { await state.storage.setAlarm(Date.now() + ms); return { at: Date.now() + ms, rearmed: true }; }
-  catch (e) { return { at, err: String(e && e.message || e).slice(0, 160) }; }
+  try { await state.storage.setAlarm(Date.now() + ms); REFUSED.delete(state); return { at: Date.now() + ms, rearmed: true }; }
+  catch (e) { const err = String(e && e.message || e).slice(0, 160); REFUSED.set(state, err); return { at, err }; }
 }
 async function doDiag(state) {
   const out = { alarmAt: null, alarmInS: null, writeErr: '' };
   try { out.alarmAt = await state.storage.getAlarm(); } catch (e) { out.writeErr = 'getAlarm: ' + String(e && e.message || e).slice(0, 120); }
   if (out.alarmAt) out.alarmInS = Math.round((out.alarmAt - Date.now()) / 1000);
   try { await state.storage.put('diag', Date.now()); } catch (e) { out.writeErr = String(e && e.message || e).slice(0, 160); }
+  if (!out.writeErr && REFUSED.has(state)) out.writeErr = 'timer: ' + REFUSED.get(state);
   return out;
 }
 
@@ -281,7 +287,10 @@ export class SolWatch {
     if (b.op === 'track') { this.fresh = true; if (this.wal) { this.wal.at = 0; await this.save(true); } }     // stored: it may sleep before the next look
     if (solPolling(this.env)) {
       const ra = await rearm(this.state);
-      if (b.op === 'diag') { out.rearm = { ...ra, now: Date.now() }; try { out.rearm.set = await this.state.storage.getAlarm(); } catch (e) { out.rearm.set = String(e && e.message || e).slice(0, 120); } }
+      if (ra.err) {
+        if (b.op === 'diag') out.writeErr = 'timer: ' + ra.err;
+        if (b.op === 'status') { out.err = 'Cloudflare will not start its timer: ' + ra.err; out.errAt = Date.now(); }
+      }
     }
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }

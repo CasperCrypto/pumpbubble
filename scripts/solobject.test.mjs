@@ -138,6 +138,11 @@ console.log('\n  a look that dies on the way');
   ok('cut off half way: set before it began, and the step is on record', alarmAt - clock === 60_000 && /who the tracker follows/.test((await diag()).step.step), alarmAt);
   const n = sent.length; await poll(); const w = await poll();
   ok('and it reads again', (await diag()).okAt === clock && w <= 20 && sent.length === n, w);
+  /* storage that takes writes and refuses the timer */
+  const setWas = state.storage.setAlarm, had = alarmAt; alarmAt = null;
+  state.storage.setAlarm = async () => { throw new Error('Exceeded allowed volume of requests in Durable Objects free tier.'); };
+  const s9 = await status(), d9 = await diag(); state.storage.setAlarm = setWas; alarmAt = had;
+  ok('a refused timer is said, in the bot status and in the health one', /timer.*Exceeded allowed volume/.test(s9.err) && /timer.*Exceeded/.test(d9.writeErr), JSON.stringify([s9.err, d9.writeErr]));
   const puts = []; const was = state.storage.put; state.storage.put = async (k, v) => { puts.push(k); return was(k, v); };
   await poll(); state.storage.put = was;
   ok('a healthy look writes no steps', !puts.includes('step'), puts.join());

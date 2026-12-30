@@ -78,5 +78,16 @@ console.log('\nthe sums');
   ok('metering a class twice does not count twice', (await busy(o)).alarms === 1);
 }
 
+/* put to sleep, an object forgets what it had not saved */
+{
+  let t = Date.UTC(2026, 11, 30); const disk = new Map(); let puts = 0;
+  class Sleepy { constructor() { this.state = { storage: { get: async k => structuredClone(disk.get(k)), put: async (k, v) => { puts++; disk.set(k, structuredClone(v)); } } }; } async fetch() { return new Response('x'); } }
+  meterClass(Sleepy, { now: () => t });
+  const run = async (wakes, burst) => { disk.clear(); puts = 0; for (let w = 0; w < wakes; w++) { const o = new Sleepy(); for (let i = 0; i < burst; i++) { await o.fetch(new Request('https://x/?op=a')); t += 500; } t += 20_000; } return (disk.get('__busy') || {}).fetches / (wakes * burst); };
+  const three = await run(100, 3), forty = await run(100, 40);
+  ok('asked three times a waking: every request counted', three === 1, three);
+  ok('asked forty times: at least nine in ten, for a fifth as many saves', forty >= 0.9 && puts <= 100 * 40 / 5 + 100, forty + ' ' + puts);
+}
+
 console.log(`\n  ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
