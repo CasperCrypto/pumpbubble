@@ -89,7 +89,9 @@ export function median(l) {
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 }
 /* The usual size of a day (up or down) when something regular came out, against
-   a day when none of it did. Two years, and at least eight of each. */
+   a day when none of it did. Two years, and at least eight of each. Releases
+   come out on weekdays, and a coin's weekend is quiet: against every other day,
+   Bitcoin's news days looked bigger than they are (1.15% against 1.31%). */
 export function usual(A, events, kinds, years = 2) {
   if (A.n < 60) return null;
   const from = A.day[A.n - 1] - Math.round(365.25 * years), seen = new Set(), out = [];
@@ -100,6 +102,6 @@ export function usual(A, events, kinds, years = 2) {
     if (idx.size >= 8) out.push({ key, label, n: idx.size, v: median([...idx].map(i => Math.abs(A.mv[i]))) });
   }
   const rest = [];
-  for (let i = 1; i < A.n; i++) if (A.day[i] >= from && !seen.has(i) && A.mv[i] != null) rest.push(Math.abs(A.mv[i]));
+  for (let i = 1; i < A.n; i++) if (A.day[i] >= from && !seen.has(i) && A.mv[i] != null && new Date(A.day[i] * DAY).getUTCDay() % 6) rest.push(Math.abs(A.mv[i]));
   return out.length ? { rows: out, other: median(rest), days: rest.length } : null;
 }

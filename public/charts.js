@@ -395,7 +395,7 @@ function allRows(a, i0) {
 }
 function usualBox(a) {
   const u = usual(a, W.data.events, KINDS); if (!u) return '';
-  const rows = [...u.rows, { label: 'Other days', v: u.other, o: 1 }], max = Math.max(...rows.map(r => r.v));
+  const rows = [...u.rows, { label: 'Other weekdays', v: u.other, o: 1 }], max = Math.max(...rows.map(r => r.v));
   const f = v => (a.pts ? v.toFixed(2) + ' pts' : v.toFixed(1) + '%');
   return `<div class="wy-pn wy-us"><h4>How much news days move it</h4><small>The usual size of a day, up or down, last 2 years</small>${rows.map(r => `<div class="${r.o ? 'o' : ''}"><span>${esc(r.label)}</span><i style="width:${(r.v / max * 100).toFixed(1)}%"></i><b>${esc(f(r.v))}</b></div>`).join('')}</div>`;
 }

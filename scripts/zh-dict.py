@@ -401,7 +401,7 @@ Z.update({
   "All events": "全部事件", "Fed & rates": "美联储与利率", "Inflation & jobs": "通胀与就业", "World & politics": "国际与政治", "Companies": "公司", "Biggest days": "波动最大的日子",
   "No event on record": "没有事件记录", "Nothing yet.": "暂无。", "No events of this kind in this range.": "此范围内没有这类事件。",
   "How much news days move it": "重要消息日的波动", "The usual size of a day, up or down, last {n} years": "最近 {n} 年，单日涨跌的常见幅度",
-  "Fed decision": "美联储决议", "Inflation report": "通胀报告", "Jobs report": "就业报告", "Other days": "其他日子", "Coming up": "即将公布",
+  "Fed decision": "美联储决议", "Inflation report": "通胀报告", "Jobs report": "就业报告", "Other weekdays": "其他工作日", "Coming up": "即将公布",
   "Fed rate decision": "美联储利率决议", "US inflation (CPI)": "美国通胀（CPI）", "US jobs report": "美国就业报告", "Latest day": "最近一天", "Moved most": "波动最大", "in {n} days": "{n} 天后", "within the hour": "一小时内",
   "What traders expect from the Fed": "交易员对美联储的预期", "Raise by {n}": "加息 {n}", "Cut by {n}": "降息 {n}", "No change": "维持不变", "over {n}": "超过 {n}", "under {n}": "低于 {n}",
   "The rate they expect after each meeting": "预期各次会议后的利率", "now": "目前", "Worked out from the price of US interest-rate futures: what traders pay for, not our forecast.": "根据美国利率期货价格推算：反映交易员的出价，并非我们的预测。",

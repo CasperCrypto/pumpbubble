@@ -88,6 +88,12 @@ ok(big[0].d === '2026-03-17' && !big[0].ev.length && !big[0].prev.length, 'the b
 const mar4 = big.find(b => b.d === '2026-03-04');
 ok(mar4 && mar4.ev[0].id === 'b' && mar4.prev[0].id === 'a', 'a small event keeps the big one of the day before', mar4);
 ok(!big.some(b => b.ev.some(e => e.id === 'c')), 'another chart’s event is not put on this one');
+{ /* a coin trades every day: weekends move 1%, weekdays 4%, news days 6% */
+  const days = Array.from({ length: 200 }, (_, i) => new Date(Date.parse('2026-01-01T00:00:00Z') + i * 864e5).toISOString().slice(0, 10));
+  const news = days.filter((d, i) => i > 5 && new Date(d).getUTCDay() === 3 && i % 2), up = d => (news.includes(d) ? 1.06 : new Date(d).getUTCDay() % 6 ? 1.04 : 1.01);
+  let v = 100; const A = mk(days, days.map((d, i) => (v = i ? v * (i % 2 ? up(d) : 1 / up(d)) : v)), { kind: 'coin' });
+  const u = C.usual(A, news.map((d, i) => ({ id: 'n' + i, d, k: 'cpi', a: ['x'] })), [['cpi', 'Inflation', e => e.k === 'cpi']]);
+  ok(u && Math.abs(u.other - 4) < .2 && u.days < 140, 'news days are held against other weekdays, not a coin’s quiet weekend', u && [u.other, u.days]); }
 
 /* ---- the whole read, with the world played by a fake ---- */
 const now = Date.parse('2027-01-29T15:00:00Z');
