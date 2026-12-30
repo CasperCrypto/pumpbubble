@@ -414,6 +414,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #smTable[hidden]{display:none}
 #cmView{position:absolute;inset:0;z-index:12;background:#05070c;overflow:hidden}
 #cmView[hidden]{display:none}
+#whView{position:absolute;inset:0;z-index:12;background:#05070c;overflow:hidden}
+#whView[hidden]{display:none}
 #smTable table{width:100%;max-width:1100px;margin:0 auto;border-collapse:separate;border-spacing:0 6px;font-size:13px}
 #smTable th{position:sticky;top:0;z-index:1;text-align:left;font-size:10.5px;font-weight:600;letter-spacing:.06em;
   text-transform:uppercase;color:var(--dim);padding:6px 10px;background:rgba(6,9,12,.94);white-space:nowrap}
@@ -1404,6 +1406,7 @@ body.embed #brandbadge.on{display:flex}
 <symbol id="i-medal" viewBox="0 0 24 24"><path d="M12 21a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11zM8.5 10.8 6 3h4l2 5.5L14 3h4l-2.5 7.8M12 13.3v4.4"/></symbol>
 <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3.5 7.5h17V10a2 2 0 0 0 0 4v2.5h-17V14a2 2 0 0 0 0-4zM14 7.5v9"/></symbol>
 <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5M20 15.5H5M8.5 12 5 15.5 8.5 19"/></symbol>
+<symbol id="i-coin" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 8l3.6 4L12 16l-3.6-4z"/></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"/></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M17.75 3h3.07l-6.72 7.68L22 21h-6.19l-4.85-6.34L5.41 21H2.34l7.19-8.21L1.95 3h6.35l4.38 5.79zM16.67 19.18h1.7L7.38 4.72H5.56z"/></symbol>
 <symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.3 15.3 20 20"/></symbol>
@@ -1478,6 +1481,8 @@ body.embed #brandbadge.on{display:flex}
     <button data-mode="insiders"><svg class="ic" aria-hidden="true"><use href="#i-landmark"/></svg>Insiders</button>
     </div>
     <div class="seg tgrp" data-g="macro"><span class="tgl">Perps &amp; macro</span>
+    <!-- ten prices with what happened on the days they moved (public/charts.js, src/why.mjs) -->
+    <button data-mode="charts" title="Bitcoin, Nvidia, gold, oil, the dollar and more, with the news and decisions on the days they moved"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Charts</button>
     <button data-mode="perps" title="Hyperliquid perpetual futures: open interest, funding and the 24h move, for crypto, stocks and commodities"><svg class="ic" aria-hidden="true"><use href="#i-bolt"/></svg>Perps</button>
     <!-- the liquidation map (src/liqmap.mjs): read from Hyperliquid accounts, not modelled -->
     <button data-mode="liqmap" title="Where leveraged positions on Hyperliquid get liquidated, read from the accounts themselves"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Liquidations</button>
@@ -1659,6 +1664,7 @@ body.embed #brandbadge.on{display:flex}
   <div id="tapCombo" aria-hidden="true"></div><div id="tapSay" role="status"></div>
   <div id="smTable" hidden></div>
   <div id="cmView" hidden></div>
+  <div id="whView" hidden></div>
   <!-- Phone dock (≤819px): the timeframe and the View sheet within thumb
        reach. They are moved here from #chips by phoneDock(), not copied, so
        one set of handlers serves both layouts. -->
@@ -1702,6 +1708,7 @@ body.embed #brandbadge.on{display:flex}
     <button class="pf" id="cShare">Share</button>
     <!-- a trader, caller or KOL: their trading against their callout rewards -->
     <button class="pf" id="cLook" style="display:none">Trading vs callouts</button>
+    <button class="pf" id="cWhy" style="display:none">What moved it</button>
     <button class="bo" id="cBoost"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.4 2 4 13.6h5.6L9.2 22 20 10.2h-6.1z"/></svg>Boost</button>
   </div>
   <a id="cBot" class="join" target="_blank" rel="noopener" href="https://t.me/pumpbubblebot?startgroup=setup&amp;admin=delete_messages+restrict_members+pin_messages+invite_users"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg> Free buy alerts for this token in your Telegram group →</a>
@@ -1964,12 +1971,30 @@ function lightMode(){
 /* Compute's map view (public/compute-map.js, loaded the first time it is
    opened): the canvas and the bubble physics rest while it shows. */
 function mapOn(){return S.mode==='compute'&&S.cpView==='map'}
+/* a view of its own over the stage: no bubbles to move, draw or load for */
+function ownView(){return mapOn()||S.mode==='charts'}
+/* The Charts tab (public/charts.js): loaded the first time it is opened, and it
+   reads its own data (/api/charts), so nothing here polls for it. */
+function syncCharts(){
+  const box=document.getElementById('whView'),on=S.mode==='charts';
+  box.hidden=!on;
+  if(!on){if(window.WhyCharts)window.WhyCharts.hide();return}
+  if(window.WhyCharts){window.WhyCharts.show(box);return}
+  if(syncCharts.loading)return;
+  syncCharts.loading=true;
+  window.whyReady=()=>{if(S.whyLink)window.WhyCharts.open(S.whyLink);S.whyLink=null;if(S.mode==='charts')window.WhyCharts.show(box)};
+  const sc=document.createElement('script');
+  sc.type='module';sc.src='/charts.js';
+  sc.onerror=()=>{syncCharts.loading=false};
+  document.head.appendChild(sc);
+}
 function syncMap(){
   const box=document.getElementById('cmView'),on=mapOn();
   box.hidden=!on;
-  document.getElementById('cv').style.visibility=on||TABLE_MODES.has(S.mode)?'hidden':'';
+  syncCharts();
+  document.getElementById('cv').style.visibility=ownView()||TABLE_MODES.has(S.mode)?'hidden':'';
   /* "prices 5m old · 14 unbacked hidden" describes bubbles; over a table it covered a row */
-  const hn=document.getElementById('hiddenNote');if(hn)hn.style.visibility=on||TABLE_MODES.has(S.mode)?'hidden':'';
+  const hn=document.getElementById('hiddenNote');if(hn)hn.style.visibility=ownView()||TABLE_MODES.has(S.mode)?'hidden':'';
   if(!on){if(window.ComputeMap)window.ComputeMap.hide();return}
   if(window.ComputeMap){window.ComputeMap.show(box);return}
   if(syncMap.loading)return;
@@ -2008,7 +2033,7 @@ function subbar0(){
   /* on Traders the last pill is pump.fun's all-time board, not a year */
   const y1=document.querySelector('#tf [data-tf="y1"]');
   if(y1){y1.textContent=S.mode==='traders'?'All':'1Y';y1.title=S.mode==='traders'?'All time — pump.fun’s all-time profit board':''}
-  const sg=S.mode==='signals'||S.mode==='etf'||cl||ins||pp||cal;
+  const sg=S.mode==='signals'||S.mode==='etf'||S.mode==='charts'||cl||ins||pp||cal;
   document.getElementById('tf').style.display=cc||sg?'none':'';
   document.getElementById('sz').style.display=cc||sg?'none':'';
   el.hidden=!(sm||cl||ins||cp||cc||pp||cal);if(el.hidden)return;
@@ -2420,6 +2445,8 @@ function loadNote(){
 }
 async function refresh(first){
   const want=feedId();
+  /* Charts has no feed of tokens: its own file reads /api/charts */
+  if(S.mode==='charts'){S.tokens=[];S.tokensFor='';S.live=true;S.loadErr='';S.serverStale=false;S.upstream='';setLive(true,'live');rebuild();rail();return}
   try{
     merge(await fetchLive()); S.live=true; S.tokensFor=want; S.loadErr=''; S.loadPump=null;
     const s=Math.round((S.age||0)/1000);
@@ -2567,7 +2594,7 @@ function rebuild(){
   /* the table shows the whole ranked list, not the bubble limit */
   if(TABLE_MODES.has(S.mode))renderSmartTable(L);else renderSmartTable([]);
   /* nothing to draw yet, or because the feed failed: say which, over the empty map */
-  if(!TABLE_MODES.has(S.mode)&&!S.tokens.length&&(S.loadErr||!S.live)){
+  if(!TABLE_MODES.has(S.mode)&&!ownView()&&!S.tokens.length&&(S.loadErr||!S.live)){
     const box=document.getElementById('smTable');box.hidden=false;
     box.innerHTML=emptyNote(S.loadErr?loadNote():'Loading the map…');
   }
@@ -2608,7 +2635,7 @@ function renderSmartTable(list){
   const box=document.getElementById('smTable');
   const on=TABLE_MODES.has(S.mode);
   box.hidden=!on;
-  document.getElementById('cv').style.visibility=on||mapOn()?'hidden':'';
+  document.getElementById('cv').style.visibility=on||ownView()?'hidden':'';
   if(!on)return;
   if(S.mode==='signals')return renderSignalsTable(box,list);
   if(S.mode==='traders'){renderTraderTable(box,list);return lookFirst(box)}
@@ -3913,6 +3940,12 @@ function stats(){
       return;
     }
   }
+  /* Charts keeps its own three */
+  if(S.mode==='charts'){
+    const h=window.WhyCharts&&window.WhyCharts.head()||[['Latest day','\u2014'],['Next Fed decision','\u2014'],['Moved most','\u2014']];
+    ['stCap','stGR','stTop'].forEach((id,i)=>{lab(id,h[i][0]);document.getElementById(id).innerHTML=h[i][1]});
+    return;
+  }
   /* Calendar: the next Fed decision, this week's market movers, the next one */
   if(S.mode==='calendar'&&S.calMeta){
     const m=S.calMeta,nx=m.fomc&&m.fomc.next,now=Date.now();
@@ -4601,7 +4634,7 @@ function loop(now){
 
   if((++frameN%30)===0)resize();
   /* under the Smart money table the canvas is hidden; do not animate it */
-  if(!TABLE_MODES.has(S.mode)&&!mapOn()&&!S.feedOpen){step();draw();}
+  if(!TABLE_MODES.has(S.mode)&&!ownView()&&!S.feedOpen){step();draw();}
   requestAnimationFrame(loop);
 }
 
@@ -4765,6 +4798,7 @@ function openCard(t){
   const cs=document.getElementById('cShare');
   if(cs)cs.style.display=t.mach||t.perp?'none':'';
   /* a trader, caller or KOL: what they banked trading against what pump.fun paid them to call */
+  const cw=document.getElementById('cWhy');cw.style.display=whyAsset(t)?'':'none';
   const cl=document.getElementById('cLook');
   if(cl)cl.style.display=(t.kind==='trader'||t.kind==='caller'||t.kind==='kol')&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t.wallet||'')?'':'none';
   e('cSym').innerHTML=esc(t.sym)+(t.boost>0?' '+ic('star','f gold'):'');
@@ -5196,6 +5230,15 @@ function openShare(t){
    it comes from, so it can open its own page rather than a query. All 250 have
    one, which is more than the CoinGecko id map covers, and CoinGecko answers
    403 to anything that is not a browser anyway. */
+/* the Charts tab carries this one: Bitcoin on Crypto, Nvidia on Stocks, gold on Perps */
+const WHY_IDS={'cg:btc-bitcoin':'btc','cg:eth-ethereum':'eth','cg:sol-solana':'sol','stock:NVDA':'nvda','stock:ANT':'ant',
+  'hl:BTC':'btc','hl:ETH':'eth','hl:SOL':'sol','hl:xyz:NVDA':'nvda','hl:xyz:ANT':'ant','hl:xyz:GOLD':'gold','hl:xyz:CL':'oil','hl:xyz:SP500':'spx','hl:xyz:DXY':'usd'};
+function whyAsset(t){return WHY_IDS[String(t&&t.id||'')]||''}
+function openWhy(asset){
+  closeAll();
+  if(window.WhyCharts)window.WhyCharts.open({asset});else S.whyLink={asset};
+  const b=document.querySelector('#mode [data-mode="charts"]');if(b)b.click();
+}
 function chartUrl(t){
   if(!t)return '';
   if((t.kind==='trader'||t.kind==='caller'||t.kind==='kol')&&t.wallet)return 'https://pump.fun/profile/'+encodeURIComponent(t.wallet);
@@ -5428,6 +5471,7 @@ function tlRender(r){
 }
 /* the ways in */
 document.getElementById('lookLink').addEventListener('click',e=>{e.preventDefault();closeAll();openLookup('')});
+document.getElementById('cWhy').onclick=()=>{const a=whyAsset(S.target);if(a)openWhy(a)};
 document.getElementById('cLook').onclick=()=>{const t=S.target;if(!t||!t.wallet)return;closeAll();openLookup('',t.wallet,t.sym||'')};
 document.getElementById('smTable').addEventListener('click',e=>{if(e.target.closest('.tlook')){e.stopPropagation();openLookup('')}},true);
 const LOOK_BTN='<button type="button" class="tlook">'+ic('search')+'<span>Look up <b>any pump.fun trader</b> — trading vs callout rewards</span></button>';
@@ -5490,7 +5534,7 @@ const TAB_DESC={
   base:'Tokens trading on Base',robinhood:'Tokens on Robinhood Chain',compute:'GPU prices, AI chips, compute tokens',
   cards:'Graded card packs on Solana',trending:'What is trading hardest right now',signals:'Surges, breakouts, buy pressure',
   fresh:'New coins that pass the checks',taps:'Tap a token to win it an ad',smart:'pump.fun’s top traders and their bags',
-  calls:'Live calls, best callers, paid KOLs',insiders:'Famous people, Congress, CEOs, big funds',perps:'Hyperliquid open interest and funding',
+  calls:'Live calls, best callers, paid KOLs',insiders:'Famous people, Congress, CEOs, big funds',charts:'Prices, with what happened that day',perps:'Hyperliquid open interest and funding',
   liqmap:'Where leveraged positions get wiped',etf:'Money in and out of crypto ETFs',calendar:'FOMC, CPI, jobs, earnings',
   chains:'DEX volume by chain',pads:'Launchpads by fees earned',prediction:'Prediction markets by volume',casinos:'What crypto casinos hold'
 };
@@ -6753,6 +6797,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
             etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
             perps:'perps',perp:'perps',hyperliquid:'perps',hl:'perps',futures:'perps',liquidations:'liqmap',liquidation:'liqmap',liqs:'liqmap',liqmap:'liqmap',funding:'funding',
+            charts:'charts',chart:'charts',why:'charts',history:'charts',
             calendar:'calendar',fomc:'calendar',fed:'calendar',macro:'calendar',economic:'calendar',earnings:'calendar',events:'calendar',
             insiders:'insiders',politicians:'insiders',famous:'insiders',bitmine:'insiders',salvador:'insiders',thiel:'insiders',icahn:'insiders',nvidia13f:'insiders',harvard:'insiders',saudi:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders',berkshire:'insiders',buffett:'insiders',ark:'insiders',citadel:'insiders',bridgewater:'insiders',soros:'insiders',fidelity:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
@@ -6766,6 +6811,8 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   if(S.mode==='perps'&&(q.get('view')||'').toLowerCase()==='funding')S.mode='funding';
   if(S.mode==='perps'&&/^liq/.test((q.get('view')||'').toLowerCase()))S.mode='liqmap';
   if(S.mode==='liqmap'&&/^[A-Za-z0-9]{1,16}$/.test(q.get('coin')||''))LQ.coin=/^[a-z0-9]+$/.test(q.get('coin'))?q.get('coin').toUpperCase():q.get('coin');
+  /* ?source=charts&asset=nvda&e=<event or day> */
+  if(S.mode==='charts')S.whyLink={asset:/^(btc|eth|sol|spx|nvda|ant|gold|oil|usd|us10y)$/.test((q.get('asset')||'').toLowerCase())?q.get('asset').toLowerCase():'',e:/^[a-z0-9-]{4,60}$/i.test(q.get('e')||'')?q.get('e'):''};
   if(src==='fomc'||src==='fed')S.calView='fomc';
   if(src==='earnings')S.calView='earn';
   /* ?grp=memory opens Compute on one group */

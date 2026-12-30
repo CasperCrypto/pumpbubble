@@ -16,6 +16,7 @@
    claims more than its data (a missing record is a dash, never a zero).
    ========================================================================== */
 
+import { unpack, biggest, onDay, byBar } from '../public/js/whycalc.mjs';
 import { mostRead } from './kols.mjs';
 
 const esc = s => String(s == null ? '' : s)
@@ -58,9 +59,12 @@ export const PAGES = [
   { path: '/robinhood', nav: 'Robinhood Chain', src: 'robinhood' },
   { path: '/gpu-prices', nav: 'GPU prices', src: null },
   { path: '/wars', nav: 'Buy wars', src: null },
+  { path: '/why/bitcoin', nav: 'Why it moved', src: null },
   { path: '/bot', nav: 'Buy bot', src: null },
 ];
-export const isSeoPath = p => PAGES.some(x => x.path === p) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
+/* one page a chart: /why/nvidia answers "why did Nvidia drop" with the days and what happened on them */
+export const WHY = { bitcoin: 'btc', ethereum: 'eth', solana: 'sol', 'sp-500': 'spx', nvidia: 'nvda', anthropic: 'ant', gold: 'gold', oil: 'oil', 'us-dollar': 'usd', 'us-10-year-rate': 'us10y' };
+export const isSeoPath = p => PAGES.some(x => x.path === p) || (p.startsWith('/why/') && Object.hasOwn(WHY, p.slice(5))) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
 
 const STYLE = `:root{--bg:#070910;--ink:#eef2f8;--dim:#8a93a6;--line:rgba(255,255,255,.10);--mint:#28e08c;--mint2:#3df09b;--gold:#f5c542;--rose:#ff4d6d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -314,6 +318,39 @@ export function gpuPage(feed, now = Date.now()) {
   });
 }
 
+/* ------------------------------------------------- why it moved */
+/* The Charts tab as text: this chart's biggest days of a year, each with the
+   event on record, and a plain statement when there is none. */
+export function whyPage(p, slug, now = Date.now()) {
+  const raw = p.assets.find(a => a.id === WHY[slug]); if (!raw) return null;
+  const a = unpack(raw), last = a.n - 1, i0 = Math.max(0, a.day.findIndex(d => d >= a.day[last] - 366));
+  const mv = v => a.pts ? (v > 0 ? '+' : '−') + Math.abs(v).toFixed(2) + ' points' : (v > 0 ? '+' : '−') + Math.abs(v).toFixed(1) + '%';
+  const px = v => { const n = v.toLocaleString('en-US', v >= 1000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }); return a.unit === '%' ? n + '%' : a.unit === '' ? n : '$' + n; };
+  const when = d => day(Date.parse(d + 'T00:00:00Z'));
+  const big = biggest(a, p.events, i0 + 1, 20), pick = b => { const own = b.ev[0]; return (own && own.imp >= 3 ? own : b.prev[0]) || own || null; };
+  const top = big[0], down = big.find(b => b.mv < 0), upb = big.find(b => b.mv > 0), name = (slug === 'us-dollar' || slug === 'us-10-year-rate' || slug === 'sp-500' ? 'the ' : '') + a.name, Name = name[0].toUpperCase() + name.slice(1);
+  const said = b => { const e = b && pick(b); return !b ? '' : e ? b.prev.includes(e) ? `the day after “${e.t}”` : e.t : 'no dated news on record'; };
+  const today = onDay(a, byBar(a, p.events), last), te = today.ev[0] || null;
+  const span_ = a.pts ? a.c[last] - a.c[i0] : (a.c[last] / a.c[i0] - 1) * 100, since = i0 === 0 ? 'since ' + when(a.d[0]) : 'over 12 months';
+  const src = e => { try { return new URL(e.u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  return layout({
+    path: '/why/' + slug, now, live: '/?source=charts&asset=' + a.id, ctaText: 'Open the chart',
+    title: `Why did ${name} move? The biggest days and what happened`,
+    desc: `${Name} is at ${px(a.c[last])}, ${mv(span_)} ${since}. ${top ? `Biggest day: ${mv(top.mv)} on ${when(top.d)} — ${said(top)}.` : ''}`,
+    h1: `Why did ${name} move?`,
+    lead: `As of ${esc(day(now))}, ${esc(name)} is at <b>${esc(px(a.c[last]))}</b>, ${esc(mv(span_))} ${esc(since)}. ${down ? `Its biggest one-day fall came on <b>${esc(when(down.d))}</b> (${esc(mv(down.mv))}): ${esc(said(down))}. ` : ''}${upb ? `Its biggest rise came on <b>${esc(when(upb.d))}</b> (${esc(mv(upb.mv))}): ${esc(said(upb))}.` : ''}`,
+    body: '<h2>The biggest days</h2>' + table([['Day', 'n'], ['Move'], ['Price'], ['What happened', 'n'], ['Source', 'n']],
+      big.map(b => { const e = pick(b); return `<tr><td class="n">${esc(when(b.d))}</td><td><b>${esc(mv(b.mv))}</b></td><td>${esc(px(a.c[b.i]))}</td><td class="n" style="white-space:normal;min-width:240px">${e ? `<b>${esc(e.t)}</b>${b.prev.includes(e) ? ' <span class="muted">(the day before)</span>' : ''}<br><span class="muted">${esc(e.x || '')}</span>` : '<span class="muted">No event on record</span>'}</td><td class="n">${e && /^https:\/\//.test(e.u || '') ? `<a href="${esc(e.u)}" rel="nofollow noopener" target="_blank">${esc(src(e))}</a>` : '—'}</td></tr>`; }))
+      + `<p>The same for ${Object.keys(WHY).filter(s => s !== slug).map(s => `<a href="/why/${s}">${esc((p.assets.find(x => x.id === WHY[s]) || {}).name || s)}</a>`).join(' · ')}</p>`,
+    method: `<p>Daily closing prices from Yahoo Finance; a move is the change from the close before. Events come from the Federal Reserve, the US Bureau of Labor Statistics, company filings and dated news reports, each linked. The table shows what happened on a day beside what the price did that day; it does not claim one caused the other, and a day with no dated news on record says so.${a.by ? ` ${esc(a.name)} is a futures price: on the days its contract changes over, the move is ${esc(a.by)}'s.` : ''} Not financial advice.</p>`,
+    faq: [
+      ...(down ? [[`What was ${name}'s biggest fall of the past year?`, `${mv(down.mv)} on ${when(down.d)}. On record: ${said(down)}.`]] : []),
+      ...(upb ? [[`What was ${name}'s biggest gain of the past year?`, `${mv(upb.mv)} on ${when(upb.d)}. On record: ${said(upb)}.`]] : []),
+      ...(a.mv[last] != null ? [[`Why did ${name} move on ${when(a.d[last])}?`, `It moved ${mv(a.mv[last])}${a.live ? ' so far that day' : ''}. ${te ? 'On record that day: ' + te.t + '.' : 'There is no dated event on record for that day.'}`]] : []),
+    ],
+  });
+}
+
 /* ------------------------------------------------------------ the bot */
 /* What a project admin needs to decide in thirty seconds: what it does, that
    it is free (and the one sponsored line that pays for it), how to set it
@@ -390,6 +427,7 @@ export function sitemapXml(kols = [], now = Date.now()) {
   const urls = [
     ['/', 'hourly', '1.0'], ...PAGES.map(p => [p.path, 'hourly', '0.9']), ['/market', 'hourly', '0.8'], ['/board', 'hourly', '0.6'],
     ['/partners', 'weekly', '0.5'], ['/swap', 'weekly', '0.4'], ['/launch', 'weekly', '0.7'],
+    ...Object.keys(WHY).filter(s => s !== 'bitcoin').map(s => ['/why/' + s, 'daily', '0.8']),
     ...kols.map(s => ['/kol/' + s, 'daily', '0.5']),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
@@ -417,6 +455,7 @@ ${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${
 - [Trending tokens](${ORIGIN}/trending): pump.fun's trending list plus Base, Robinhood Chain and majors by turnover × movement.
 - [Robinhood Chain tokens](${ORIGIN}/robinhood): every token on Robinhood Chain (chain id 4663), one per ticker, unbacked caps filtered.
 - [Buy wars](${ORIGIN}/wars): the Solana communities that run the free buy bot, ranked daily by how many wallets bought in 24 hours.
+- [Why it moved](${ORIGIN}/why/bitcoin): the biggest daily moves of the last 12 months with the dated event on record for each one, with its source — also for [Ethereum](${ORIGIN}/why/ethereum), [Solana](${ORIGIN}/why/solana), [the S&P 500](${ORIGIN}/why/sp-500), [Nvidia](${ORIGIN}/why/nvidia), [Anthropic](${ORIGIN}/why/anthropic), [gold](${ORIGIN}/why/gold), [oil](${ORIGIN}/why/oil), [the US dollar](${ORIGIN}/why/us-dollar) and [the US 10-year rate](${ORIGIN}/why/us-10-year-rate).
 - [GPU rental prices](${ORIGIN}/gpu-prices): H100, A100, RTX PRO 6000, RTX 5090, RTX 4090 per hour on Akash's open market.
 - [Launch a token](${ORIGIN}/launch): launch a pump.fun token and get its own page, a Telegram group with the free buy bot already set up, its first X post and 101 free taps in Tap wars. Non-custodial; free apart from Solana's fees and the creator's own first buy.
 - [Compute map](${ORIGIN}/?source=compute&view=map): a world map of Akash's GPU providers (live), AWS / Google Cloud / Azure regions and AI megaprojects, shaded by electricity price in US dollars per kWh (industrial where published, wholesale otherwise) with each grid's carbon intensity; the cheapest GPU hour and the cheapest power.

@@ -74,6 +74,19 @@ hosting our Gachas on your site". That reads as willing, but it is not written p
 partner API key. Card art is of third-party trading cards (Pokémon, One Piece, sports). The tab is
 called "Cards" and uses no franchise logos.
 
+## Charts tab and the /why pages (`src/why.mjs`, `src/whyevents.mjs`, `scripts/why-auto.mjs`)
+
+| Data | Source | Notes, as read on 2026-12-30 |
+|---|---|---|
+| Five years of daily closes: Bitcoin, Ether, Solana, S&P 500, Nvidia, Anthropic, gold, US crude, the dollar index, the US 10-year yield (and Brent and GLD, for contract days) | Yahoo Finance's spark endpoint, one request | keyless, as the Stocks tab uses |
+| Rate decisions and their dates | the [Federal Reserve](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)'s statements, checked against its open-market table | US government, public domain |
+| Inflation (12-month CPI) and jobs, on the day they came out | the [Bureau of Labor Statistics](https://www.bls.gov/schedule/): release schedule, flat files, the jobs reports as first published, and its RSS feeds for new ones | public domain; its API's daily quota is not worked around |
+| Nvidia's and Anthropic's results | SEC EDGAR, Forms 8-K (item 2.02), revenue from XBRL | public domain, declared User-Agent |
+| Everything else that happened | written by hand from the page each row links to; nothing is copied but the fact, the day and our own wording | links only |
+
+Looked at and not used: FRED (its terms restrict storing and republishing), Wikipedia's current-events pages as a feed (too much
+noise), news APIs (paid, or free for personal use only).
+
 ## Compute tab (`src/compute.mjs`)
 
 | Data | Source | Terms, as read on 2026-10-07 |

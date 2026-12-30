@@ -64,7 +64,7 @@ export const etfOn = () => true;
 
 export const OPEN_URL = 'https://www.tftc.io/bitcoin-etf-flows/data.json';
 export const OPEN_EVERY = 2 * HOUR;
-export const CREDIT = { text: 'The Commoner Bitcoin ETF Tracker by TFTC', url: 'https://www.tftc.io/bitcoin-etf-flows',
+export const CREDIT = { text: 'The Commoner Bitcoin ETF Tracker by TFTC, data provided by SoSoValue', url: 'https://www.tftc.io/bitcoin-etf-flows',
   license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
 /* the open file carries tickers only */
 export const BTC_FUNDS = { IBIT: 'iShares Bitcoin Trust', FBTC: 'Fidelity Wise Origin Bitcoin Fund', GBTC: 'Grayscale Bitcoin Trust',

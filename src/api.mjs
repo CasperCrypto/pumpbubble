@@ -108,6 +108,7 @@ import {
 import { SOURCES, DEFAULT_SOURCE, sourceOf, aliasOf, publicSources, setCoingeckoKey, stockSyms, refreshStockList } from './sources.mjs';
 import { gpuBoard, computeCgIds, gpuFeed, HIST_KEY as GPU_HIST_KEY } from './compute.mjs';
 import { mapPayload } from './computemap.mjs';
+import { chartsPayload, savedMine, cleanEvent, gaps as chartGaps, ASSETS as CHART_ASSETS, CATS as CHART_CATS } from './why.mjs';
 import { MINERALS } from './minerals.mjs';
 import { MINERAL_SITES } from './mineralsites.mjs';
 import { checkLaunch, imageType, EXT, MAX_IMG, MAX_DEV_BUY, contentId, metadata, isKey, b64dec, b64enc, parseTx, checkCreateTx, signed,
@@ -121,7 +122,7 @@ import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
 import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
 import { calendarData } from './calendar.mjs';
-import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, botPage, warsPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
+import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, botPage, warsPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
 import { resolveReferral, statement, getAffiliate, isCode } from './affiliates.mjs';
@@ -1622,6 +1623,16 @@ export async function handle(req, ctx) {
       if (liqMem.size > 40) liqMem.delete(liqMem.keys().next().value);
       return json(v, 200, { 'cache-control': 'public, max-age=30' });
     }
+    /* The Charts tab (src/why.mjs): ten price histories and the events on them.
+       Everything is kept in the edge cache, the operator's own events included,
+       so a view costs this request and nothing else. */
+    if (path === '/api/charts') {
+      const limited = rateLimit(req, 'charts', 60, 60_000);
+      if (limited) return limited;
+      try {
+        return json(await chartsPayload({ notes: ctx.notes || null, mine: () => ctx.store.get('chartevents') }), 200, { 'cache-control': 'public, max-age=120' });
+      } catch (e) { return json({ ok: false, error: String((e && e.message) || e).slice(0, 140) }, 503); }
+    }
     if (path === '/api/compute/map') {
       const limited = rateLimit(req, 'cmap', 60, 60_000);
       if (limited) return limited;
@@ -2380,6 +2391,11 @@ export async function handle(req, ctx) {
       if (path === '/traders') return html(tradersPage(await feed('traders-weekly'), now));
       if (path === '/trending') return html(trendingPage(shown(await feed('trending')), now));
       if (path === '/robinhood') return html(robinhoodPage(shown((await feed('robinhood')).filter(t => t.solid !== false)), now));
+      if (path.startsWith('/why/')) {
+        const p = await chartsPayload({ notes: ctx.notes || null, mine: () => ctx.store.get('chartevents') }).catch(() => null);
+        const page = p && whyPage(p, path.slice(5), now);
+        return page ? html(page) : html('<!doctype html><meta charset="utf-8"><title>Not available right now — pumpbubble.fun</title><p>The prices could not be read just now. <a href="/?source=charts">Open the charts</a>.', 503);
+      }
       if (path === '/gpu-prices') return html(gpuPage(gpuFeed(await gpuBoardCached(ctx), null), now));
       if (path === '/bot') return html(botPage(now));
       if (path === '/wars') return html(warsPage(await warsShown(ctx, hid), now));
@@ -3007,6 +3023,24 @@ export async function handle(req, ctx) {
           const r = await ctx.sol('setRpc', { url: String(body.url || '').slice(0, 400) }).catch(e => ({ ok: false, error: 'the watcher did not answer: ' + String(e && e.message || e).slice(0, 100) }));
           tgStatusMem = null;
           return json({ ok: !!(r && r.ok), own: (r && r.own) || '', blocks: !!(r && r.blocks), steps: (r && r.steps) || [], error: (r && r.error) || '' }, r && r.ok ? 200 : 400);
+        }
+
+        /* The Charts tab's own events: what the operator adds, and the recent big
+           days that have nothing on record yet. */
+        if (action === 'chart.events' || action === 'chart.event.save' || action === 'chart.event.del') {
+          let mine = (await ctx.store.get('chartevents')) || [];
+          if (action !== 'chart.events') {
+            if (action === 'chart.event.save') {
+              const e = cleanEvent(body.event);
+              if (e.error) return json({ ok: false, error: e.error }, 400);
+              mine = [e, ...mine.filter(x => x.id !== e.id)].slice(0, 300);
+            } else mine = mine.filter(x => x.id !== String(body.id || ''));
+            await ctx.store.put('chartevents', mine);
+            await savedMine(mine, { notes: ctx.notes || null });
+          }
+          let holes = [], failed = '';
+          try { holes = chartGaps(await chartsPayload({ notes: ctx.notes || null, mine: async () => mine })); } catch (e) { failed = String(e && e.message || e).slice(0, 120); }
+          return json({ ok: true, mine, gaps: holes, failed, assets: CHART_ASSETS.map(a => ({ id: a.id, sym: a.sym })), cats: CHART_CATS });
         }
 
         if (action === 'feed.switch') {

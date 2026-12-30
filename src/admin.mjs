@@ -221,6 +221,20 @@ ${COMPOSER_CSS}</style></head><body>
       <a href="https://console.chainstack.com/sign-up" target="_blank" rel="noopener">sign up at Chainstack</a> (free Developer plan), create a project, add a <b>Solana Mainnet</b> node,
       open it, and under <b>Access and credentials</b> copy the <b>HTTPS</b> link. Paste it here. It is tested before it is saved, used for buy alerts only, and never shown again.</div></div>
 
+  <div class="card" data-tab="map" id="cardCharts"><h2>Charts: add what happened</h2>
+    <div class="dim">The Fed, US inflation, jobs and company results add themselves. World news does not: add it here and it is on the chart in a few minutes.</div>
+    <div id="cvGaps" style="margin:10px 0"></div>
+    <div class="row"><input id="cvD" type="date" aria-label="Day" style="flex:0 0 150px">
+      <input id="cvT" maxlength="90" placeholder="what happened, one line" style="flex:3"></div>
+    <div class="row" style="margin-top:8px"><input id="cvX" maxlength="200" placeholder="one more line (optional)" style="flex:3">
+      <input id="cvU" type="url" placeholder="link to the news, https://…" style="flex:2"></div>
+    <div class="row" id="cvA" style="margin-top:8px;flex-wrap:wrap;gap:6px 14px"></div>
+    <div class="row" style="margin-top:8px"><select id="cvC" aria-label="Kind"></select>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="cvP" style="width:auto"> came out after New York closed (4 pm)</label>
+      <button class="go" id="cvSave">Add to the charts</button></div>
+    <div id="cvMsg" role="status" style="margin-top:8px;font-weight:600"></div>
+    <div id="cvList" style="margin-top:10px"></div></div>
+
   <div class="card" data-tab="map">
     <h2>Ad rail</h2>
     <p class="dim" style="font-size:12px;margin:0 0 8px">
@@ -736,6 +750,7 @@ const TABS=[['home','Money'],['bot','Bot & groups'],['dm','Messages'],['map','Ma
 let TAB='home';try{TAB=localStorage.getItem('pb_tab')||'home'}catch(_){}
 let ATT=[];
 function showTab(t){
+  if(t==='map'&&!CV.at){CV.at=1;cvLoad()}
   if(!TABS.some(x=>x[0]===t))t='home';
   if(t!==TAB)scrollTo(0,0);
   TAB=t;try{localStorage.setItem('pb_tab',t)}catch(_){}
@@ -985,6 +1000,23 @@ $('rpcSave').onclick=async()=>{const b=$('rpcSave'),v=$('rpcUrl').value.trim();
   catch(e){rpcSay('Not saved: '+e.message,true)}finally{b.disabled=false;b.textContent='Test and save'}};
 $('rpcClear').onclick=async()=>{if(!confirm('Remove your link? Buy alerts go back to the free public sources.'))return;
   try{await api('solrpc.set',{url:''});rpcSay('Link removed.');load()}catch(e){rpcSay('Not removed: '+e.message,true)}};
+/* Charts: the operator's own events, and the big days with nothing on them */
+var CV=CV||{};
+const cvSay=(t,bad)=>{const m=$('cvMsg');m.textContent=t;m.style.color=bad?'#ff9aa4':'#6fe3a4'};
+function cvDraw(r){CV={...r,at:1};
+  if(!$('cvC').options.length){$('cvC').innerHTML=Object.entries(r.cats).map(([k,n])=>'<option value="'+esc(k)+'">'+esc(n)+'</option>').join('');$('cvC').value='world';
+    $('cvA').innerHTML=r.assets.map(a=>'<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" value="'+esc(a.id)+'"> '+esc(a.sym)+'</label>').join('')}
+  $('cvGaps').innerHTML=r.gaps.length?'<div class="dim" style="margin-bottom:6px">Big days of the last weeks with nothing on record. Press one to fill in the day:</div>'+r.gaps.map(g=>'<button data-cvg="'+esc(g.d)+'|'+esc(g.a)+'" style="margin:0 6px 6px 0">'+esc(g.sym)+' '+(g.mv>0?'+':'')+g.mv+(g.pts?' pts':'%')+' · '+esc(g.d)+'</button>').join(''):r.failed?'<div class="dim">Prices could not be read: '+esc(r.failed)+'</div>':'<div class="dim">Every big day of the last weeks has something on record.</div>';
+  $('cvList').innerHTML=r.mine.map(e=>'<div class="row" style="padding:6px 0;border-top:1px solid rgba(255,255,255,.08)"><span style="flex:1"><b>'+esc(e.d)+'</b> '+esc(e.t)+' <span class="dim">'+esc(e.a.join(', '))+'</span></span><button class="bad" data-cvx="'+esc(e.id)+'">Remove</button></div>').join('')}
+async function cvLoad(){try{cvDraw(await api('chart.events'))}catch(e){$('cvGaps').innerHTML='<div class="dim">Not loaded: '+esc(e.message)+'</div>'}}
+$('cardCharts').addEventListener('click',async ev=>{const g=ev.target.closest('[data-cvg]'),x=ev.target.closest('[data-cvx]');
+  if(g){const [d,a]=g.dataset.cvg.split('|');$('cvD').value=d;document.querySelectorAll('#cvA input').forEach(i=>i.checked=i.value===a);$('cvT').focus();
+    cvSay('Now write what happened, and paste the link.');}
+  if(x&&confirm('Take this off the charts?')){try{cvDraw(await api('chart.event.del',{id:x.dataset.cvx}));cvSay('Removed.')}catch(e){cvSay('Not removed: '+e.message,true)}}});
+$('cvSave').onclick=async()=>{const b=$('cvSave');b.disabled=true;
+  try{cvDraw(await api('chart.event.save',{event:{d:$('cvD').value,t:$('cvT').value,x:$('cvX').value,u:$('cvU').value.trim(),cat:$('cvC').value,pm:$('cvP').checked,a:[...document.querySelectorAll('#cvA input:checked')].map(i=>i.value)}}));
+    $('cvT').value=$('cvX').value=$('cvU').value='';$('cvP').checked=false;cvSay('Added. It shows on the charts within a few minutes.')}
+  catch(e){cvSay('Not added: '+e.message,true)}finally{b.disabled=false}};
 $('aAdd').onclick=async()=>{
   try{ await api('ad.add',{title:$('aTitle').value,sub:$('aSub').value,url:$('aUrl').value,img:$('aImg').value,
       hours:+$('aHours').value,prevTitle:EDIT_AD});

@@ -1207,6 +1207,7 @@ async function makeCtx(env, execCtx) {
     store,
     gate: GATE ||= tapGate({ notes: edgeNotes(caches.default) }),
     copies: edgeCopies(caches.default),
+    notes: edgeNotes(caches.default),
     hist: await loadHist(env),
     arena: arenaClient(env),
     guard: guardClient(env),

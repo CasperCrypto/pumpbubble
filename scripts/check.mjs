@@ -168,6 +168,18 @@ try {
   fail('/api/health', e.message);
 }
 
+/* ------------------------------------------------- the Charts tab */
+/* one read of ten price histories: a missing one, an old one or a publisher
+   that stopped answering shows here before anybody opens the tab */
+try {
+  const j = await (await get('/api/charts')).json(), min = Math.round((Date.now() - (j.at || 0)) / 6e4);
+  if (!j.ok || !Array.isArray(j.assets) || j.assets.length < 10) fail('/api/charts', j.error || `${(j.assets || []).length} of 10 charts`);
+  else if (min > 60) fail('/api/charts', `prices are ${min} min old`);
+  else pass('/api/charts', `${j.assets.length} charts, ${j.events.length} events, ${min} min old${j.failed ? ' — not read: ' + j.failed.join('; ') : ''}`);
+} catch (e) {
+  fail('/api/charts', e.message);
+}
+
 /* ------------------------------------------------- the bot's buy alerts */
 /* On 2026-12-22 every Solana endpoint refused the watcher and 23 groups had no
    buys, while every check here passed. Just after a deploy the watcher may

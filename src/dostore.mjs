@@ -27,7 +27,7 @@
    on the next read, which is worse than an error the caller can show.
    ========================================================================== */
 
-export const OBJECT_KEYS = new Set(['boosts', 'pending', 'ads', 'alertads', 'dmads', 'bids', 'welcomed', 'hidden', 'ourtoken', 'affiliates', 'etf']);
+export const OBJECT_KEYS = new Set(['boosts', 'pending', 'ads', 'alertads', 'dmads', 'bids', 'welcomed', 'hidden', 'ourtoken', 'affiliates', 'etf', 'chartevents']);
 /* `stats:` (2026-12-29): visits are counted in the object, one request a flush.
    In KV two copies of the site adding at once lost one of the two, and each
    flush was two of the day's thousand writes. */
