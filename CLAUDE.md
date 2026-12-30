@@ -373,10 +373,20 @@ bot's product. Workers Paid bills overage here instead of stopping (400,000 GB-s
 
 **The objects' daily requests ran out** (2026-12-29, before 20:28 UTC: *"Exceeded allowed volume of requests in Durable
 Objects free tier"*). A third limit, 100,000 a day for all objects together, alarms included; run time stood at a tenth of its own.
-At 13:26 the day had cost ~29,000 (the Solana watcher's alarms 9,700, Tap wars 10,400, the store 4,700), so something spent
-~70,000 in the hours after. What it was is not known yet: read `busy.prev` for 2026-12-29 (until this day the counts were wiped by the first request after midnight). Now:
-- **The meter keeps the day before and what was asked** (`prev`, `ops`; the clients put `?op=` in the URL). `/api/health/do` →
-  `busy.reqs`, `top`, `prev`; the console's *Cloudflare, today* card shows both limits. Not counted: the per-group captcha objects.
+**What it was cannot be shown for that day: the meter was losing most of it.** It saved every five minutes, and an object with
+nothing to do sleeps within seconds and forgets (200 of 8,000 requests left in a test), so the day reads 37,574 against the 100,000
+Cloudflare counted, and the ~29,000 at 13:26 was as short. Measured with the fixed meter on 2026-12-30: a quiet quarter past midnight
+runs at **55,000 a day** (Solana watcher 20,000, the store 13,000, Calls 9,000, Tap wars 8,000), and three minutes with a few people
+tapping at **~100,000** (Tap wars 36,000). No runaway: the ordinary load is over half the allowance and Tap wars is what grows. Now:
+- **The meter saves the first four counts of each waking, then every eighth**, keeps the day before, and counts what was asked
+  (`prev`, `ops`; the clients put `?op=` in the URL). `/api/health/do` → `busy.reqs`, `top`, `prev`; the console's *Cloudflare,
+  today* card shows both limits. Not counted: the per-group captcha objects.
+- **After the reset one object's timer stayed refused.** At 00:00 UTC every object answered, but the Solana watcher's `setAlarm`
+  went on failing with the day before's error for half an hour while requests to it and its writes went through; `rearm()` swallowed
+  that, so every status read "no error" and no group got a buy. Now a refused timer is said (`writeErr: "timer: …"`, the bot's
+  status), a look sets the next one before it starts when nothing was read for two minutes and names the step it dies at
+  (`/api/health/do` → `sol.step`), and **the minute job looks by itself while the timer is refused** (`byHand` in solwatch.mjs,
+  op `look`): alerts were back within a minute of the deploy, and the timer was taken again a few minutes later.
 - **Tap wars is asked through a gate** (`src/tapgate.mjs`): the per-address limits live inside the object, so a script past its
   1,500 taps still cost a request for every try. Such an address is answered from memory, a tap's answer brings the board with it,
   copies of the site share the board through the edge cache, and past `ARENA_DAY` (30,000) the game rests until 00:00 UTC, so it
@@ -384,7 +394,7 @@ At 13:26 the day had cost ~29,000 (the Solana watcher's alarms 9,700, Tap wars 1
 - **What every visit reads is one request** (`HOT` in dostore.mjs), not five.
 - **The console shows a recent copy in an outage** (`saveCopy`, minutes 20 and 50, KV `copy:store`): the store's keys and the DM
   list's counts and groups. It was KV's own copy from before 2026-10-16, which showed one group and no payments and read as a wipe.
-  Copies are for reading only: writes are still refused, and what decides who gets a message is never answered from one.
+  `/api/health/do` → `copy` says how old it is. Copies are for reading only: writes are still refused, and what decides who gets a message is never answered from one.
 - A chain's EVM watcher looks half as often after two quiet minutes (it was 21,600 requests a day per chain).
 On Workers Paid the same 100,000 a day is about $0.30 a month over the $5 (1M included, $0.15 a million after; read 2026-12-29).
 

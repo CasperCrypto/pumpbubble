@@ -1554,7 +1554,11 @@ export default {
           if (minute % 15 === 0) await run('hist', () => saveHist(env));
           await run('stats', () => flushStats(makeStore(env)));
           /* what the objects hold, copied where it can be read without them */
-          if (minute % 30 === 20 && env.STORE) await run('copy', () => saveCopy(kvStore(env), storeCall(env), audienceClient(env)));
+          if (minute % 30 === 20 && env.STORE) await run('copy', async () => {
+            const r = await saveCopy(kvStore(env), storeCall(env), audienceClient(env));
+            if (r.ok) await makeStore(env).put('tg:copied', { at: Date.now(), keys: r.keys });     // /api/health/do says when
+            else throw new Error(r.error);
+          });
           break;
         case 1:
           /* One slice of stock long-windows per tick (~30 requests). */

@@ -538,7 +538,7 @@ async function tapsSnapshot(ctx) {
 /* --------------------------------------------------------------- Callers */
 /* The watcher is one Durable Object (src/callers.mjs, worker/index.js), and
    every visitor's poll would otherwise be a request to it. Cached per isolate
-   for twenty seconds, its own tick, and signed here, because the image
+   for a minute, its own tick, and signed here, because the image
    secret lives with the API rather than with the watcher. */
 let bhMem = { at: 0, v: null };
 const callCache = new Map();
@@ -547,7 +547,7 @@ async function callersRead(ctx, op, body = {}) {
   const key = op + ':' + (body.window || body.period || '');
   if (!callCache.has(key)) callCache.set(key, { at: 0, data: null });
   const c = callCache.get(key);
-  if (c.data && Date.now() - c.at < 20_000) return c.data;
+  if (c.data && Date.now() - c.at < 60_000) return c.data;
   return once(c, async () => {
     try { const d = await ctx.callers(op, body); c.at = Date.now(); c.data = d; return d; }
     catch { return c.data || null; }
@@ -3543,8 +3543,10 @@ export async function handle(req, ctx) {
       /* how long each object has been awake today, against the free plan's
          13,000 GB-s shared by all of them (src/dometer.mjs) */
       const busy = ctx.busy ? await ctx.busy().catch(() => null) : null;
+      const copied = await ctx.store.get('tg:copied').catch(() => null);
       const used = busy ? Object.values(busy).reduce((n, b) => n + ((b && b.gbs) || 0), 0) : null;
       doHealthMem = { at: Date.now(), v: { ok: true, sol: pick(sol), callers: pick(callers), insiders: pick(insiders), liq: pick(liq),
+        copy: copied && copied.at ? { agoS: Math.round((Date.now() - copied.at) / 1000), keys: copied.keys } : null,
         busy: busy ? { gbsToday: used, gbsFree: DAY_GBS, reqsFree: DAY_REQS, ...spent(busy), objects: busy } : null } };
       return json(doHealthMem.v);
     }
