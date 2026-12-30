@@ -39,7 +39,7 @@ import { readAkashSites, SITES_TTL } from '../src/computemap.mjs';
 import { PowerKeeper } from '../src/powerlive.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { etfTick } from '../src/etfflows.mjs';
-import { ISSUERS as INS_ISSUERS, SEC_UA, CONGRESS, OC, congressRows, congressKey, dedupe as insDedupe, chartUrl, closesOn,
+import { ISSUERS as INS_ISSUERS, SEC_UA, CONGRESS, OC, congressRows, congressKey, perReport, PER_REPORT_TABLE, dedupe as insDedupe, chartUrl, closesOn,
   officialsFrom, officialTrades, fromCabinet,
   form4Feed, form4Entries, form4Text, parseForm4, fromForm4, mergeRows, holdingFrom, withPrices, peopleFrom, famousTop, withThemes,
   yahooSym, priceUrl, priceFrom, withVips, lagsOf } from '../src/insiders.mjs';
@@ -519,6 +519,8 @@ export class InsidersDO {
     /* v2 is CongressInvests: anything older is Bargo's (shown only with its
        credit, which the page no longer carries) — dropped, and read again now */
     if (this.c.v !== 2) this.c = { rows: [], at: 0, err: '', errAt: 0, v: 2 };
+    /* one report had taken all but a few of the places: read the pages again */
+    if (!this.c.per) { this.c.rows = perReport(this.c.rows); this.c.per = 1; this.c.at = 0; this.c.page = 0; }
     this.w = w || { rows: {}, offs: [], at: 0, seen: {}, queue: [], err: '', errAt: 0 };
     /* v2 reads every official's file properly (v1 kept only Trump's): read them all again */
     /* v3 also keeps each official's whole-year summary: read them all again */
@@ -565,7 +567,7 @@ export class InsidersDO {
      the White House and the companies. Portfolios read everything. */
   rows() {
     const co = tidy(mergeRows(this.wire.rows(), this.f.rows.slice(0, 250)));
-    return this.dress(mergeRows(this.c.rows.slice(0, 350), mergeRows(...Object.values(this.w.rows)).slice(0, 200),
+    return this.dress(mergeRows(mergeRows(perReport(this.c.rows, PER_REPORT_TABLE)).slice(0, 350), mergeRows(...Object.values(this.w.rows)).slice(0, 200),
       co.filter(r => r.kind === 'notice').slice(0, 150), co.filter(r => r.kind !== 'notice').slice(0, 650),
       this.bm.fundTop(), mergeRows(this.bm.trsRows()).slice(0, 90), famousTop(mergeRows(this.c.rows, ...Object.values(this.w.rows))), famousTop(co)));
   }
@@ -621,7 +623,7 @@ export class InsidersDO {
       for (let n = 0; n < (c.at ? 1 : 4); n++) {
         const page = c.page || 0;
         const j = await (await this.get(CONGRESS + '&offset=' + page * 500, {}, 30_000)).json();
-        c.rows = insDedupe(congressRows(j, page * 500).concat(c.rows), congressKey).filter(r => (r.filed || '') >= since)
+        c.rows = perReport(insDedupe(congressRows(j, page * 500).concat(c.rows), congressKey).filter(r => (r.filed || '') >= since))
           .sort((a, b) => (b.filed || '').localeCompare(a.filed || '') || (b.traded || '').localeCompare(a.traded || '')).slice(0, 3000);
         this.dirty.add('congress');
         if (j && j.has_more && page < 20) { c.page = page + 1; continue; }

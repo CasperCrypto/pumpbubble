@@ -16,7 +16,7 @@
    ========================================================================== */
 
 import {
-  amountRange, personName, commaName, daysLate, fromCongress, congressRows, cleanAsset, tradeDate, parseCsv, officialsFrom,
+  amountRange, personName, commaName, daysLate, fromCongress, congressRows, perReport, lagsOf, cleanAsset, tradeDate, parseCsv, officialsFrom,
   recentTrades, officialTrades, fromCabinet, form4Feed, form4Entries, form4Text, parseForm4, fromForm4, mergeRows, ISSUERS, fp,
   holdingFrom, withPrices, peopleFrom, closesOn, priceFrom, yahooSym, themesOf, withThemes,
 } from '../src/insiders.mjs';
@@ -67,6 +67,12 @@ console.log('\nCongress (CongressInvests)');
   is('a normal date is kept', tradeDate('2026-07-24', '2026-08-21'), '2026-07-24');
 
   const page = { total: 3, has_more: false, trades: [pelosi, { ...pelosi }, { ...pelosi, ticker: 'BE', asset: 'Bloom Energy' }] };
+  { const big = Array.from({ length: 300 }, (_, i) => ({ id: 'b' + i, src: 'congress', who: 'Late', link: 'x', traded: `20${20 + (i % 6)}-01-0${1 + (i % 9)}`, filed: '2026-12-22' }));
+    const few = [10, 20, 30].map(d => ({ id: 'f' + d, src: 'congress', who: 'P' + d, link: 'l' + d, traded: `2026-11-${30 - d || '01'}`.replace('-0', '-01'), filed: '2026-11-30' }));
+    const k = perReport(big.concat(few)); is('one report keeps its newest 200, everybody else theirs', [k.filter(r => r.who === 'Late').length, k.filter(r => r.who !== 'Late').length], [200, 3]);
+    is('and says it was cut', [k.filter(r => r.cut).length, perReport(k).filter(r => r.cut).length, perReport(few).some(r => r.cut)], [200, 200, false]);
+    is('the newest ones', k.filter(r => r.who === 'Late').every(r => r.traded > '2021-01-05'), true);
+    is('it has one say in how late Congress is', lagsOf(big.concat(few)).congress.n, 4); }
   is('a trade listed twice is one row; the wrapper is read', congressRows(page).map(x => x.ticker), ['INTC', 'BE']);
 }
 

@@ -343,6 +343,20 @@ export function dedupe(rows, key = congressKey) {
   }
   return out;
 }
+/* At most `n` rows of one report, its newest trades: on 2026-12-22 a member
+   filed 2,900 trades going back to 2019 in a single report, which pushed almost
+   everybody else out of the 3,000 kept. A row of a report that was cut says so. */
+export const PER_REPORT = 200, PER_REPORT_TABLE = 40;
+export function perReport(rows, n = PER_REPORT) {
+  const by = new Map(), out = [];
+  for (const r of [...(rows || [])].sort((a, b) => (b.traded || '').localeCompare(a.traded || ''))) {
+    const k = r.link ? r.who + '|' + r.link : r.id, g = by.get(k) || by.set(k, { kept: [], cut: false }).get(k);
+    if (r.cut) g.cut = true;
+    if (g.kept.length < n) g.kept.push(r); else g.cut = true;
+  }
+  for (const g of by.values()) for (const r of g.kept) out.push(g.cut && !r.cut ? { ...r, cut: 1 } : r);
+  return out;
+}
 export function congressRows(list, offset = 0) {
   const all = Array.isArray(list) ? list : (list && (list.trades || list.data)) || [];
   return dedupe(all.map((t, i) => fromCongress(t, offset + i)).filter(Boolean));
@@ -673,6 +687,7 @@ export function peopleFrom(rows, holdings = [], px = {}, sums = {}) {
     const lo = r.usd || r.lo || 0, hi = r.usd || r.hi || r.lo || 0;
     p.n++;
     if (r.vip) p.vip = r.vip;
+    if (r.cut) p.cut = true;
     if (r.side === 'buy') { p.buys++; p.bLo += lo; p.bHi += hi; } else { p.sells++; p.sLo += lo; p.sHi += hi; }
     if ((r.filed || '') > p.last) p.last = r.filed;
     const name = r.ticker || r.asset || '';
@@ -702,7 +717,7 @@ export function peopleFrom(rows, holdings = [], px = {}, sums = {}) {
     top: s && s.top.length ? s.top : Object.entries(p.vol).sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]),
     perf: p.perfN ? +(p.perfSum / p.perfN).toFixed(2) : null,
     hold: p.hold.sort((a, b) => b.usd - a.usd).slice(0, 6), holdUsd: p.holdUsd,
-    gain: p.gainN ? Math.round(p.gain) : null, gainN: p.gainN, themes: [...p.themes], ...(p.vip ? { vip: p.vip } : {}),
+    gain: p.gainN ? Math.round(p.gain) : null, gainN: p.gainN, themes: [...p.themes], ...(p.vip ? { vip: p.vip } : {}), ...(p.cut ? { cut: true } : {}),
   })).sort((a, b) => (b.holdUsd - a.holdUsd) || ((b.bought[1] + b.sold[1]) - (a.bought[1] + a.sold[1])));
 }
 
@@ -723,11 +738,14 @@ export function mergeRows(...lists) {
 /* How long each source takes from the trade to the page, measured on the rows
    it gave us: the middle filing, and the slowest in ten. */
 export function lagsOf(rows) {
-  const by = {};
+  /* one report, one say: its own middle trade. Counted trade by trade, one
+     member's 2,900 old ones made Congress "580 days late" when it is 23. */
+  const by = {}, rep = {};
   for (const r of rows || []) {
     const k = r.live ? 'live' : r.kind === 'notice' ? 'notice' : r.src;
     const d = daysLate(r.traded, r.filed);
-    if (d !== null) (by[k] = by[k] || []).push(d);
+    if (d !== null) ((rep[k] = rep[k] || {})[r.live || !r.link ? r.id : r.who + '|' + r.link + '|' + r.filed] ||= []).push(d);
   }
+  for (const [k, g] of Object.entries(rep)) by[k] = Object.values(g).map(l => l.sort((a, b) => a - b)[l.length >> 1]);
   return Object.fromEntries(Object.entries(by).map(([k, l]) => { l.sort((a, b) => a - b); return [k, { n: l.length, med: l[l.length >> 1], p90: l[Math.floor(l.length * 0.9)] }]; }));
 }

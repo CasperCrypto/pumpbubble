@@ -1709,6 +1709,10 @@ live or its delay". `src/wire.mjs` (`Wire`, in the InsidersDO), `VIPS` / `lagsOf
   Read 2026-12-23: planned sales same day, coin companies 1, company insiders 2, Congress 26, funds 47,
   White House 86. **Only El Salvador is live** (its published wallets, every ten minutes); it reads "Added",
   not bought, because the IMF disputes that they are purchases.
+- **One report, 200 rows and one say** (2026-12-30, `perReport()`, `lagsOf()`): on 22 December a member filed 2,900 trades going back
+  to 2019 in a single report. It took nearly all of the 3,000 Congress rows kept, so everybody else's vanished, and it made the
+  delay read "580 days". A report keeps its newest 200 (40 in the main feed) and its rows say it was cut; the delay is the middle
+  *report*: 23 days.
 - **A notice and a stake are not trades**: `kind: 'notice'` leaves once that person's sale is filed, neither
   counts in Portfolios, a stake wears no colour.
 - **Coin companies state holdings, so a row is a difference between two filings**, staking included.
