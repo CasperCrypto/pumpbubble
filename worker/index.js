@@ -15,7 +15,7 @@ import { tapGate, restUntil } from '../src/tapgate.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { audienceTick, previewTo } from '../src/announce.mjs';
 import { guardExpire, onEvmBuys, followed, warsTick, postsTick, formatCallAlert, onTrade as solTrade, tracked as solTracked } from '../src/tgbot.mjs';
-import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
+import { Endpoints, rpcList as solRpcs, watch as solPoll, pace as solPace, solPolling, ownRpc, tryRpc, byHand, host as solHost, EVERY as SOL_EVERY, QUIET_MS as SOL_QUIET } from '../src/solwatch.mjs';
 import { walletList } from '../src/solwallets.mjs';
 import { WAR_HOUR } from '../src/buywars.mjs';
 import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDOWS, tradingMap } from '../src/callers.mjs';
@@ -285,11 +285,19 @@ export class SolWatch {
     if (b.op === 'uses') out = { ok: true, day: (this.st.blk && this.st.blk.day) || 0, by: (this.st.blk && this.st.blk.by) || {} };     // blocks read today, coin by coin
     if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err, step: (await this.state.storage.get('step')) || null };
     if (b.op === 'track') { this.fresh = true; if (this.wal) { this.wal.at = 0; await this.save(true); } }     // stored: it may sleep before the next look
-    if (solPolling(this.env)) {
+    /* its timer is refused: the minute job looks instead (byHand in
+       src/solwatch.mjs), one request a look, and stops as soon as the timer is
+       taken again. Each look tries the timer first. */
+    if (b.op === 'look') {
+      const ra = !solPolling(this.env) ? {} : await rearm(this.state);
+      if (!ra.err) out = { ok: true, timer: true };
+      else if (this.looking) out = { ok: true, busy: true };
+      else { this.looking = true; try { await this.alarm(); } finally { this.looking = false; } out = { ok: true, looked: true, okAt: this.stat.okAt }; }
+    } else if (solPolling(this.env)) {
       const ra = await rearm(this.state);
       if (ra.err) {
         if (b.op === 'diag') out.writeErr = 'timer: ' + ra.err;
-        if (b.op === 'status') { out.err = 'Cloudflare will not start its timer: ' + ra.err; out.errAt = Date.now(); }
+        if (b.op === 'status' && Date.now() - this.stat.okAt > 120_000) { out.err = 'Cloudflare will not start its timer: ' + ra.err; out.errAt = Date.now(); }
       }
     }
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
@@ -327,14 +335,19 @@ export class SolWatch {
   async alarm() {
     try { await this.load(); this.late = Date.now() - this.stat.okAt > 120_000; }
     catch (e) { console.log(JSON.stringify({ ev: 'sol-load-error', err: String(e && e.message || e).slice(0, 200) })); this.late = true; }
-    if (this.late) await this.state.storage.setAlarm(Date.now() + 60_000).catch(() => {});
+    if (this.late) await this.next(60_000);
     try { await this.look(); }
     catch (e) {
       const err = ((this.step || 'start') + ': ' + String(e && e.stack || e)).replace(/https?:\/\/[^\s)]+/g, 'link').slice(0, 300);     // a data link carries its key
       console.log(JSON.stringify({ ev: 'sol-alarm-error', err }));
       await this.state.storage.put('step', { at: Date.now(), step: this.step || 'start', err }).catch(() => {});
-      await this.state.storage.setAlarm(Date.now() + 60_000);
+      await this.next(60_000);
     }
+  }
+  /* a refused timer is no reason to lose what this look has read */
+  async next(ms) {
+    try { await this.state.storage.setAlarm(Date.now() + ms); REFUSED.delete(this.state); }
+    catch (e) { REFUSED.set(this.state, String(e && e.message || e).slice(0, 160)); }
   }
   async at(step) {
     this.step = step;
@@ -355,7 +368,7 @@ export class SolWatch {
     this.stat.listAt = Date.now();
     /* a failed read is not "nobody follows anything": try again in half a
        minute rather than sleeping until the cron's next tick */
-    if (tr.failed) { this.stat.err = 'could not read the followed tokens'; this.stat.errAt = Date.now(); await this.state.storage.setAlarm(Date.now() + 30_000); return; }
+    if (tr.failed) { this.stat.err = 'could not read the followed tokens'; this.stat.errAt = Date.now(); await this.next(30_000); return; }
     if (!list.length && !wallets.length) { await this.at('nobody follows anything'); return; }        // nobody follows anything: no next alarm until /setup, /track or the cron
     const now = Date.now();
     try {
@@ -419,7 +432,7 @@ export class SolWatch {
     }
     await this.at('done');
     const every = solPace(this.st.cu, { blocks: !!this.eps.byBlocks(), quiet: now - this.movedAt > SOL_QUIET, behind: !this.errs && !!this.stat.last && this.stat.last.blocksLeft > 0 });
-    await this.state.storage.setAlarm(Date.now() + (this.back || every));
+    await this.next(this.back || every);
   }
 }
 
@@ -1523,6 +1536,8 @@ export default {
       try { await fn(); } catch (e) { console.log(JSON.stringify({ ev: 'cron-error', job: name, error: String(e && e.message || e).slice(0, 200) })); }
     };
     const hit = path => handle(new Request('https://pumpbubble.fun' + path), ctx);
+    /* the buy alerts, when Cloudflare will not start the watcher's own timer */
+    if (ctx.sol) execCtx.waitUntil(byHand(ctx.sol, (event.scheduledTime || Date.now()) + 56_000).catch(() => null));
     execCtx.waitUntil((async () => {
       switch (minute % 5) {
         case 0:

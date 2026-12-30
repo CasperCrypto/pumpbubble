@@ -508,6 +508,24 @@ export function pace(cu, { blocks = false, quiet = false, behind = false, now = 
   if (!blocks) return overPace(cu, now) ? SLIM_EVERY : quiet ? IDLE_EVERY : EVERY;
   return blocksSpent(cu, now) ? SLIM_EVERY : behind && !overPace(cu, now, DAY_BLOCK_CU) ? BLOCK_BEHIND : quiet ? BLOCK_IDLE : BLOCK_EVERY;
 }
+/* The watcher's looks when its timer is refused. On 2026-12-30 the day's
+   requests were back at 00:00 UTC and every object answered, but this one's
+   timer went on being refused with the day before's error; a request to it went
+   through. So the minute job asks once a minute whether the timer runs, and
+   while it does not, asks for a look every few seconds until the next minute's
+   job takes over. The same number of requests as the timer, out of the same
+   allowance. Answers how many looks were made. */
+export const HAND_EVERY = 5000;
+export async function byHand(sol, until, { now = () => Date.now(), wait = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  let looks = 0;
+  for (;;) {
+    const r = await sol('look');
+    if (!r || r.timer || !r.ok) return looks;
+    if (r.looked) looks++;
+    if (now() + HAND_EVERY > until) return looks;
+    await wait(HAND_EVERY);
+  }
+}
 export const dayKey = now => new Date(now).toISOString().slice(0, 10);
 export function spend(cu, n, now = Date.now()) {
   const day = dayKey(now);

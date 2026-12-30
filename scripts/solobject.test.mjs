@@ -141,7 +141,19 @@ console.log('\n  a look that dies on the way');
   /* storage that takes writes and refuses the timer */
   const setWas = state.storage.setAlarm, had = alarmAt; alarmAt = null;
   state.storage.setAlarm = async () => { throw new Error('Exceeded allowed volume of requests in Durable Objects free tier.'); };
-  const s9 = await status(), d9 = await diag(); state.storage.setAlarm = setWas; alarmAt = had;
+  const okWas = disk.get('s'); disk.set('s', { ...okWas, stat: { ...okWas.stat, okAt: clock - 600_000 } });
+  const s9 = await status(), d9 = await diag();
+  /* …and the minute job looks instead */
+  const { byHand } = await import('../src/solwatch.mjs');
+  const sol = async (op, b = {}) => quiet(async () => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: JSON.stringify({ op, ...b }) }))).json());
+  const hand = (ms, each) => byHand(sol, clock + ms, { now: () => clock, wait: async w => { clock += w; kv.set('sol:price', { price: 150, at: clock }); if (each) each(); } });
+  await hand(6000); const sentWas = sent.length; let once = false;
+  const looks = await hand(56_000, () => { if (!once) { once = true; buy('sigHand'); } });
+  ok('the minute job looks every five seconds while the timer is refused', looks === 12, looks);
+  ok('and the buy made meanwhile is posted, once', sent.length === sentWas + 1, sent.length - sentWas);
+  ok('reading again: no error in the bot status', !(await status()).err || (await status()).okAt > (await status()).errAt, JSON.stringify((await status()).err));
+  state.storage.setAlarm = setWas; alarmAt = had;
+  ok('the timer taken again: one question, no look', (await hand(56_000)) === 0 && alarmAt > clock - 120_000, alarmAt);
   ok('a refused timer is said, in the bot status and in the health one', /timer.*Exceeded allowed volume/.test(s9.err) && /timer.*Exceeded/.test(d9.writeErr), JSON.stringify([s9.err, d9.writeErr]));
   const puts = []; const was = state.storage.put; state.storage.put = async (k, v) => { puts.push(k); return was(k, v); };
   await poll(); state.storage.put = was;
