@@ -96,7 +96,7 @@ let asked = [];
 const fake = (down = '') => async u => {
   asked.push(String(u));
   if (down && String(u).includes(down)) return new Response('no', { status: 429 });
-  if (/spark/.test(u)) { const o = {}; for (const s of new URL(u).searchParams.get('symbols').split(',')) o[s] = { timestamp: ts, close: ts.map((_, i) => (i === 5 ? null : 100 + i)) }; return new Response(JSON.stringify(o)); }
+  if (/spark/.test(u)) { const o = {}; for (const s of new URL(u).searchParams.get('symbols').split(',')) o[s] = { timestamp: ts, close: ts.map((_, i) => (i === 5 ? null : /^ZQ/.test(s) ? 95.86 : 100 + i)) }; return new Response(JSON.stringify(o)); }
   if (/cpi\.rss/.test(u)) return new Response(entry('2027-01-13', 'In December, the index rose 3.5 percent over the last 12 months.'));
   if (/empsit\.rss/.test(u)) return new Response(entry('2027-01-08', 'Total nonfarm payroll employment rose by 50,000 in December, and the unemployment rate was 4.1 percent.'));
   if (/monetary20270127a/.test(u)) return new Response('decided to maintain the target range for the federal funds rate at 4 to 4-1/4 percent.');
@@ -105,7 +105,8 @@ const fake = (down = '') => async u => {
 };
 W._reset(); asked = [];
 const p = await W.chartsPayload({ fetcher: fake(), now });
-ok(p.ok && p.assets.length === 10 && asked.filter(u => /spark/.test(u)).length === 1, 'ten charts, one price request', asked.length);
+ok(p.ok && p.assets.length === 10 && asked.filter(u => /spark/.test(u) && !/ZQ/.test(u)).length === 1, 'ten charts, one price request', asked.length);
+ok(p.odds && p.odds.meet === '2027-03-17' && p.odds.odds[0].s === 0 && p.odds.second === undefined, 'and what traders expect of the next meeting', p.odds);
 ok(['cpi-2027-01-13', 'jobs-2027-01-08', 'fed-2027-01-27', 'nvda-2027-01-28', 'ant-2027-01-28'].every(id => p.events.some(e => e.id === id)), 'new releases add themselves', p.failed);
 ok(/leaves rates/.test(p.events.find(e => e.id === 'fed-2027-01-27').t), 'a decision is compared with the one before');
 ok(p.next.length && p.next.every(n => n.t > now), 'what is ahead');
@@ -114,6 +115,8 @@ asked = []; await W.chartsPayload({ fetcher: fake(), now: now + 60_000 }); ok(!a
 const late = await W.chartsPayload({ fetcher: fake('yahoo'), now: now + 10 * 60_000 });
 ok(late.stale && late.at === p.at && late.assets.length === 10, 'a refusal serves the last good prices, and says they are old');
 W._reset(); let threw = ''; try { await W.chartsPayload({ fetcher: fake('yahoo'), now }); } catch (e) { threw = e.message; } ok(/429/.test(threw), 'nothing to show is an error, not an empty chart', threw);
+W._reset(); asked = []; const dry = await W.chartsPayload({ fetcher: fake('ZQ'), now }); ok(dry.ok && !dry.odds && dry.assets.length === 10, 'no odds: the charts stand without them');
+asked = []; await W.chartsPayload({ fetcher: fake('ZQ'), now: now + 30_000 }); ok(!asked.length, 'and a failed read of them is not asked again at once', asked);
 W._reset(); const half = await W.chartsPayload({ fetcher: fake('bls.gov'), now });
 ok(half.failed.length === 2 && half.events.some(e => e.id === 'fed-2027-01-27'), 'one publisher down leaves the others', half.failed);
 const notes = (() => { const m = new Map(); return { get: async k => m.get(k) || null, put: async (k, v) => { m.set(k, v); } }; })();

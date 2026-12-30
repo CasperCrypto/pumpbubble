@@ -20,6 +20,7 @@ import { etToUtc } from './calendar.mjs';
 import { EVENTS } from './whyevents.mjs';
 import { BAKED, FED, FED_NEXT, CPI, CPI_NEXT, JOBS, JOBS_NEXT, NVDA } from './whyauto.mjs';
 import { toDay, DAY, unpack, biggest, median } from '../public/js/whycalc.mjs';
+import { readOdds } from './odds.mjs';
 
 export const ASSETS = [
   { id: 'btc', y: 'BTC-USD', sym: 'BTC', name: 'Bitcoin', kind: 'crypto' },
@@ -307,14 +308,28 @@ export async function savedMine(events, { notes = null, now = Date.now() } = {})
   const v = { at: now, events };
   mem.set('mine', { v }); if (notes) await notes.put('why-mine', v, KEEP_S);
 }
+/* What traders expect of the next Fed meeting (src/odds.mjs), or null: it never
+   holds the charts up and never stops them. Past the meeting, or three days old,
+   it is not an expectation any more. */
+export const ODDS_MS = 10 * 60_000;
+let oddsRest = 0;   // a read that failed with nothing kept is not asked again for a minute
+export async function fedOdds({ notes = null, fetcher = fetch, now = Date.now() } = {}) {
+  if (now < oddsRest) return null;
+  try {
+    const o = await kept('odds', ODDS_MS, () => readOdds({ meetings: [...FED.map(x => x[0]), ...FED_NEXT], fetcher, now }), { notes, now });
+    return o && o.t > now && now - o.at < 3 * 864e5 ? o : null;
+  } catch { oddsRest = now + 60_000; return null; }
+}
+
 export async function chartsPayload({ notes = null, mine = async () => [], fetcher = fetch, now = Date.now() } = {}) {
-  const [own, prices, live] = await Promise.all([
+  const [own, prices, live, odds] = await Promise.all([
     readMine(mine, notes, now),
     kept('prices', PRICE_MS, () => readPrices({ fetcher, now }), { notes, now }),
     kept('events', EVENT_MS, () => liveEvents({ fetcher, now }), { notes, now, good: v => v.failed.length < 5 }).catch(() => ({ events: [], failed: ['all'] })),
+    fedOdds({ notes, fetcher, now }),
   ]);
   return { ok: true, at: prices.at, ...(prices.stale ? { stale: true } : {}), assets: prices.assets, cats: CATS,
-    events: allEvents(live.events, own), next: upcoming(now), ...(live.failed && live.failed.length ? { failed: live.failed } : {}) };
+    events: allEvents(live.events, own), next: upcoming(now), ...(odds ? { odds } : {}), ...(live.failed && live.failed.length ? { failed: live.failed } : {}) };
 }
 /* Recent days that moved far more than usual with nothing on record: what the
    operator may want to look up and add. */
@@ -327,4 +342,4 @@ export function gaps(payload, days = 45, n = 10) {
   }
   return out.sort((x, y) => y.x - x.x).slice(0, n);
 }
-export function _reset() { mem.clear(); for (const x of Object.keys(pending)) delete pending[x]; }
+export function _reset() { oddsRest = 0; mem.clear(); for (const x of Object.keys(pending)) delete pending[x]; }

@@ -175,7 +175,7 @@ try {
   const j = await (await get('/api/charts')).json(), min = Math.round((Date.now() - (j.at || 0)) / 6e4);
   if (!j.ok || !Array.isArray(j.assets) || j.assets.length < 10) fail('/api/charts', j.error || `${(j.assets || []).length} of 10 charts`);
   else if (min > 60) fail('/api/charts', `prices are ${min} min old`);
-  else pass('/api/charts', `${j.assets.length} charts, ${j.events.length} events, ${min} min old${j.failed ? ' — not read: ' + j.failed.join('; ') : ''}`);
+  else pass('/api/charts', `${j.assets.length} charts, ${j.events.length} events, ${min} min old${j.odds ? `, Fed odds ${Math.round(j.odds.odds[0].p * 100)}%` : ', NO Fed odds'}${j.failed ? ' — not read: ' + j.failed.join('; ') : ''}`);
 } catch (e) {
   fail('/api/charts', e.message);
 }

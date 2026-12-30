@@ -17,6 +17,7 @@
    ========================================================================== */
 
 import { unpack, biggest, onDay, byBar } from '../public/js/whycalc.mjs';
+import { stepName, pctOf } from './odds.mjs';
 import { mostRead } from './kols.mjs';
 
 const esc = s => String(s == null ? '' : s)
@@ -60,6 +61,7 @@ export const PAGES = [
   { path: '/gpu-prices', nav: 'GPU prices', src: null },
   { path: '/wars', nav: 'Buy wars', src: null },
   { path: '/why/bitcoin', nav: 'Why it moved', src: null },
+  { path: '/fed-odds', nav: 'Fed odds', src: null },
   { path: '/bot', nav: 'Buy bot', src: null },
 ];
 /* one page a chart: /why/nvidia answers "why did Nvidia drop" with the days and what happened on them */
@@ -351,6 +353,32 @@ export function whyPage(p, slug, now = Date.now()) {
   });
 }
 
+/* ------------------------------------------- what traders expect of the Fed */
+/* src/odds.mjs in words, for the people who search for it. The odds are worked
+   out from futures prices and the page says so; no prices, no figure. */
+export function fedOddsPage(o, now = Date.now()) {
+  const when = (d, y = true) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', ...(y ? { year: 'numeric' } : {}) });
+  const top = o && o.odds[0], word = s => (!s ? 'no change' : `a ${s > 0 ? 'raise' : 'cut'} of ${Math.abs(s) * .25} points`), ago = n => { const t = Date.parse(o.day + 'T00:00:00Z') - n * 864e5, h = o.h.filter(([d]) => { const x = Date.parse(d + 'T00:00:00Z'); return x <= t && x > t - 5 * 864e5; }); return h.length ? h[h.length - 1] : null; };
+  const week = o && ago(7), month = o && ago(30), a = p => pctOf(p), meet = o && when(o.meet), end = o && o.path[o.path.length - 1];
+  return layout({
+    path: '/fed-odds', now, live: '/?source=odds', ctaText: 'Open the live chart',
+    title: o ? `Fed rate odds for ${meet}: ${a(top.p)} for ${top.s > 0 ? 'a raise' : top.s < 0 ? 'a cut' : 'no change'}` : 'Fed rate odds: what traders expect at the next meeting',
+    desc: o ? `Traders put ${a(top.p)} on ${word(top.s)} at the Fed meeting of ${meet}. The odds for every 2027 meeting, worked out from US interest-rate futures.` : 'The odds of a Fed rate rise or cut at the next meeting, worked out from US interest-rate futures.',
+    h1: 'What will the Fed do next?',
+    lead: o ? `As of ${esc(day(now))}, traders put <b>${esc(a(top.p))}</b> on <b>${esc(word(top.s))}</b> at the Federal Reserve’s meeting of ${esc(meet)}.${week && month ? ` A week ago it was ${esc(a(week[1]))}, a month ago ${esc(a(month[1]))}.` : ''} They expect the rate to be about <b>${end[1].toFixed(2)}%</b> after the meeting of ${esc(when(end[0]))}, from ${o.rate.toFixed(2)}% now.`
+      : 'The futures prices these odds are worked out from could not be read just now.',
+    body: o ? '<h2>The next meeting</h2>' + table([['Decision', 'n'], ['Odds']], o.odds.map(x => `<tr><td class="n">${esc(stepName(x.s))}</td><td><b>${esc(a(x.p))}</b></td></tr>`))
+      + '<h2>The rate traders expect after each meeting</h2>' + table([['Meeting', 'n'], ['Rate']], o.path.map(([d, r]) => `<tr><td class="n">${esc(when(d))}</td><td>${r.toFixed(2)}%</td></tr>`))
+      + '<p>What each decision did to prices: <a href="/why/bitcoin">Bitcoin</a> · <a href="/why/sp-500">S&amp;P 500</a> · <a href="/why/gold">Gold</a> · <a href="/why/us-10-year-rate">US 10-year rate</a></p>' : '',
+    method: `<p>A 30-day fed funds future pays 100 minus the average rate of its month, so its price says what rate traders expect. Months without a meeting give the rate between meetings; the difference before and after a meeting, in steps of a quarter point, gives the odds. Prices from Yahoo Finance, a little delayed${o ? `, last one ${esc(when(o.day))}` : ''}.${o && o.second != null ? ` A small prediction market on Hyperliquid says ${esc(a(o.second))} for the same outcome.` : ''} It is what traders pay for, not our forecast, and not financial advice.</p>`,
+    faq: o ? [
+      [`What are the odds of a Fed ${top.s > 0 ? 'rate hike' : top.s < 0 ? 'rate cut' : 'hold'} in ${new Date(o.meet + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', month: 'long', year: 'numeric' })}?`, `${a(top.p)} for ${word(top.s)}, worked out from US interest-rate futures on ${when(o.day)}.`],
+      ['When is the next Fed meeting?', `The decision comes on ${meet} at 2:00 pm New York time.`],
+      ...(o.was ? [[`Was the Fed’s decision of ${when(o.was.d)} expected?`, `On ${when(o.was.on)} the futures put ${a(o.was.odds[0].p)} on ${word(o.was.odds[0].s)}.`]] : []),
+    ] : [],
+  });
+}
+
 /* ------------------------------------------------------------ the bot */
 /* What a project admin needs to decide in thirty seconds: what it does, that
    it is free (and the one sponsored line that pays for it), how to set it
@@ -456,6 +484,7 @@ ${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${
 - [Robinhood Chain tokens](${ORIGIN}/robinhood): every token on Robinhood Chain (chain id 4663), one per ticker, unbacked caps filtered.
 - [Buy wars](${ORIGIN}/wars): the Solana communities that run the free buy bot, ranked daily by how many wallets bought in 24 hours.
 - [Why it moved](${ORIGIN}/why/bitcoin): the biggest daily moves of the last 12 months with the dated event on record for each one, with its source — also for [Ethereum](${ORIGIN}/why/ethereum), [Solana](${ORIGIN}/why/solana), [the S&P 500](${ORIGIN}/why/sp-500), [Nvidia](${ORIGIN}/why/nvidia), [Anthropic](${ORIGIN}/why/anthropic), [gold](${ORIGIN}/why/gold), [oil](${ORIGIN}/why/oil), [the US dollar](${ORIGIN}/why/us-dollar) and [the US 10-year rate](${ORIGIN}/why/us-10-year-rate).
+- [Fed rate odds](${ORIGIN}/fed-odds): the odds for the Federal Reserve's next meeting and the rate traders expect after each one, worked out from US interest-rate futures.
 - [GPU rental prices](${ORIGIN}/gpu-prices): H100, A100, RTX PRO 6000, RTX 5090, RTX 4090 per hour on Akash's open market.
 - [Launch a token](${ORIGIN}/launch): launch a pump.fun token and get its own page, a Telegram group with the free buy bot already set up, its first X post and 101 free taps in Tap wars. Non-custodial; free apart from Solana's fees and the creator's own first buy.
 - [Compute map](${ORIGIN}/?source=compute&view=map): a world map of Akash's GPU providers (live), AWS / Google Cloud / Azure regions and AI megaprojects, shaded by electricity price in US dollars per kWh (industrial where published, wholesale otherwise) with each grid's carbon intensity; the cheapest GPU hour and the cheapest power.

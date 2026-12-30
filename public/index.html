@@ -643,6 +643,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #smTable table.ppT td.num small.c-ph{display:none}
 #smTable .calNext{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 2px 10px;padding:12px 14px;border:1px solid rgba(40,224,140,.35);background:rgba(40,224,140,.07);border-radius:12px;font-size:13px;color:var(--dim)}
 #smTable .calNext b{color:var(--ink)}
+#smTable .calOdds{font:inherit;color:inherit;background:none;border:0;padding:6px 0;margin:-6px 0;cursor:pointer;text-decoration:underline;text-decoration-color:rgba(255,255,255,.3);text-underline-offset:3px}
 #smTable .calBig{font-size:18px;font-weight:700;color:var(--ink)}
 #smTable table.calT{table-layout:auto}
 #smTable .calT tr.calDay td{text-align:left;background:#0b0f18;color:var(--ink);font-weight:600;font-size:12px;letter-spacing:.02em;padding-top:12px}
@@ -1540,6 +1541,10 @@ body.embed #brandbadge.on{display:flex}
      with the holdings split by whose board they come from. Shown only while
      Smart money is open. -->
 <div id="subbar" hidden>
+  <div class="seg" id="prView">
+    <button data-prv="venues" class="on">Venues by volume</button>
+    <button data-prv="odds"><svg class="ic" aria-hidden="true"><use href="#i-landmark"/></svg>Fed rate odds</button>
+  </div>
   <div class="seg" id="smView">
     <button data-sv="smart" class="on"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg>What they hold</button>
     <button data-sv="traders"><svg class="ic" aria-hidden="true"><use href="#i-banknote"/></svg>Top traders</button>
@@ -2036,7 +2041,9 @@ function subbar0(){
   const sg=S.mode==='signals'||S.mode==='etf'||S.mode==='charts'||cl||ins||pp||cal;
   document.getElementById('tf').style.display=cc||sg?'none':'';
   document.getElementById('sz').style.display=cc||sg?'none':'';
-  el.hidden=!(sm||cl||ins||cp||cc||pp||cal);if(el.hidden)return;
+  const pr=S.mode==='prediction';
+  el.hidden=!(sm||cl||ins||cp||cc||pp||cal||pr);if(el.hidden)return;
+  document.getElementById('prView').style.display=pr?'':'none';
   document.getElementById('ccView').style.display=cc?'':'none';
   document.getElementById('cpView').style.display=cp?'':'none';
   document.getElementById('cpGrp').style.display=cp&&!mapOn()?'':'none';
@@ -2054,6 +2061,7 @@ function subbar0(){
   document.getElementById('inFund').style.display=ins&&S.insWho==='funds'&&S.insMode!=='people'&&!S.insPerson?'':'none';
   document.getElementById('inSide').style.display=ins&&S.insMode!=='people'?'':'none';
   document.getElementById('inFast').style.display=ins&&S.insMode!=='people'&&S.insWho!=='funds'?'':'none';
+  if(pr){document.getElementById('smNote').textContent='size: bet in the last 24h · colour: change on the day before · not financial advice';return}
   if(cc){
     document.querySelectorAll('#ccView [data-ccv]').forEach(b=>b.classList.toggle('on',b.dataset.ccv===S.mode));
     const m=S.cardMeta||{},win=m.windowMin?m.windowMin+' min':'the window';
@@ -3556,6 +3564,7 @@ function calVs(a,f){
   if(u(a)!==u(f)||!Number.isFinite(n(a))||!Number.isFinite(n(f)))return'';
   return n(a)>n(f)?'above':n(a)<n(f)?'below':'in line';
 }
+const oddName=s=>!s?'no change':(s>0?'raise by ':'cut by ')+Math.abs(s)*.25,oddPct=p=>p>.99?'over 99%':p<.01?'under 1%':Math.round(p*100)+'%';
 function renderCalendar(box){
   const m=S.calMeta;
   if(!m){box.innerHTML=emptyNote('Reading the calendars…');return}
@@ -3569,6 +3578,8 @@ function renderCalendar(box){
   /* the next Fed decision leads every view: it is the one date the whole market plans around */
   const fo=m.fomc,nx=fo&&fo.next;
   const rate=evs.find(e=>e.c==='US'&&/^Fed Interest Rate Decision$/.test(e.n)&&nx&&e.d===nx.end);
+  /* worked out from rate futures (src/odds.mjs); only while the meeting is ahead */
+  const od=m.odds&&nx&&m.odds.meet===nx.end&&nx.decision>now?m.odds:null,after=od?Object.fromEntries(od.path):{};
   let head='';
   if(nx){
     const live=nx.decision<=now;
@@ -3577,16 +3588,17 @@ function renderCalendar(box){
       +(live?' · <b class="up">out</b>':' · <b>'+esc(calIn(nx.decision))+'</b>')
       +` · meeting ${esc(etfDay(nx.start))}–${esc(etfDay(nx.end))}`+(nx.sep?' · with new projections (dot plot)':'')
       +(rate&&(rate.a||rate.f||rate.p)?` · rate${rate.a?' <b>'+esc(rate.a)+'</b>':''}${rate.f?' · consensus '+esc(rate.f):''}${rate.p?' · before '+esc(rate.p):''}`:'')
+      +(od?` · <button class="calOdds" type="button">traders’ odds: <b>${esc(oddName(od.odds[0].s))} ${esc(oddPct(od.odds[0].p))}</b></button>`:'')
       +'</div></div>';
   }
   const up=evs.filter(e=>e.imp>=2&&e.t&&e.t>now).sort((a,b)=>a.t-b.t)[0];
   if(up&&v!=='fomc')head+=`<div class="etfH" style="margin-top:0">Next market mover: <b>${esc(CAL_FLAG[up.c]||up.c)} ${esc(up.n)}</b> ${esc(calIn(up.t))}${up.f?' · consensus '+esc(up.f):''}</div>`;
   if(v==='fomc'){
     const list=[...(fo&&fo.year||[]),...(fo&&fo.upcoming||[])].filter((x,i,a)=>a.findIndex(y=>y.end===x.end)===i).sort((a,b)=>a.decision-b.decision);
-    box.innerHTML='<div class="etf cal">'+head+(list.length?'<table class="calT"><thead><tr><th>Meeting</th><th>Decision, your time</th><th class="c-dt">Projections</th><th class="num">When</th></tr></thead><tbody>'
+    box.innerHTML='<div class="etf cal">'+head+(list.length?'<table class="calT"><thead><tr><th>Meeting</th><th>Decision, your time</th><th class="c-dt">Projections</th>'+(od?'<th class="num c-dt" title="Worked out from the price of US interest-rate futures">Rate traders expect after</th>':'')+'<th class="num">When</th></tr></thead><tbody>'
       +list.map(x=>`<tr class="${x.decision<now?'calPast':''}${nx&&x.end===nx.end?' calOn':''}"><td><b>${esc(etfDay(x.start))}–${esc(etfDay(x.end))}</b> ${esc(x.end.slice(0,4))}</td>`
         +`<td>${esc(new Date(x.decision).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))}, ${esc(calTime(x.decision))}</td>`
-        +`<td class="c-dt">${x.sep?'yes — dot plot':dash}</td><td class="num">${x.decision<now?'held':esc(calIn(x.decision))}</td></tr>`).join('')
+        +`<td class="c-dt">${x.sep?'yes — dot plot':dash}</td>${od?`<td class="num c-dt">${after[x.end]!=null?after[x.end].toFixed(2)+'%':dash}</td>`:''}<td class="num">${x.decision<now?'held':esc(calIn(x.decision))}</td></tr>`).join('')
       +'</tbody></table>':emptyNote(m.errors&&m.errors.fomc?'The Fed’s schedule did not load. It is retried every few minutes.':'No meetings found.'))
       +'<p class="etfN">The Federal Open Market Committee sets US interest rates eight times a year. The statement comes at 2:00 pm New York time on the meeting’s second day, the chair’s press conference half an hour later; meetings with projections publish the “dot plot” of where members expect rates to go. Schedule from <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener">federalreserve.gov</a>. Not financial advice.</p></div>';
     return;
@@ -5239,6 +5251,12 @@ function openWhy(asset){
   if(window.WhyCharts)window.WhyCharts.open({asset});else S.whyLink={asset};
   const b=document.querySelector('#mode [data-mode="charts"]');if(b)b.click();
 }
+/* what traders expect of the next Fed meeting: a box on the Charts tab */
+function openOdds(){
+  if(window.WhyCharts)window.WhyCharts.open({odds:true});else S.whyLink={odds:true};
+  const b=document.querySelector('#mode [data-mode="charts"]');if(b)b.click();
+}
+document.getElementById('prView').onclick=e=>{const b=e.target.closest('[data-prv="odds"]');if(b)openOdds()};
 function chartUrl(t){
   if(!t)return '';
   if((t.kind==='trader'||t.kind==='caller'||t.kind==='kol')&&t.wallet)return 'https://pump.fun/profile/'+encodeURIComponent(t.wallet);
@@ -5473,6 +5491,7 @@ function tlRender(r){
 document.getElementById('lookLink').addEventListener('click',e=>{e.preventDefault();closeAll();openLookup('')});
 document.getElementById('cWhy').onclick=()=>{const a=whyAsset(S.target);if(a)openWhy(a)};
 document.getElementById('cLook').onclick=()=>{const t=S.target;if(!t||!t.wallet)return;closeAll();openLookup('',t.wallet,t.sym||'')};
+document.getElementById('smTable').addEventListener('click',e=>{if(e.target.closest('.calOdds'))openOdds()});
 document.getElementById('smTable').addEventListener('click',e=>{if(e.target.closest('.tlook')){e.stopPropagation();openLookup('')}},true);
 const LOOK_BTN='<button type="button" class="tlook">'+ic('search')+'<span>Look up <b>any pump.fun trader</b> — trading vs callout rewards</span></button>';
 
@@ -6797,7 +6816,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             base:'base',graduated:'pumpfun',bonding:'bonding',all:'pumpfun',
             etf:'etf',etfs:'etf',etfflows:'etf','etf-flows':'etf','btc-etf':'etf','eth-etf':'etf',farside:'etf',
             perps:'perps',perp:'perps',hyperliquid:'perps',hl:'perps',futures:'perps',liquidations:'liqmap',liquidation:'liqmap',liqs:'liqmap',liqmap:'liqmap',funding:'funding',
-            charts:'charts',chart:'charts',why:'charts',history:'charts',
+            charts:'charts',chart:'charts',why:'charts',history:'charts',odds:'charts','fed-odds':'charts',polymarket:'charts',kalshi:'charts',
             calendar:'calendar',fomc:'calendar',fed:'calendar',macro:'calendar',economic:'calendar',earnings:'calendar',events:'calendar',
             insiders:'insiders',politicians:'insiders',famous:'insiders',bitmine:'insiders',salvador:'insiders',thiel:'insiders',icahn:'insiders',nvidia13f:'insiders',harvard:'insiders',saudi:'insiders',congress:'insiders',whitehouse:'insiders',trump:'insiders',ceos:'insiders',funds:'insiders',blackrock:'insiders',berkshire:'insiders',buffett:'insiders',ark:'insiders',citadel:'insiders',bridgewater:'insiders',soros:'insiders',fidelity:'insiders','13f':'insiders',institutions:'insiders',strategy:'insiders',microstrategy:'insiders',mstr:'insiders',treasuries:'insiders',
             compute:'compute',gpu:'compute',gpus:'compute',map:'compute',gpumap:'compute',datacenters:'compute',power:'compute',
@@ -6812,7 +6831,7 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
   if(S.mode==='perps'&&/^liq/.test((q.get('view')||'').toLowerCase()))S.mode='liqmap';
   if(S.mode==='liqmap'&&/^[A-Za-z0-9]{1,16}$/.test(q.get('coin')||''))LQ.coin=/^[a-z0-9]+$/.test(q.get('coin'))?q.get('coin').toUpperCase():q.get('coin');
   /* ?source=charts&asset=nvda&e=<event or day> */
-  if(S.mode==='charts')S.whyLink={asset:/^(btc|eth|sol|spx|nvda|ant|gold|oil|usd|us10y)$/.test((q.get('asset')||'').toLowerCase())?q.get('asset').toLowerCase():'',e:/^[a-z0-9-]{4,60}$/i.test(q.get('e')||'')?q.get('e'):''};
+  if(S.mode==='charts')S.whyLink={asset:/^(btc|eth|sol|spx|nvda|ant|gold|oil|usd|us10y)$/.test((q.get('asset')||'').toLowerCase())?q.get('asset').toLowerCase():'',e:/^[a-z0-9-]{4,60}$/i.test(q.get('e')||'')?q.get('e'):'',odds:/^(odds|fed-odds|polymarket|kalshi)$/.test(src)};
   if(src==='fomc'||src==='fed')S.calView='fomc';
   if(src==='earnings')S.calView='earn';
   /* ?grp=memory opens Compute on one group */

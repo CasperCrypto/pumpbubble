@@ -108,7 +108,7 @@ import {
 import { SOURCES, DEFAULT_SOURCE, sourceOf, aliasOf, publicSources, setCoingeckoKey, stockSyms, refreshStockList } from './sources.mjs';
 import { gpuBoard, computeCgIds, gpuFeed, HIST_KEY as GPU_HIST_KEY } from './compute.mjs';
 import { mapPayload } from './computemap.mjs';
-import { chartsPayload, savedMine, cleanEvent, gaps as chartGaps, ASSETS as CHART_ASSETS, CATS as CHART_CATS } from './why.mjs';
+import { chartsPayload, fedOdds, savedMine, cleanEvent, gaps as chartGaps, ASSETS as CHART_ASSETS, CATS as CHART_CATS } from './why.mjs';
 import { MINERALS } from './minerals.mjs';
 import { MINERAL_SITES } from './mineralsites.mjs';
 import { checkLaunch, imageType, EXT, MAX_IMG, MAX_DEV_BUY, contentId, metadata, isKey, b64dec, b64enc, parseTx, checkCreateTx, signed,
@@ -122,7 +122,7 @@ import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
 import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
 import { calendarData } from './calendar.mjs';
-import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, botPage, warsPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
+import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, fedOddsPage, botPage, warsPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
 import { resolveReferral, statement, getAffiliate, isCode } from './affiliates.mjs';
@@ -769,8 +769,9 @@ async function etfSnapshot(ctx) {
    remembered on its own clock inside calendar.mjs; a build that reads
    nothing at all throws, so the snapshot keeps its last good copy. */
 async function calendarSnapshot(ctx) {
-  const cal = await calendarData({ pick: (await loadSwitches(ctx.store)).calendar });
+  const [cal, odds] = await Promise.all([calendarData({ pick: (await loadSwitches(ctx.store)).calendar }), fedOdds({ notes: ctx.notes || null })]);
   if (!cal.events.length && !cal.earnings.length && !cal.fomc) throw new Error('calendar: every read failed');
+  if (odds) cal.odds = { meet: odds.meet, odds: odds.odds, path: odds.path };
   return {
     ts: Date.now(), sol: 0, count: 0, enriched: 0, withArt: 0, sampleArt: '', solid: 0, signed: true,
     source: 'calendar', sourceLabel: 'Calendar', boostable: false, tokens: [], calendar: cal,
@@ -2391,6 +2392,7 @@ export async function handle(req, ctx) {
       if (path === '/traders') return html(tradersPage(await feed('traders-weekly'), now));
       if (path === '/trending') return html(trendingPage(shown(await feed('trending')), now));
       if (path === '/robinhood') return html(robinhoodPage(shown((await feed('robinhood')).filter(t => t.solid !== false)), now));
+      if (path === '/fed-odds') { const o = await fedOdds({ notes: ctx.notes || null }); return html(fedOddsPage(o, now)); }
       if (path.startsWith('/why/')) {
         const p = await chartsPayload({ notes: ctx.notes || null, mine: () => ctx.store.get('chartevents') }).catch(() => null);
         const page = p && whyPage(p, path.slice(5), now);

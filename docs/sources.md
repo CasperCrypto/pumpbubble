@@ -82,7 +82,16 @@ called "Cards" and uses no franchise logos.
 | Rate decisions and their dates | the [Federal Reserve](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)'s statements, checked against its open-market table | US government, public domain |
 | Inflation (12-month CPI) and jobs, on the day they came out | the [Bureau of Labor Statistics](https://www.bls.gov/schedule/): release schedule, flat files, the jobs reports as first published, and its RSS feeds for new ones | public domain; its API's daily quota is not worked around |
 | Nvidia's and Anthropic's results | SEC EDGAR, Forms 8-K (item 2.02), revenue from XBRL | public domain, declared User-Agent |
+| What traders expect of the Fed (`src/odds.mjs`, `/fed-odds`, the Calendar) | 30-day fed funds futures, Yahoo's spark endpoint, one request; the odds are our own arithmetic, the way the futures are usually read | keyless, as the gold and oil futures beside them |
+| The second opinion on it | Hyperliquid's own Fed market (`outcomeMeta`, `l2Book`) | its Terms of Use (last updated 15 June 2026, read in a browser 2026-12-30) say nothing against showing prices; about 10,000 contracts open, so never the headline |
 | Everything else that happened | written by hand from the page each row links to; nothing is copied but the fact, the day and our own wording | links only |
+
+Looked at and not used for odds: Polymarket (Terms of 11 August 2026, §4.2: its data is not for redistribution without written
+agreement) and Kalshi (its data terms, read 2026-12-06); **both are also on the Polish Finance Ministry's register of illegal
+gambling domains** (hazard.mf.gov.pl, Polymarket since 8 January 2025, read 2026-12-30), so no prices, links or widgets of theirs;
+Jupiter's prediction API (Polymarket's prices again); Manifold (play money, commercial use needs permission); Metaculus
+(non-commercial); CME FedWatch (licensed). Hyperliquid's price markets ("Bitcoin at $45,000 before 1 January"): real, but with a few
+dollars on one side, so their middle price says nothing.
 
 Looked at and not used: FRED (its terms restrict storing and republishing), Wikipedia's current-events pages as a feed (too much
 noise), news APIs (paid, or free for personal use only).

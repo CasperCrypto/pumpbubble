@@ -1850,8 +1850,9 @@ fomc|fed|macro|earnings`. `scripts/calendar.test.mjs`.
 - **FOMC** from the Fed's own page (`fomccalendars.htm`, parsed by `parseFomc`: `Apr/May 30-1` ends
   in May, `*` = projections, a one-day notation vote is not a meeting). Decision at 2:00 pm New York
   on the second day. The next decision heads every view with a countdown and Nasdaq's consensus and
-  previous rate when its row is in range. **No rate-cut odds**: CME FedWatch is licensed, and Kalshi's
-  and Polymarket's terms forbid redistributing their market data (checked 2026-12-06).
+  previous rate when its row is in range. **The traders' odds** beside it are
+  our own arithmetic on futures (`src/odds.mjs`, see Charts); CME FedWatch is licensed, and Kalshi's and Polymarket's terms
+  forbid redistributing their market data (checked 2026-12-06 and 12-30).
 - **Releases** from `api.nasdaq.com/api/calendar/economicevents?date=` (~60 rows a day, 20
   countries, times in US Eastern). **It files each day's events under the next day's date** —
   `date=2026-12-10` held the FOMC statement of Wed 9 Dec, `date=2025-11-20` the Wednesday MBA
@@ -1901,6 +1902,24 @@ know why it goes up or down". `?source=charts&asset=nvda&e=<event id or day>`. `
   placed biggest first and never overlap; at a year a routine release is a pin only when the day was a real move, else a dot. On
   a computer the event sits beside the chart and stays there; on a phone it is under it. Bitcoin's, Nvidia's… cards carry
   **What moved it** (`WHY_IDS`).
+
+### What traders expect of the Fed (2026-12-30)
+
+Asked as "polymarket and prediction on important events, so we can see stats and probability". `src/odds.mjs`, in `/api/charts` →
+`odds`, a box on the Charts tab (`?source=odds`), a line and a column in the Calendar, `/fed-odds`, a button on the Prediction
+tab. `scripts/odds.test.mjs`.
+
+- **No Polymarket, no Kalshi**: neither lets another site republish its prices, and both are on Poland's register of illegal
+  gambling sites — a price, a link or a widget of theirs is a legal question for the operator, not a design one. Politics, wars
+  and elections have no other market worth quoting, so they are not here. Revisit only with written permission *and* a lawyer's yes.
+- **The odds come from rate futures**, which are deep: `fedPath()` turns each month's average into the rate before and after
+  every meeting (a month with no meeting settles the one before it, neighbours are solved from the later one back), `steps()` the
+  difference into quarter points. Checked against a second market the same day: 87% and 88%.
+- **Yahoo leaves a day out when the close did not change**; its chart endpoint shows the same price on those days. Missing days
+  carry the price before, two weeks at most.
+- **Hyperliquid's Fed market is the second opinion**, only when its two sides are within four points. Its volume ($1M a day) is
+  not its size: about 10,000 contracts were open. Its price markets had empty sides, so a "50%" there is nobody's opinion.
+- Unknown is no box, never 0%; over 99% and under 1% are said that way. It goes away when the meeting starts.
 
 ## Compute
 

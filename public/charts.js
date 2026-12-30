@@ -98,13 +98,28 @@ const CSS = `
 .wy-us i{display:block;height:10px;border-radius:0 4px 4px 0;background:#6f86b3}
 .wy-us .o i{background:#4a5468}
 .wy-us b{font-weight:600;text-align:right}
+.wy-od h4+small{margin-bottom:6px}
+.wy-od .r{display:grid;grid-template-columns:104px minmax(0,1fr) 62px;gap:10px;align-items:center;min-height:30px;font-size:13px}
+.wy-od .r i{display:block;height:12px;min-width:2px;border-radius:0 4px 4px 0;background:#4a5468}
+.wy-od .r b{font-weight:600;text-align:right;white-space:nowrap}
+.wy-od .r:first-of-type i{background:#6f86b3}.wy-od .r:first-of-type b{font-size:17px}
+.wy-od .t{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#98a2b5;margin-top:12px}
+.wy-od .t b{font-weight:600;color:var(--ink)}
+.wy-od svg{display:block;width:100%;height:64px;margin:5px 0 2px;touch-action:pan-y}
+.wy-od svg path{fill:none;stroke:#9fb0d0;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.wy-od svg line{stroke:rgba(255,255,255,.1);stroke-width:1;vector-effect:non-scaling-stroke}.wy-od svg .x{stroke:rgba(255,255,255,.45)}
+.wy-od .m{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.wy-od .m div{padding:6px 8px;border-radius:9px;background:var(--well);font-size:12.5px;line-height:1.35;white-space:nowrap}
+.wy-od .m small{display:block;font-size:11.5px}
+.wy-od p{font-size:11.5px;line-height:1.5;color:#7f8a9e;margin:10px 0 0}
+.wy-was{margin-top:12px;padding:9px 11px;border-radius:10px;background:var(--well);font-size:12.5px;color:#b7c0d0}.wy-was b{color:var(--ink);font-weight:600}
 .wy-nx div{display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}
 .wy-nx div:first-of-type{border-top:0}
 .wy-nx span:last-child{white-space:nowrap;color:#98a2b5}
 .wy-fine{font-size:11.5px;line-height:1.5;color:#7f8a9e;margin:16px 2px 0;max-width:95ch}
 @media (max-width:1180px){.wy-strip{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:0 16px}.wy-strip::-webkit-scrollbar{display:none}.wy-strip button{flex:0 0 112px}
   .wy-grid{grid-template-columns:minmax(0,1fr) 330px}.wy-l{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:900px){.wy-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"c" "e" "l";gap:12px}.wy-e{position:static}.wy-l,.wy-l>div{gap:12px}.wy-ls{max-height:none}}
+@media (max-width:900px){.wy-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"c" "e" "l";gap:12px}.wy-e{position:static}.wy-l{gap:12px}.wy-l>div{display:contents}.wy-od{order:-1}.wy-ls{max-height:none}}
 @media (max-width:640px){.wy-in{padding:10px 12px 96px}.wy-strip{margin:0 -12px 10px;padding:0 12px}.wy-strip button{flex-basis:98px;padding:7px 9px}
   .wy-h{gap:8px 12px}.wy-h .big{font-size:27px}.wy-h h2{flex:1 1 100%}.wy-rg{margin:0;width:100%}.wy-rg button{flex:1;text-align:center;min-height:36px}
   .wy-cats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px 10px;padding:0 12px}.wy-cats::-webkit-scrollbar{display:none}.wy-cats button{min-height:36px}
@@ -117,7 +132,7 @@ const RANGES = [['1m', '1M', 31], ['3m', '3M', 92], ['1y', '1Y', 366], ['3y', '3
 const RNAME = { '1m': 'last month', '3m': 'last 3 months', '1y': 'last 12 months', '3y': 'last 3 years', '5y': 'last 5 years' };
 const KINDS = [['fed', 'Fed decision', e => e.k === 'fed'], ['cpi', 'Inflation report', e => e.k === 'cpi'], ['jobs', 'Jobs report', e => e.k === 'jobs']];
 
-const W = { id: 'btc', range: '1y', cat: 'all', sel: null, list: 'big', data: null, A: {}, at: 0, box: null, shown: false, busy: false, err: '' };
+const W = { id: 'btc', range: '1y', cat: 'all', sel: null, list: 'big', data: null, A: {}, at: 0, box: null, shown: false, busy: false, err: '', bad: 0, toOdds: false };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const zh = window.PB_LANG === 'zh';
@@ -141,16 +156,21 @@ const inIt = t => { const h = (t - Date.now()) / 36e5; return h < 1 ? 'within th
 async function load(force) {
   if (W.busy || (!force && W.data && Date.now() - W.at < 290_000)) return;
   W.busy = true;
+  clearTimeout(W.again);
   try {
     const r = await fetch('/api/charts');
     const j = await r.json();
     if (!j || !j.ok) throw new Error((j && j.error) || 'http ' + r.status);
     const first = !W.data;
-    W.data = j; W.at = Date.now(); W.err = '';
+    W.data = j; W.at = Date.now(); W.err = ''; W.bad = 0;
     W.A = Object.fromEntries(j.assets.map(a => [a.id, unpack(a)]));
     if (!W.A[W.id]) W.id = j.assets[0].id;
     if (first) begin();
-  } catch (e) { W.err = String((e && e.message) || e); }
+  } catch (e) {
+    W.err = String((e && e.message) || e);
+    /* one answer in many fails, and the next is usually fine: ask again soon, then less often */
+    if (!W.data && W.bad < 4) W.again = setTimeout(() => { if (W.shown) load(); }, [1500, 4000, 10_000, 20_000][W.bad++]);
+  }
   W.busy = false;
   if (W.shown) { render(); if (typeof window.stats === 'function') window.stats(); }
 }
@@ -201,7 +221,7 @@ function url() {
 function render() {
   if (!W.box) return;
   if (!W.data) {
-    W.box.innerHTML = `<div class="wy"><div class="wy-load">${W.err ? 'The charts could not load. <br>They are asked for again in a minute.' : 'Loading the charts…'}</div></div>`;
+    W.box.innerHTML = `<div class="wy"><div class="wy-load">${W.err && W.bad > 1 ? 'The charts could not load. <br>They are asked for again in a moment.' : 'Loading the charts…'}</div></div>`;
     return;
   }
   const old = W.box.querySelector('.wy'), top = old ? old.scrollTop : 0;
@@ -220,7 +240,7 @@ function render() {
   </section><aside class="wy-e" id="wyEv"></aside><section class="wy-l"><div>
     <div class="wy-pn"><div class="seg" role="group"><button data-l="big" class="${W.list === 'big' ? 'on' : ''}">Biggest days</button><button data-l="all" class="${W.list === 'all' ? 'on' : ''}">All events</button></div>
       <div class="wy-ls">${W.list === 'big' ? bigRows(a, i0) : allRows(a, i0)}</div></div></div><div>
-    ${usualBox(a)}
+    ${oddsBox()}${usualBox(a)}
     <div class="wy-pn wy-nx"><h4>Coming up</h4>${W.data.next.map(n => `<div><span>${esc(n.n)}</span><span title="${esc(new Date(n.t).toLocaleString(LOC))}">${esc(date(n.d, { day: 'numeric', month: 'short' }))} · ${esc(inIt(n.t))}</span></div>`).join('')}</div></div>
   </section></div>
   <p class="wy-fine"><span>What happened and what the price did, side by side: that is not proof that one caused the other.</span> <span>Daily closing prices from Yahoo Finance, a little delayed.</span> ${W.data.stale ? `<span>Last read ${esc(new Date(W.data.at).toLocaleString(LOC))}.</span> ` : ''}<span>Rates, inflation and jobs come from the Fed and the US statistics office, results from company filings, the rest from the news linked on each event.</span> ${a.by ? `<span>This is a futures price: on the days its contract changes over, the move shown is ${esc(a.by)}’s.</span> ` : ''}<span>Not financial advice.</span></p>
@@ -233,6 +253,31 @@ function render() {
   plot(); card();
   /* last: the event card above fills in only now, and would push the page down */
   root.scrollTop = top;
+  if (W.toOdds) { W.toOdds = false; const o = root.querySelector('.wy-od'); if (o) root.scrollTop = Math.max(0, o.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 14); }
+}
+
+/* what traders expect of the next Fed meeting (src/odds.mjs): a price people
+   pay, turned into a chance. Worked out, never guessed; no prices, no box. */
+const stepName = s => (!s ? 'No change' : (s > 0 ? 'Raise by ' : 'Cut by ') + Math.abs(s) * .25);
+const chance = p => (p > .99 ? 'over 99%' : p < .01 ? 'under 1%' : Math.round(p * 100) + '%');
+function oddsBox() {
+  const o = W.data.odds; if (!o || o.t <= Date.now()) return '';
+  const h = o.h || [], n = h.length;
+  return `<div class="wy-pn wy-od"><h4>What traders expect from the Fed</h4><small><span>${esc(date(o.meet, { day: 'numeric', month: 'long' }))}</span> · <span>${esc(inIt(o.t))}</span></small>
+    ${o.odds.map(x => `<div class="r"><span>${esc(stepName(x.s))}</span><i style="width:${(x.p * 100).toFixed(1)}%"></i><b>${esc(chance(x.p))}</b></div>`).join('')}
+    ${n > 9 ? `<div class="t"><span>${esc(stepName(o.odds[0].s))}</span><span id="wyOdT"><span>${esc(date(h[0][0], { day: 'numeric', month: 'short' }))}</span> <b>${esc(chance(h[0][1]))}</b></span></div>
+    <svg id="wyOd" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="${esc(stepName(o.odds[0].s) + ': ' + chance(h[0][1]) + ' on ' + date(h[0][0]) + ', ' + chance(h[n - 1][1]) + ' on ' + date(h[n - 1][0]))}"><line x1="0" x2="100" y1="1" y2="1"/><line x1="0" x2="100" y1="50" y2="50"/><line x1="0" x2="100" y1="99" y2="99"/><path d="${h.map(([d, p], i) => (i ? 'L' : 'M') + odX(i).toFixed(2) + ' ' + (99 - p * 98).toFixed(2)).join('')}"/><line class="x" id="wyOdX" x1="-9" x2="-9" y1="0" y2="100"/></svg>` : ''}
+    ${o.path.length > 1 ? `<div class="t"><span>The rate they expect after each meeting</span><span>now <b>${o.rate.toFixed(2)}%</b></span></div><div class="m">${o.path.slice(0, 8).map(([d, r]) => `<div title="${esc(date(d))}"><small>${esc(date(d, { month: 'short', ...(d.slice(0, 4) !== o.meet.slice(0, 4) ? { year: '2-digit' } : {}) }))}</small>${r.toFixed(2)}%</div>`).join('')}</div>` : ''}
+    <p><span>Worked out from the price of US interest-rate futures: what traders pay for, not our forecast.</span>${o.second != null ? ` <span>A small prediction market on Hyperliquid says ${esc(chance(o.second))}.</span>` : ''}</p></div>`;
+}
+/* a day's place on the little line, by date: some days have no price */
+const odX = i => { const h = W.data.odds.h, t = d => Date.parse(d + 'T00:00:00Z'), a = t(h[0][0]), b = t(h[h.length - 1][0]); return (t(h[i][0]) - a) / (b - a || 1) * 100; };
+function odTip(ev) {
+  const s = ev && ev.target.closest && ev.target.closest('#wyOd'), t = document.getElementById('wyOdT'), x = document.getElementById('wyOdX'); if (!t || !x || !W.data.odds) return;
+  const h = W.data.odds.h; let k = 0;
+  if (s) { const b = s.getBoundingClientRect(), q = (ev.clientX - b.left) / b.width * 100; h.forEach((_, i) => { if (Math.abs(odX(i) - q) < Math.abs(odX(k) - q)) k = i; }); }
+  x.setAttribute('x1', s ? odX(k) : -9); x.setAttribute('x2', s ? odX(k) : -9);
+  const d = esc(date(h[k][0], { day: 'numeric', month: 'short' })) , p = esc(chance(h[k][1])), html = `<span>${d}</span> <b>${p}</b>`; if (t.innerHTML !== html) t.innerHTML = html;
 }
 
 /* the line in neutral ink: colour is kept for which way an event's day went */
@@ -319,10 +364,16 @@ function card() {
     <h3>${e.bar ? (here.ev.length || here.prev.length ? 'What is on record' : 'No event on record for this day') : esc(e.t)}</h3><p>${e.bar ? (here.ev.length || here.prev.length ? '' : 'The price moved and we found no dated news that stands out. Not every move has one.') : esc(e.x)}</p>
     ${r ? `<div class="wy-mv"><div><b class="${cls(r.mv, a)}">${esc(move(a, r.mv))}</b><small>${r.now ? esc(a.sym) + ' so far today' : later ? esc(a.sym) + ' on ' + esc(date(r.d, { day: 'numeric', month: 'short' })) : esc(a.sym) + ' that day'}</small></div>${r.week != null ? `<div><b class="${cls(r.week, a)}">${esc(move(a, r.week))}</b><small>a week later</small></div>` : ''}</div>` : `<div class="wy-mv"><div><small>${esc(a.name)} has no price for that day</small></div></div>`}
     ${more.length || (here.prev.length && e.bar) ? `<div class="wy-sub">${e.bar ? 'That day' : 'Also that day'}</div><div class="wy-ls" style="margin-bottom:0">${[...more, ...(e.bar ? here.prev : [])].slice(0, 4).map(x => `<button data-e="${esc(x.id)}"><span class="n">${esc(x.t)}</span></button>`).join('')}</div>` : ''}
+    ${wasBox(e)}
     <div class="wy-act">${e.u ? `<a href="${esc(e.u)}" target="_blank" rel="noopener nofollow">Read more: <span class="nm">${esc(host(e.u))}</span></a>` : ''}<button data-share="x">${ic('x')}Post on X</button><button data-share="copy">${ic('copy')}Copy link</button></div>
     <div class="wy-sub">How each one moved</div>
     <div class="wy-all">${all.map(o => `<button data-a="${o.x.id}" data-stay="1" class="${o.x.id === W.id ? 'on' : ''}"><b>${esc(o.x.sym)}</b><em>${o.x.pts || Math.abs(o.r.mv) < .05 ? '' : `<i class="${o.r.mv > 0 ? 'u' : 'n'}" style="width:${(Math.abs(o.r.mv) / max * 49).toFixed(1)}%"></i>`}</em><span class="${cls(o.r.mv, o.x)}">${esc(move(o.x, o.r.mv))}</span></button>`).join('')}</div>
   </div>`;
+}
+/* the last Fed decision beside what traders had given it a day or two before */
+function wasBox(e) {
+  const w = W.data.odds && W.data.odds.was; if (!w || e.k !== 'fed' || e.d !== w.d) return '';
+  return `<div class="wy-was"><span>Traders’ odds on ${esc(date(w.on, { day: 'numeric', month: 'short' }))}:</span> ${w.odds.map(x => `<span>${esc(stepName(x.s))}</span> <b>${esc(chance(x.p))}</b>`).join(' · ')}</div>`;
 }
 /* the events the arrows walk: this chart's, in the chosen kind, big ones first class */
 function order(a) {
@@ -372,6 +423,7 @@ function wire(box) {
     if (best) { go(best.e); tip(best.j); } else tip(i);
   });
   box.addEventListener('pointermove', ev => {
+    odTip(ev);
     if (ev.pointerType === 'touch') return;
     const pin = ev.target.closest('.wy-pin'), p = ev.target.closest('#wyPlot');
     if (!p) { tip(null); return; }
@@ -399,7 +451,7 @@ function share(how, b) {
 }
 
 window.WhyCharts = {
-  open(q) { if (q.asset) W.id = q.asset; if (q.e) W.want = q.e; if (W.data) { begin(); render(); } },
+  open(q) { if (q.asset) W.id = q.asset; if (q.e) W.want = q.e; if (q.odds) W.toOdds = true; if (W.data) { begin(); render(); } },
   show(box) {
     W.shown = true;
     if (W.box !== box) {
