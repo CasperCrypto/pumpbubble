@@ -279,7 +279,10 @@ export class SolWatch {
     if (b.op === 'uses') out = { ok: true, day: (this.st.blk && this.st.blk.day) || 0, by: (this.st.blk && this.st.blk.by) || {} };     // blocks read today, coin by coin
     if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err, step: (await this.state.storage.get('step')) || null };
     if (b.op === 'track') { this.fresh = true; if (this.wal) { this.wal.at = 0; await this.save(true); } }     // stored: it may sleep before the next look
-    if (solPolling(this.env)) await rearm(this.state);
+    if (solPolling(this.env)) {
+      const ra = await rearm(this.state);
+      if (b.op === 'diag') { out.rearm = { ...ra, now: Date.now() }; try { out.rearm.set = await this.state.storage.getAlarm(); } catch (e) { out.rearm.set = String(e && e.message || e).slice(0, 120); } }
+    }
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
   }
   /* SOL in dollars for the alert: the site's own saved price while it is
