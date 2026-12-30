@@ -838,7 +838,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #shareTen{right:8px;bottom:8px;width:46px;height:46px;padding:0 0 2px;border-radius:15px;justify-content:center;font-size:0;gap:0}
   #shareTen .ic{width:19px;height:19px}
   /* the arena bar owns the bottom of Tap wars; the dock steps aside */
-  #stage:has(#tapbar.on) #dock{display:none}
+  /* on Charts it had nothing to set and sat on the event's headline */
+  #stage:has(#tapbar.on) #dock,#stage:has(#whView:not([hidden])) #dock{display:none}
   /* the tab row scrolls sideways: say so with a fade at its right edge */
   #chips{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);
     mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);scroll-padding-inline:24px}

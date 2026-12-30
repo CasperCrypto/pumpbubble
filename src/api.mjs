@@ -3759,7 +3759,9 @@ export async function handle(req, ctx) {
         const ar = await arenaState(ctx);
         const open = Math.max(0, Math.min(TAP_AD_SLOTS, 4 - ads.length));
         for (const r of ((ar && ar.ad) || []).slice(0, open)) {
-          ads.push({ title: r.sym, sub: fmtTaps(r.taps) + ' taps · won free', img: r.img || '', url: tapUrl(r), tap: true });
+          /* the crown is the last round's, and taps start again at zero: "0 taps · won free" said nothing */
+          const crown = ar.round && ar.round.crown && ar.round.crown.key === (r.mint || r.addr || r.key);
+          ads.push({ title: r.sym, sub: crown ? 'won the last round' : r.taps > 0 ? fmtTaps(r.taps) + ' taps · won free' : 'won free', img: r.img || '', url: tapUrl(r), tap: true });
         }
       } catch { /* the rail without them */ }
       /* The site's own token rides along: the header strip that names the
