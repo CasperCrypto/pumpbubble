@@ -121,6 +121,28 @@ await poll(); await poll();
 const before = rpc; clock = Math.max(clock, alarmAt) + 600_000; alarmAt = clock; await poll();
 ok('a long quiet stretch is one request a poll', rpc - before <= 1, rpc - before);
 
+console.log('\n  a look that dies on the way');
+{
+  /* 2026-12-30: after a day's storage requests ran out every restarted look
+     ended before its first save, so nothing set the one after it */
+  const diag = async () => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: '{"op":"diag"}' }))).json();
+  clock = Math.max(clock, alarmAt) + 4 * 3600_000; alarmAt = null;
+  const o = new SolWatch(state, env); o.followed = async () => { throw new Error('boom at https://node/SECRETKEY now'); };
+  await quiet(() => o.alarm());
+  const d = await diag();
+  ok('the next one is set all the same', alarmAt - clock === 60_000, alarmAt - clock);
+  ok('and the status names the step and the reason, never a link', /who the tracker follows/.test(d.step.err) && /boom/.test(d.step.err) && !/SECRETKEY/.test(JSON.stringify(d)), JSON.stringify(d.step));
+  /* cut off by the runtime: nothing after the cut runs at all */
+  alarmAt = null; const o2 = new SolWatch(state, env); let cut; o2.followed = () => new Promise(r => { cut = r; });
+  o2.alarm(); await new Promise(r => setTimeout(r, 20));
+  ok('cut off half way: set before it began, and the step is on record', alarmAt - clock === 60_000 && /who the tracker follows/.test((await diag()).step.step), alarmAt);
+  const n = sent.length; await poll(); const w = await poll();
+  ok('and it reads again', (await diag()).okAt === clock && w <= 20 && sent.length === n, w);
+  const puts = []; const was = state.storage.put; state.storage.put = async (k, v) => { puts.push(k); return was(k, v); };
+  await poll(); state.storage.put = was;
+  ok('a healthy look writes no steps', !puts.includes('step'), puts.join());
+}
+
 console.log('\n  the operator\'s own link');
 {
   const ask = async b => (await new SolWatch(state, env).fetch(new Request('https://sol/', { method: 'POST', body: JSON.stringify(b) }))).json();

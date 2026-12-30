@@ -3536,7 +3536,7 @@ export async function handle(req, ctx) {
       const ask = async (fn, ...a) => { try { return fn ? await fn(...a) : null; } catch (e) { return { ok: false, error: String(e && e.message || e).slice(0, 160) }; } };
       const pick = d => d && { alarmInS: d.alarmInS, writeErr: d.writeErr || '', error: d.error || '',
         lastOkS: d.okAt ? Math.round((Date.now() - d.okAt) / 1000) : d.lastOk ? Math.round((Date.now() - d.lastOk) / 1000) : null,
-        ticks: d.ticks ?? d.polls ?? null, lastError: String(d.lastError || d.err || '').slice(0, 120) };
+        ticks: d.ticks ?? d.polls ?? null, lastError: String(d.lastError || d.err || '').slice(0, 120), ...(d.step ? { step: d.step } : {}) };
       const [sol, callers, insiders, liq] = await Promise.all([
         ask(ctx.sol, 'diag'), ask(ctx.callers, 'diag'), ask(ctx.insiders, 'diag'), ask(ctx.liq, 'diag'),
       ]);

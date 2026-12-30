@@ -277,7 +277,7 @@ export class SolWatch {
     if (b.op === 'status') out = { ok: true, ...this.stat, eps: this.eps.report(), own: this.own ? solHost(this.own) : '', backoffMs: this.back };
     if (b.op === 'setRpc') out = await this.setRpc(b.url);
     if (b.op === 'uses') out = { ok: true, day: (this.st.blk && this.st.blk.day) || 0, by: (this.st.blk && this.st.blk.by) || {} };     // blocks read today, coin by coin
-    if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err };
+    if (b.op === 'diag') out = { ok: true, ...(await doDiag(this.state)), polls: this.stat.polls, okAt: this.stat.okAt, err: this.stat.err, step: (await this.state.storage.get('step')) || null };
     if (b.op === 'track') { this.fresh = true; if (this.wal) { this.wal.at = 0; await this.save(true); } }     // stored: it may sleep before the next look
     if (solPolling(this.env)) await rearm(this.state);
     return new Response(JSON.stringify(out), { headers: { 'content-type': 'application/json' } });
@@ -306,22 +306,48 @@ export class SolWatch {
     this.stat.wallets = this.wal.list.length;
     return this.wal.list;
   }
+  /* The next look is only set at the end of this one, so a look that dies on the
+     way is the last. After the storage outage of 2026-12-29 every restart ended
+     like that: nothing read, nothing saved, no reason given, and no buy alert in
+     any group. So while nothing has been read for two minutes a look first sets
+     the one after it, and writes down each step as it reaches it: a look that
+     was cut off names the step it was cut off in. */
   async alarm() {
+    try { await this.load(); this.late = Date.now() - this.stat.okAt > 120_000; }
+    catch (e) { console.log(JSON.stringify({ ev: 'sol-load-error', err: String(e && e.message || e).slice(0, 200) })); this.late = true; }
+    if (this.late) await this.state.storage.setAlarm(Date.now() + 60_000).catch(() => {});
+    try { await this.look(); }
+    catch (e) {
+      const err = ((this.step || 'start') + ': ' + String(e && e.stack || e)).replace(/https?:\/\/[^\s)]+/g, 'link').slice(0, 300);     // a data link carries its key
+      console.log(JSON.stringify({ ev: 'sol-alarm-error', err }));
+      await this.state.storage.put('step', { at: Date.now(), step: this.step || 'start', err }).catch(() => {});
+      await this.state.storage.setAlarm(Date.now() + 60_000);
+    }
+  }
+  async at(step) {
+    this.step = step;
+    if (this.late) await this.state.storage.put('step', { at: Date.now(), step, tokens: this.stat.tokens, wallets: this.stat.wallets || 0 }).catch(() => {});
+  }
+  async look() {
     await this.load();
     if (!solPolling(this.env) || !this.env.TG_BOT_TOKEN) return;
     const env = { ...this.env, IMG_SECRET: await imgSecret(this.env) };
     const store = makeStore(env);
+    await this.at('reading which coins the groups follow');
     const tr = await solTracked(store, this.fresh);
-    const list = tr.list, wallets = await this.followed(store, Date.now());
-    this.fresh = false;
+    const list = tr.list;
     this.stat.tokens = list.length;
+    await this.at('reading who the tracker follows');
+    const wallets = await this.followed(store, Date.now());
+    this.fresh = false;
     this.stat.listAt = Date.now();
     /* a failed read is not "nobody follows anything": try again in half a
        minute rather than sleeping until the cron's next tick */
     if (tr.failed) { this.stat.err = 'could not read the followed tokens'; this.stat.errAt = Date.now(); await this.state.storage.setAlarm(Date.now() + 30_000); return; }
-    if (!list.length && !wallets.length) return;        // nobody follows anything: no next alarm until /setup, /track or the cron
+    if (!list.length && !wallets.length) { await this.at('nobody follows anything'); return; }        // nobody follows anything: no next alarm until /setup, /track or the cron
     const now = Date.now();
     try {
+      await this.at('asking Solana');
       const r = await solPoll(list, this.st, this.eps, { now, seen: this.seen, retry: this.retry, wallets });
       this.st = r.st; this.retry = r.again;
       if (r.failed && !r.txs.length) throw r.failed;
@@ -330,7 +356,8 @@ export class SolWatch {
       if (r.diag.accounts > r.diag.unread || r.diag.rows.length || Object.values(this.st.wb || {}).some(x => x.at >= Math.floor(now / 1000))) { this.stat.rpc = r.rpc; this.stat.okAt = Date.now(); }
       this.stat.last = r.diag; this.stat.cursors = Object.keys(this.st.bal || {}).length;
       if (r.diag && r.diag.warn) { this.stat.warn = r.diag.warn; this.stat.warnAt = Date.now(); }
-      const wasFailing = this.errs > 0;
+      const wasFailing = this.errs > 0 || this.late;
+      await this.at('telling the groups');
       this.back = 0; this.errs = 0;
       for (const tx of r.txs) {
         const sig = tx && tx.transaction && tx.transaction.signatures && tx.transaction.signatures[0];
@@ -378,6 +405,7 @@ export class SolWatch {
       this.back = Math.min(this.errs >= 3 ? (this.eps.busy() ? 45_000 : 180_000) : 30_000, SOL_EVERY * 2 ** Math.min(this.errs, 6));
       await this.save(true).catch(() => {});
     }
+    await this.at('done');
     const every = solPace(this.st.cu, { blocks: !!this.eps.byBlocks(), quiet: now - this.movedAt > SOL_QUIET, behind: !this.errs && !!this.stat.last && this.stat.last.blocksLeft > 0 });
     await this.state.storage.setAlarm(Date.now() + (this.back || every));
   }
