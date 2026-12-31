@@ -128,7 +128,7 @@ import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
 import { resolveReferral, statement, getAffiliate, isCode } from './affiliates.mjs';
 import { revenueReport, launchFunnel } from './revenue.mjs';
-import { shouldCount, record, dueForFlush, flush as flushStats, summary as statsSummary } from './stats.mjs';
+import { shouldCount, record, recordTabs, dueForFlush, flush as flushStats, summary as statsSummary } from './stats.mjs';
 import { board, priceFor, standing, countClick, bidsAsBoostSpend,
          FLOOR_SOL, INCREMENT_SOL } from './bids.mjs';
 import {
@@ -2030,8 +2030,16 @@ export async function handle(req, ctx) {
     /* Public on purpose. Nobody bids for attention without evidence the
        attention exists, so the traffic number is part of the pitch — the same
        reason outbid.lol puts its visitor count on its own board. */
+    /* which tabs a visit opened, sent once as the page is left */
+    if (path === '/api/seen' && req.method === 'POST') {
+      const sfs = req.headers.get('sec-fetch-site');
+      if ((!sfs || sfs === 'same-origin') && !rateLimit(req, 'seen', 20, 60_000) && ctx.store?.available && recordTabs(url.searchParams.get('t')) && dueForFlush()) {
+        const p = flushStats(ctx.store); if (ctx.waitUntil) ctx.waitUntil(p); else await p;
+      }
+      return new Response(null, { status: 204 });
+    }
     if (path === '/api/stats') {
-      const s = await statsSummary(ctx.store, 7);
+      const { tabs, ...s } = await statsSummary(ctx.store, 7);   // the tabs are the console's
       return json({ ok: true, ...s }, 200, { 'cache-control': 'public, max-age=60' });
     }
 
@@ -2961,6 +2969,7 @@ export async function handle(req, ctx) {
               visitorsToday: (st.today && st.today.visitors) || 0,
               views7d: days.reduce((a, d) => a + (d.views || 0), 0),
               visitors7d: days.reduce((a, d) => a + (d.visitors || 0), 0),
+              tabs: (st && st.tabs) || [],
             };
           } catch { /* stats are a nice-to-have, not a reason to fail */ }
 

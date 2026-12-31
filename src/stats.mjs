@@ -28,7 +28,7 @@ const DAY = () => new Date().toISOString().slice(0, 10);
    counts that get merged into KV on flush — additive for views, set-union for
    visitors, which is why both stay correct across isolates. */
 let buf = null;
-const fresh = () => ({ day: DAY(), views: 0, paths: {}, refs: {}, seen: new Set() });
+const fresh = () => ({ day: DAY(), views: 0, paths: {}, refs: {}, tabs: {}, seen: new Set() });
 const bufFor = () => {
   if (!buf || buf.day !== DAY()) buf = fresh();
   return buf;
@@ -86,8 +86,19 @@ export async function record(req, path, salt, from = null) {
   }
 }
 
+/* Which tabs people chose on a visit (2026-12-31): the page says it once, as it
+   is left (`/api/seen?t=perps,charts`). The first tab a visit lands on is not in
+   it, or every count would only say what the default is. */
+export function recordTabs(list) {
+  const b = bufFor();
+  const t = [...new Set(String(list || '').split(','))].filter(x => /^[a-z]{2,12}$/.test(x)).slice(0, 30);
+  for (const x of t) if (b.tabs[x] || Object.keys(b.tabs).length < 60) b.tabs[x] = (b.tabs[x] || 0) + 1;
+  return t.length;
+}
+
+const something = b => !!b && (b.views > 0 || Object.keys(b.tabs).length > 0);
 export function dueForFlush() {
-  return Date.now() - lastFlush > FLUSH_EVERY && buf && buf.views > 0;
+  return Date.now() - lastFlush > FLUSH_EVERY && something(buf);
 }
 
 /* Views add; visitors union, which is what makes the daily number right rather
@@ -96,9 +107,10 @@ export function mergeStats(prev, total, add, max = MAX_SEEN) {
   const p = prev || { views: 0, paths: {}, refs: {}, seen: [] };
   const seen = new Set(p.seen || []);
   for (const h of add.seen || []) if (seen.size < max) seen.add(String(h));
-  const day = { day: add.day, views: (p.views || 0) + add.views, paths: { ...p.paths }, refs: { ...p.refs }, seen: [...seen] };
+  const day = { day: add.day, views: (p.views || 0) + add.views, paths: { ...p.paths }, refs: { ...p.refs }, tabs: { ...p.tabs }, seen: [...seen] };
   for (const [k, v] of Object.entries(add.paths || {})) day.paths[k] = (day.paths[k] || 0) + v;
   for (const [k, v] of Object.entries(add.refs || {})) if (day.refs[k] || Object.keys(day.refs).length < 200) day.refs[k] = (day.refs[k] || 0) + v;
+  for (const [k, v] of Object.entries(add.tabs || {})) if (day.tabs[k] || Object.keys(day.tabs).length < 60) day.tabs[k] = (day.tabs[k] || 0) + v;
   /* A running total, so "since launch" survives the daily records expiring. */
   const t = { ...(total || { views: 0, since: add.day }) };
   t.views = (t.views || 0) + add.views;
@@ -110,10 +122,10 @@ export function mergeStats(prev, total, add, max = MAX_SEEN) {
 /* This isolate's partial counts, into the shared record. */
 export async function flush(store) {
   const b = buf;
-  if (!b || !b.views) return null;
+  if (!something(b)) return null;
   buf = fresh();
   lastFlush = Date.now();
-  const dayKey = 'stats:' + b.day, add = { day: b.day, views: b.views, paths: b.paths, refs: b.refs, seen: [...b.seen] };
+  const dayKey = 'stats:' + b.day, add = { day: b.day, views: b.views, paths: b.paths, refs: b.refs, tabs: b.tabs, seen: [...b.seen] };
   try {
     if (store.count) return await store.count(dayKey, add, MAX_SEEN);
     const next = mergeStats(await store.get(dayKey), await store.get('stats:total'), add);
@@ -128,7 +140,7 @@ export async function flush(store) {
 /* What the public endpoint and the pages show. */
 export async function summary(store, days = 7) {
   const today = DAY();
-  const out = { today: { views: 0, visitors: 0 }, days: [], top: [], refs: [], total: 0, since: today, map: '', perDay: null };
+  const out = { today: { views: 0, visitors: 0 }, days: [], top: [], refs: [], tabs: [], total: 0, since: today, map: '', perDay: null };
 
   try {
     const dayOf = i => new Date(Date.now() - i * 86400000).toISOString().slice(0, 10);
@@ -136,7 +148,7 @@ export async function summary(store, days = 7) {
     const total = await store.get('stats:total');
     if (total) { out.total = total.views || 0; out.since = total.since || today; out.map = total.map || ''; }
 
-    const refs = {};
+    const refs = {}, tabs = {};
     for (let i = 0; i < days; i++) {
       const d = dayOf(i);
       const rec = await store.get('stats:' + d);
@@ -150,7 +162,9 @@ export async function summary(store, days = 7) {
           .map(([path, n]) => ({ path, views: n }));
       }
       for (const [h, n] of Object.entries(rec?.refs || {})) refs[h] = (refs[h] || 0) + n;
+      for (const [t, n] of Object.entries(rec?.tabs || {})) tabs[t] = (tabs[t] || 0) + n;
     }
+    out.tabs = Object.entries(tabs).sort((a, b) => b[1] - a[1]).map(([tab, n]) => ({ tab, n }));
     out.refs = Object.entries(refs).sort((a, b) => b[1] - a[1]).slice(0, 12)
       .map(([host, n]) => ({ host, views: n }));
     /* visitors a day, over whole days counted in full: the figure a buyer is shown */

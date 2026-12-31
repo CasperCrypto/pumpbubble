@@ -411,42 +411,48 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   100 bubbles × 64 verts × ≤7 neighbours is the current budget. `step()` measures ~0.4ms;
   `draw()` is the expensive half and is the first place to look if frames drop.
 - Test both viewports before calling something done: 1440×900 and 390×844.
-- **The phone's controls live in a dock over the map** (2026-11-22, `phoneDock()` in index.html).
-  The tab row stays one swipeable row, but everything after it — timeframe, Mcap/Gain/Vol,
-  Filters, Swap, Market overview, Partners, Launch, Free buy bot, the "N unbacked hidden" count —
-  sat ~1,500px to the right where no phone user found it. Below 820px `#tf` and the View button
-  (`#openSheet`) move into `#dock` (bottom-left of the stage), `#sz` and the links into the View
-  sheet, and Share top 10 becomes a round button; above 820px they move back. Nodes are moved,
-  never copied, so one set of listeners serves both. No second toolbar row (that was reverted for
-  the room it took from the map). The selected tab scrolls into view (`showActiveTab`) and the row
-  fades at its right edge, so a phone can tell it scrolls. The dock steps aside for the Tap wars bar.
-- **A computer has one row over the map** (2026-12-31, asked as "tidy the top rows"; it was four at 1280, and the map now starts at
-  160px instead of 302). The five groups are names in the top bar (`#groups`, `topNav()`): a click goes to the group's last tab,
-  pointing opens a menu with a line per tab (`TAB_DESC`). The row under it holds the open group's tabs at the left and what sets
-  the map at the right (timeframe, size, Filters, each hidden where it changes nothing); the site's links are in **More**, and the
-  "unbacked hidden" note sits in the map's corner. `#mode` is still the only list of tabs, and its lit one decides everything, so a
-  new tab needs nothing here. The ad strip sits under the tabs (`order`), touching the map: between a group's name and its tabs it
-  cut them apart. Under 1200px the groups take a line of their own; the header's three figures come back at 1340 / 1440 / 1560.
-  The phone is untouched. Check 1024, 1200, 1280 and 1440 after adding a tab or a link.
-- **The tabs are five groups** (2026-12-06, asked as "more order in tabs — so many, similar
-  categories — but easy access"): Markets (pump.fun, Crypto, Stocks, Base, Robinhood, Compute,
-  Cards) · Discover (Trending, Signals, Fresh, Tap wars) · Smart money (Traders, Calls, Insiders) ·
-  Perps & macro (Perps, Liquidations, ETF flows, Calendar) · Money flows (Chains, Launchpads,
-  Prediction, Casinos). Each group is its own `.seg.tgrp` pill inside `#mode`, its name in small
-  capitals at the front (`.tgl`); every tab is still one tap. A computer shows one group at a time (above); the
-  phone keeps its one swipeable row, with a grid button (`#allTabs`, sticky at the row's left)
-  that opens **All tabs** (`#tabSheet`, `openTabs()`): every tab by group with a line each from
-  `TAB_DESC`, built from `#mode` when opened, so a new tab appears there by itself — give it a
-  `TAB_DESC` line. `wire()` clears `on` across the whole control, not the button's siblings,
-  because the tabs no longer share a parent. Markets lead because pump.fun is the default.
+- **Six groups, one question each, and every view is a tab** (2026-12-31, asked as "analyse and organize tabs … group or merge or
+  move … easy to navigate"). Before: a phone's row held all 22 tabs, 2,660px, seven screens of swiping; two "Big funds" and two
+  kinds of "traders" stood in different places; the world map was two switches deep; Research was a second menu under the first.
+
+  | group | the question | tabs |
+  |---|---|---|
+  | Markets | what is up and down | pump.fun, Crypto, Stocks, Base, Robinhood, Compute, (Cards) |
+  | Discover | what is hot and new | Trending, Fresh, Signals, Tap wars |
+  | Smart money | who is buying | Memecoin traders, Perp traders, Calls & KOLs, Insiders, Big funds |
+  | Perps | where the leverage is | All perps, Funding, Liquidations |
+  | Research | why markets move | Charts, Calendar, Big tech, Energy, World map, Startups, Reports |
+  | Money flows | where money goes | ETF flows, Chains, Launchpads, Prediction, Casinos |
+
+  A new tab goes where its question is answered, not beside what it shares code with. `#mode` is the one list of tabs; its lit button
+  decides everything (`topNav()` reads it). A new tab needs a button there, a `TAB_DESC` line, a name in the console (`TAB_NAME`),
+  Chinese, and, if its mode is a view of another tab, a line in `TAB_OF`. **`goTab()` is the one way in**, for a click, a card's
+  button, the ad strip and the browser's Back: setting `S.mode` by hand left the old view lying over the map.
+- **The address names the open tab** (`tabUrl()`, `SRC_OF`), so a reload stays and Back goes to the tab before. Anything else that
+  writes the address uses `history.replaceState(history.state, …)`: with `null` it wipes what Back needs. Every link ever shared
+  still opens (`OK` in `applyDeepLink`; `scripts/page-refs.test.mjs` checks each name leads to a tab that exists).
+- **Big funds is two feeds under one name**: what they bet on (`S.mode='cot'`, Research's file) and the stocks they bought
+  (`S.mode='insiders'` with `S.insWho='funds'`, `fundsOn()`). `tabOf()` lights one tab for both.
+- **A computer has one row over the map**: group names in the top bar (`#groups`; a click goes to the group's last tab, pointing opens
+  its menu), the open group's tabs under them at the left, what sets the map at the right (timeframe, size, Filters, each hidden where
+  it changes nothing), the site's links in **More**, the "unbacked hidden" note in the map's corner. The ad strip sits under the tabs
+  (`order`), touching the map. Under 1200px the groups take a line of their own; the header's three figures come back at 1340 / 1440 /
+  1560. Check 1024, 1200, 1280 and 1440 after adding a tab or a link.
+- **A phone has the same bar at its bottom** (`phoneDock()` moves `#groups` under the map) and one row of the open group's tabs on
+  top. A tap opens the group where it was left; a tap on the lit one lists its tabs, a line each. It costs the map 43px over the old
+  row, and any tab is two taps away. The timeframe and the View button (`#openSheet`) float over the map in `#dock`; size and the
+  site's links are in the View sheet; Share top 10 is a round button. Nodes are moved, never copied, so one set of listeners serves
+  both layouts. The dock steps aside for the Tap wars bar and for views of their own.
+- **Which tabs people open is counted** (`/api/seen`, `recordTabs()`, console → Money): once a visit, the landing map not counted,
+  headless browsers neither. Read it before cutting or moving a tab again.
 - **The phone's sub-bar is two rows at most** (2026-12-06, asked as "make mobile great UI,
-  organize, easy access"). The view switch (`#smView`, `#inMode`, `#ppView`…) stays a full-width
+  organize, easy access"). The view switch (`#smView`, `#inMode`, `#fuView`…) stays a full-width
   segmented control; every second-level filter (a board, a sector, a side, a group) sits in a
   `.subrow` that is ONE sideways-scrolling row of compact pills on a phone and `display:contents`
   on a desktop, so the desktop layout is untouched. Insiders went from four full-width rows
   (~200px) to two. `syncSubrows()` hides a `.subrow` with nothing showing (`subbar()` wraps
   `subbar0()` to call it). The note under them is two lines, a tap shows the rest. The tab row's
-  pills are 40px on a phone, and a group's name in the row opens All tabs at that group.
+  pills are 40px on a phone.
   A table's summary (`.tsum`) folds to about four lines on a phone with a **More** button
   (`TSUM_OPEN`, one choice kept across the 15 s re-render); the dock's "prices N old · N unbacked
   hidden" note is hidden over tables, where it covered a row.
@@ -1253,13 +1259,13 @@ held; the other three were Robinhood Chain tokens that endpoint does not cover.
 - It is a token view: Boost, Buy and Chart all work. Share top 10 reads "N TRADERS" on each bubble.
 
 **One tab, two views, four boards — and the holdings are a table.** Traders and Smart money share
-the strip's 🧠 Smart money tab; `#subbar` switches between *What they hold* (`S.mode='smart'`) and
+the **Memecoin traders** tab (Smart money); `#subbar` switches between *What they hold* (`S.mode='smart'`) and
 *Top traders* (`'traders'`), and under *What they hold* the board tabs pick whose holdings count —
 All, Today's, This week's, This month's (sources `smart`, `smart-daily|weekly|monthly`,
 `smartMoney(periods)`). The board is its own control now, so the 1H/24H pills keep meaning the price
 move. The boards tell different stories on the same afternoon: all boards ZCAT ×16, today's traders
 goon ×7, this month's ZCAT ×12. `feedId()` is the one place tab state becomes a source id;
-`lightMode()` lights Smart money for either view; `?source=traders`, `traders-weekly`,
+`lightMode()` lights that tab for either view; `?source=traders`, `traders-weekly`,
 `smart-monthly` and the rest land on the right view and board.
 
 *What they hold* is drawn as a **table, not bubbles** — asked for directly, and right: "who holds
@@ -1775,8 +1781,8 @@ a bar per session, the funds (share, premium) and the day-by-day grid in US$ mil
 
 ## Perps (2026-12-06)
 
-`src/perps.mjs`, source `perps`, the **Perps** tab (bolt icon, after ETF flows): Hyperliquid's
-perpetual futures as bubbles, with a **Funding table** view (`S.mode='funding'`, same feed,
+`src/perps.mjs`, source `perps`, the **All perps** tab: Hyperliquid's
+perpetual futures as bubbles, with a **Funding** tab beside it (`S.mode='funding'`, same feed,
 `PERP_MODES`). Asked for as "Hyperliquid and perps is interesting, liquidations maps etc".
 `?source=perps|hyperliquid|funding|futures`, `&view=funding`. `scripts/perps.test.mjs`.
 
@@ -1803,7 +1809,7 @@ perpetual futures as bubbles, with a **Funding table** view (`S.mode='funding'`,
 ### The liquidation map (2026-12-06)
 
 `src/liqmap.mjs` (`LiqBook`, `liqView`), the `LiqDO` (`env.LIQ`, migration `v12-liq`),
-`/api/perps/liq?coin=BTC`, its own **Liquidations** tab in Perps & macro (`S.mode='liqmap'`,
+`/api/perps/liq?coin=BTC`, its own **Liquidations** tab in Perps (`S.mode='liqmap'`,
 `renderLiqMap`, state in `LQ`; it reads the Perps feed but lights its own tab — it was a third view
 under the Perps sub-bar for a day, and "why is it hidden there" was the verdict),
 `?source=liquidations&coin=ETH` (`source=perps&view=liquidations` still lands on it).
@@ -1885,7 +1891,7 @@ fomc|fed|macro|earnings`. `scripts/calendar.test.mjs`.
 
 `src/why.mjs`, `src/whyevents.mjs`, `src/whyauto.mjs` (generated by `scripts/why-auto.mjs --write`), `public/charts.js`,
 `public/js/whycalc.mjs` (the arithmetic, shared by page and server), `/api/charts`, `/why/<asset>` (pages.mjs), tab `charts`
-(first in Perps & macro). Asked for as "charts of stocks or crypto with time and announcements, events, decisions there, so we
+(first in Research). Asked for as "charts of stocks or crypto with time and announcements, events, decisions there, so we
 know why it goes up or down". `?source=charts&asset=nvda&e=<event id or day>`. `scripts/why.test.mjs`.
 
 - **Ten, not more**: Bitcoin, Ether, Solana, S&P 500, Nvidia, Anthropic, gold, oil, the dollar, the US 10-year rate — what the
@@ -1930,11 +1936,11 @@ tab. `scripts/odds.test.mjs`.
 
 ## Research: six views of public records (2026-12-31)
 
-`src/desk.mjs` (the `DeskDO`, `env.DESK`), `public/research.js`, `/api/research?view=`, tab `research` (second in Perps & macro).
+`src/desk.mjs` (the `DeskDO`, `env.DESK`), `public/research.js`, `/api/research?view=`, six tabs drawn by one file (`RS_VIEW` in index.html).
 Asked for as six answers to a list: *what big funds bet on, what the best traders hold, big tech ("what they do, buy, invest,
 acquire"), oil and energy, "y combinator, startups, whats new, trends", "big reports about the future, markets, industries"*. He said
-no to Telegram alerts and to a Today page. **One tab, not six**: there were 22, and Liquidations inside Perps had been called hidden, so
-the six views are six tiles always in sight (three by two on a phone). `?source=research&view=energy`, or `cot`, `best-traders`,
+no to Telegram alerts and to a Today page. For its first day it was one tab with six tiles, a second menu under the first; now Big funds
+and Perp traders stand in Smart money, the rest in the Research group. `?source=research&view=energy` still works, as do `cot`, `best-traders`,
 `bigtech`, `hormuz`, `yc`, `forecasts`. `scripts/research.test.mjs`.
 
 | view | read with | what it must not say |
@@ -1963,7 +1969,7 @@ the six views are six tiles always in sight (three by two on a phone). `?source=
 - **The clock**: a run asks for at most 46 things (`BUDGET`), every 10 minutes, or 2 while filings are waiting: ~450 object requests a day.
   A view is kept in the edge cache (`FRESH_S`) with the last good copy behind it. `/api/health/do` → `desk.jobs` has each one's last error.
 - `/api/insiders/person?key=funds:Nvidia` gives the stocks Nvidia, Alphabet and Amazon hold; the others do not file.
-- Leaving Charts or Research now takes `?source=` off the address, or a reload came back to them from another tab.
+- Leaving Charts or a Research view takes its own words off the address; `tabUrl()` writes the next tab's.
 
 ## Compute
 
@@ -2057,10 +2063,10 @@ hourly points, CORS open, `cache-control` five minutes, 60 requests a minute per
 same `gpuBoardCached` the map uses so a caller costs no upstream call. It exists so the Akash grant
 application (`docs/grants/akash.md`) can point at a live product.
 
-**The map view** (2026-10-18, moved into the tab 2026-10-19): Compute's sub-bar switches **Bubbles |
-Map** (`S.cpView`, `?source=compute&view=map`, `?source=map`); `/compute-map`, the page it was for one
+**The World map** (2026-10-18, in Compute from 2026-10-19, a tab in Research since 2026-12-31 with a button left in Compute's
+sub-bar: it shows power, mining and minerals as much as compute; `S.mode='worldmap'`, `?source=map`, `?source=compute&view=map`); `/compute-map`, the page it was for one
 day, redirects there — asked as "I don't want a new page, I want it in the Compute tab". The map is
-`public/compute-map.js`, loaded the first time Map is pressed, drawing into `#cmView` over the stage
+`public/compute-map.js`, loaded the first time it is opened, drawing into `#cmView` over the stage
 while the canvas and the bubble physics rest (`mapOn()`, like the tables). Data from
 `/api/compute/map` (`src/computemap.mjs`), outlines from `/world-110m.json`.
 

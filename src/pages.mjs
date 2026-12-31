@@ -487,12 +487,12 @@ ${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${
 - [Fed rate odds](${ORIGIN}/fed-odds): the odds for the Federal Reserve's next meeting and the rate traders expect after each one, worked out from US interest-rate futures.
 - [GPU rental prices](${ORIGIN}/gpu-prices): H100, A100, RTX PRO 6000, RTX 5090, RTX 4090 per hour on Akash's open market.
 - [Launch a token](${ORIGIN}/launch): launch a pump.fun token and get its own page, a Telegram group with the free buy bot already set up, its first X post and 101 free taps in Tap wars. Non-custodial; free apart from Solana's fees and the creator's own first buy.
-- [Compute map](${ORIGIN}/?source=compute&view=map): a world map of Akash's GPU providers (live), AWS / Google Cloud / Azure regions and AI megaprojects, shaded by electricity price in US dollars per kWh (industrial where published, wholesale otherwise) with each grid's carbon intensity; the cheapest GPU hour and the cheapest power.
+- [World map](${ORIGIN}/?source=map): a world map of Akash's GPU providers (live), AWS / Google Cloud / Azure regions and AI megaprojects, shaded by electricity price in US dollars per kWh (industrial where published, wholesale otherwise) with each grid's carbon intensity; the cheapest GPU hour and the cheapest power.
 - [Crypto market overview](${ORIGIN}/market): the top 250 coins with 1h to 1y changes.
 
 ## Live maps
 
-- [The map](${ORIGIN}/): tabs for Trending, Tap wars, Smart money, Calls (Live calls, Top callers, KOLs), Insiders, Compute, pump.fun, Crypto, Stocks, Robinhood, Base, Chains, Launchpads, Prediction, Casinos. Deep links: ?source=kols, ?source=callers, ?source=trending, ?source=robinhood, ?source=compute.
+- [The map](${ORIGIN}/): six groups of tabs. Markets (pump.fun, Crypto, Stocks, Base, Robinhood, Compute), Discover (Trending, Fresh, Signals, Tap wars), Smart money (Memecoin traders, Perp traders, Calls & KOLs, Insiders, Big funds), Perps (All perps, Funding, Liquidations), Research (Charts, Calendar, Big tech, Energy, World map, Startups, Reports), Money flows (ETF flows, Chains, Launchpads, Prediction, Casinos). Deep links: ?source=kols, ?source=best-traders, ?source=liquidations, ?source=charts, ?source=energy.
 
 ## Tools
 

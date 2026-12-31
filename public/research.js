@@ -1,7 +1,9 @@
-/* pumpbubble.fun — the Research tab: what big funds bet on, what the best
-   traders hold, what big tech spends and buys, energy, startups, and the big
-   reports with their hit rate. Loaded the first time the tab is opened; each
-   view is one read of /api/research?view=… (src/desk.mjs).
+/* pumpbubble.fun — six tabs drawn from public records: what big funds bet on
+   and what the best perp traders hold (Smart money), what big tech spends and
+   buys, energy, startups, and the big reports with their hit rate (Research).
+   Loaded the first time one of them is opened; the page's own tabs pick the
+   view (RS_VIEW in index.html), and each is one read of /api/research?view=…
+   (src/desk.mjs).
 
    What it may say: this is what they filed, this is what it cost, this is how
    far off they were. Never what will happen next, and never a figure nobody
@@ -22,13 +24,6 @@ const CSS = `
 .rs-in{max-width:1200px;margin:0 auto;padding:16px 16px 48px}
 .rs small,.rs .d{font-size:13px;color:#9aa5b8}
 .rs .up{color:#3fe09a}.rs .dn{color:#ff7088}
-.rs-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:24px}
-.rs-nav button{min-width:0;padding:10px 12px;border-radius:12px;background:var(--sheet);border:1px solid var(--line);transition:background .14s,border-color .14s}
-.rs-nav button:hover{background:var(--well)}
-.rs-nav button.on{background:var(--key2);border-color:#51617f}
-.rs-nav b{display:flex;align-items:center;gap:8px;white-space:nowrap}
-.rs-nav .ic{width:16px;height:16px;color:#aab3c4;flex:none}.rs-nav .on .ic{color:#fff}
-.rs-nav small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rs-h{display:flex;align-items:flex-start;gap:16px;margin-bottom:16px}
 .rs-h>div:first-child{flex:1 1 auto;min-width:0}
 .rs-h h2{font-size:24px;line-height:1.25;font-weight:600;margin:0;letter-spacing:-.01em;text-wrap:balance;max-width:42em}
@@ -170,11 +165,10 @@ a.rs-r:hover{background:var(--well)}
 .rs-rp+div .rs-b{margin-top:16px}
 .rs-tip{position:fixed;z-index:60;pointer-events:none;padding:7px 11px;border-radius:9px;background:rgba(9,12,19,.96);border:1px solid rgba(255,255,255,.14);font-size:13px;line-height:1.4;color:var(--ink);white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.4)}
 .rs-tip[hidden]{display:none}
-@media (max-width:1100px){.rs-pr{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-co{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-2{grid-template-columns:minmax(0,1fr) 300px}.rs-nav small{display:none}.rs-nav b{justify-content:center}
+@media (max-width:1100px){.rs-pr{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-co{grid-template-columns:repeat(3,minmax(0,1fr))}.rs-2{grid-template-columns:minmax(0,1fr) 300px}
   .rs-f{grid-template-columns:220px 120px minmax(140px,1fr) 80px}.rs-ra{grid-template-columns:minmax(0,1fr) 90px 130px 60px}.rs-ca{grid-template-columns:110px 150px minmax(100px,1fr) 80px 136px}.rs-fi button{grid-template-columns:130px minmax(0,1fr) 70px}}
-@media (max-width:860px){.rs-2{grid-template-columns:minmax(0,1fr)}.rs-rp{grid-template-columns:repeat(2,minmax(0,1fr))}.rs-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:640px){.rs-in{padding:12px 12px 96px}
-  .rs-nav{margin-bottom:20px}.rs-nav button{min-height:44px;padding:8px 6px}.rs-nav b{font-size:13px;gap:6px}.rs-nav .ic{width:14px;height:14px}
+@media (max-width:860px){.rs-2{grid-template-columns:minmax(0,1fr)}.rs-rp{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.rs-in{padding:16px 12px 40px}
   .rs-h{gap:12px}.rs-h h2{font-size:21px}.rs-sh{flex-direction:column}.rs-sh button{height:40px}
   .rs .seg button,.rs-ch button{min-height:38px}.rs .rs-b{min-height:44px}.rs-ab summary,.rs-who summary{padding:12px 0}
   .rs-ch{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px 12px;padding:0 12px}.rs-ch::-webkit-scrollbar{display:none}
@@ -194,14 +188,6 @@ a.rs-r:hover{background:var(--well)}
 @media (max-width:640px){.rs-ca .lb{display:block}.rs-map text{font-size:15px}}
 `;
 
-const VIEWS = [
-  ['funds', 'scale', 'Big funds', 'what they bet on'],
-  ['traders', 'trophy', 'Best traders', 'what they hold now'],
-  ['tech', 'chip', 'Big tech', 'spending and deals'],
-  ['energy', 'flame', 'Energy', 'oil, gas and ships'],
-  ['startups', 'rocket', 'Startups', 'who raised money'],
-  ['reports', 'check', 'Reports', 'and were they right'],
-];
 const R = { v: 'funds', d: {}, at: {}, err: {}, busy: {}, all: {}, fold: {}, box: null, shown: false, side: 'hf', mkt: 'all', raise: 'big', field: '', topic: '', year: '2026', own: null, world: null };
 const $ = (s, el = R.box) => el && el.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -479,17 +465,12 @@ function render() {
   let body;
   if (!d) body = `<div class="rs-load">${R.err[R.v] >= 3 ? 'This could not load. It tries again by itself.' : 'Loading…'}</div>`;
   else try { body = (d.old || (d.now && Date.now() - d.now > 3 * 36e5) ? `<p class="d" style="margin:0 0 8px">This copy is from ${ago(d.now)}.</p>` : '') + DRAW[R.v](d); } catch (e) { console.error(e); body = '<div class="rs-load">This could not be drawn.</div>'; }
-  R.box.innerHTML = `<div class="rs"><div class="rs-in"><div class="rs-nav" role="tablist">${VIEWS.map(([k, i, n, s]) => `<button type="button" role="tab" aria-selected="${R.v === k}" data-go="${k}" class="${R.v === k ? 'on' : ''}"><b>${ic(i)}<span>${n}</span></b><small>${s}</small></button>`).join('')}</div>${body}</div></div><div class="rs-tip" hidden></div>`;
+  R.box.innerHTML = `<div class="rs"><div class="rs-in">${body}</div></div><div class="rs-tip" hidden></div>`;
   $('.rs').scrollTop = y;
   if (R.v === 'energy') drawMap();
 }
 function url() {
-  try { const u = new URL(location.href); u.searchParams.set('source', 'research'); u.searchParams.set('view', R.v); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch { /* the address is only a courtesy */ }
-}
-function go(v) {
-  if (!DRAW[v]) return;
-  R.v = v; R.fold = {}; render(); $('.rs').scrollTop = 0; url(); load(v);
-  if (typeof window.stats === 'function') window.stats();
+  try { const u = new URL(location.href); u.searchParams.set('source', 'research'); u.searchParams.set('view', R.v); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } catch { /* the address is only a courtesy */ }
 }
 function share(how, b) {
   const link = 'https://pumpbubble.fun/?source=research&view=' + R.v, d = R.d[R.v], t = d ? SAY[R.v](d) : '';
@@ -512,8 +493,7 @@ function wire(box) {
   box.addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     const s = b.dataset;
-    if (s.go) go(s.go);
-    else if (s.share) share(s.share, b);
+    if (s.share) share(s.share, b);
     else if (s.all) {
       const key = s.all, less = R.all[key]; R.all[key] = !less; render();
       /* folding a long list back must not leave the reader far below it */
@@ -538,21 +518,23 @@ function wire(box) {
 }
 
 window.Research = {
-  open(v) { if (DRAW[v]) { R.v = v; if (R.shown) go(v); } },
-  show(box) {
+  show(box, v) {
+    const other = DRAW[v] && v !== R.v;
+    if (other) { R.v = v; R.fold = {}; }
     R.shown = true;
     if (R.box !== box) {
       R.box = box; const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       wire(box);
       setInterval(() => { if (R.shown && !document.hidden) load(); }, 60_000);
     }
-    render(); url(); load();
+    render(); if (other) $('.rs').scrollTop = 0; url(); load();
+    if (typeof window.stats === 'function') window.stats();
   },
   hide() {
     if (!R.shown) return;
     R.shown = false;
     /* another tab is open: a reload must not come back here */
-    try { const u = new URL(location.href); if (u.searchParams.get('source') === 'research') { u.searchParams.delete('source'); u.searchParams.delete('view'); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { /* only a courtesy */ }
+    try { const u = new URL(location.href); if (u.searchParams.get('source') === 'research') { u.searchParams.delete('source'); u.searchParams.delete('view'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch { /* only a courtesy */ }
   },
   /* the page's header figures while this tab is open */
   head() {

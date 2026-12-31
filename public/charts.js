@@ -213,7 +213,7 @@ function url() {
     const u = new URL(location.href);
     u.searchParams.set('source', 'charts'); u.searchParams.set('asset', W.id);
     if (W.sel) u.searchParams.set('e', W.sel.e ? W.sel.e.id : W.sel.d); else u.searchParams.delete('e');
-    history.replaceState(null, '', u.pathname + u.search);
+    history.replaceState(history.state, '', u.pathname + u.search);
   } catch {}
 }
 
@@ -465,7 +465,7 @@ window.WhyCharts = {
     if (!W.shown) return;
     W.shown = false;
     /* another tab is open: a reload must not come back here */
-    try { const u = new URL(location.href); if (u.searchParams.get('source') === 'charts') { for (const k of ['source', 'asset', 'e']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { /* only a courtesy */ }
+    try { const u = new URL(location.href); if (u.searchParams.get('source') === 'charts') { for (const k of ['source', 'asset', 'e']) u.searchParams.delete(k); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } } catch { /* only a courtesy */ }
   },
   /* the page's header figures while this tab is open */
   head() {

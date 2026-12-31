@@ -207,6 +207,7 @@ ${COMPOSER_CSS}</style></head><body>
   <div class="card" data-tab="home"><h2>Revenue — every place money lands</h2><div id="revenue"></div></div>
   <div class="card" data-tab="home"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
   <div class="card" data-tab="home"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
+  <div class="card" data-tab="home"><h2>Tabs people open, 7 days</h2><div class="dim">Visits that opened each tab. The map a visit starts on is not counted.</div><div id="tabsUsed" style="margin-top:10px"></div></div>
   <div class="card" data-tab="site"><h2>Feeds</h2><div id="feeds"></div>
     <h2 style="margin-top:16px">Which source each feed reads</h2>
     <div class="dim">Auto uses the main source and moves to the backup when it refuses. Pick one to pin it. A change reaches visitors in a minute or two.</div>
@@ -748,6 +749,8 @@ async function busy(b,word,fn){const t=b.textContent;b.disabled=true;b.textConte
 
 const TABS=[['home','Money'],['bot','Bot & groups'],['dm','Messages'],['map','Map & ads'],['site','Feeds & posts']];
 let TAB='home';try{TAB=localStorage.getItem('pb_tab')||'home'}catch(_){}
+/* the site's tabs by the names a visitor sees */
+const TAB_NAME={pumpfun:'pump.fun',majors:'Crypto',stocks:'Stocks',base:'Base',robinhood:'Robinhood',compute:'Compute',cards:'Cards',trending:'Trending',fresh:'Fresh',signals:'Signals',taps:'Tap wars',smart:'Memecoin traders',ptraders:'Perp traders',calls:'Calls & KOLs',insiders:'Insiders',cot:'Big funds',perps:'All perps',funding:'Funding',liqmap:'Liquidations',charts:'Charts',calendar:'Calendar',bigtech:'Big tech',energy:'Energy',worldmap:'World map',startups:'Startups',reports:'Reports',etf:'ETF flows',chains:'Chains',pads:'Launchpads',prediction:'Prediction',casinos:'Casinos'};
 let ATT=[];
 function showTab(t){
   if(t==='map'&&!CV.at){CV.at=1;cvLoad()}
@@ -862,6 +865,8 @@ async function load(){
     stat('Visitors today',d.traffic.visitorsToday)+
     stat('Views 7d',d.traffic.views7d)+
     stat('Visitors 7d',d.traffic.visitors7d);
+  {const t=d.traffic.tabs||[],top=t.length?t[0].n:1;
+    $('tabsUsed').innerHTML=t.length?t.map(x=>'<div style="display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;padding:3px 0"><span>'+esc(TAB_NAME[x.tab]||x.tab)+'</span><i style="display:block;height:10px;border-radius:3px;background:#7f93bd;width:'+Math.max(1,Math.round(100*x.n/top))+'%"></i><b style="text-align:right">'+x.n+'</b></div>').join(''):'<div class="dim">Counted from 31 December. Nothing yet.</div>'}
 
   const old=ms=>{const m=Math.round(ms/60000);return m<1?Math.round(ms/1000)+'s':m<90?m+'m':m<2880?Math.round(m/60)+'h':Math.round(m/1440)+'d'};
   $('feeds').innerHTML='<table><tr><th>source</th><th>rows</th><th>backed</th><th>age</th><th>read from</th><th>last error</th></tr>'+

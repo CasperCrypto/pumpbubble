@@ -166,8 +166,9 @@ const near = (a, b, e = .01) => Math.abs(a - b) <= e;
 /* ------------------------------------------------------------- the page */
 {
   const js = readFileSync(new URL('../public/research.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
-  ok('the page draws every view the server has', VIEWS.every(v => js.includes(`['${v}', `)), VIEWS);
-  ok('the tab is on the page', html.includes('data-mode="research"') && html.includes("research:'"));
+  const tabs = (html.match(/const RS_VIEW=\{([^}]*)\}/) || ['', ''])[1];
+  ok('the page draws every view the server has', VIEWS.every(v => new RegExp(`const DRAW = \\{[^}]*\\b${v}\\b`).test(js)), VIEWS);
+  ok('and each one is a tab', VIEWS.every(v => tabs.includes(`:'${v}'`)), tabs);
   ok('names from a filing are escaped', ['esc(r.name)', 'esc(r.where', 'esc(x.name)', 'esc(x.what)', 'esc(n.t)', 'esc(p.t)', 'esc(r.ticker || r.asset)'].every(s => js.includes(s)));
   ok('every link that comes from outside goes through okUrl', !/href="\$\{(?!esc\(okUrl)/.test(js) && js.includes('const ext = u => `href="${esc(okUrl(u))}"'));
   ok('shipping credits its source', /World Monitor<\/a> \(CC BY 4\.0\)/.test(js));

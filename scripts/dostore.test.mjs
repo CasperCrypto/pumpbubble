@@ -60,6 +60,8 @@ console.log('\nvisits');
   ok('two copies of the site adding at once lose nothing', d.views === 22 && d.seen.length === 4 && d.paths['/'] === 10 && d.refs['x.com'] === 3, JSON.stringify(d));
   ok('and it knows the day the map began to be counted', t.views === 757 && t.map === '2026-12-29' && t.since === '2026-08-22');
   ok('nothing was written to KV', base.m.get('stats:total').views === 747);
+  await A.count(day, { ...add(0, []), tabs: { perps: 2, charts: 1 } }); await B.count(day, { ...add(0, []), tabs: { perps: 1 } });
+  ok('tabs people opened add up the same way, and touch no visitor', JSON.stringify((await A.get(day)).tabs) === '{"perps":3,"charts":1}' && (await A.get(day)).views === 22);
   ok('only a day\'s record can be counted into', (await o.call({ op: 'count', key: 'boosts', add: add(1, []) }).catch(e => e.message)) === 'store 400');
 }
 {
@@ -67,6 +69,8 @@ console.log('\nvisits');
   const day = (n, v) => ['stats:' + ago(n), { views: v * 2, seen: Array.from({ length: v }, (_, i) => String(i)), paths: {}, refs: {} }];
   const st = Object.fromEntries([day(0, 5), day(1, 300), day(2, 200), day(3, 90), day(4, 7), ['stats:total', { views: 900, since: '2026-08-22', map: ago(3) }]]);
   ok('visitors a day is over whole days counted in full', (await S.summary({ get: async k => st[k] || null })).perDay === 250);
+  ok('only a tab\'s name is counted, once a visit', S.recordTabs('perps,perps,<b>,charts,' + 'x'.repeat(40)) === 2 && S.recordTabs('') === 0);
+  ok('tabs are added up over the week, most opened first', JSON.stringify((await S.summary({ get: async k => (/\d-\d/.test(k) ? { views: 1, tabs: { charts: 1, perps: 2 } } : null) }, 7)).tabs) === '[{"tab":"perps","n":14},{"tab":"charts","n":7}]');
   ok('and is nothing at all before there is one', (await S.summary({ get: async k => (k === 'stats:total' ? { views: 9, map: today } : null) })).perDay === null);
 }
 

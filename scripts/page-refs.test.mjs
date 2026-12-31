@@ -150,20 +150,28 @@ for (const [name, fn, input, want] of cases) {
   }
 }
 
-/* The computer's top bar names the groups; the tabs live in #mode. A group, a
-   tab or a line of description added in one place and not the other would be a
-   button that opens an empty menu. */
+/* The bar names the groups; the tabs live in #mode. A group, a tab or a line of
+   description added in one place and not the other would be a button that opens
+   an empty menu. */
 {
   const strip = x => x.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim();
   const nav = (html.match(/<nav id="groups"[\s\S]*?<\/nav>/) || [''])[0], mode = (html.match(/<div id="mode">[\s\S]*?<div class="seg acc" id="tf">/) || [''])[0];
-  const top = [...nav.matchAll(/data-grp="(\w+)"[^>]*>([^<]+)</g)].filter(m => m[1] !== 'more').map(m => m[1] + ':' + strip(m[2])).join(' | ');
-  const row = [...mode.matchAll(/data-g="(\w+)"><span class="tgl">([\s\S]*?)<\/span>/g)].map(m => m[1] + ':' + strip(m[2])).join(' | ');
+  const top = [...nav.matchAll(/data-grp="(\w+)"[^>]*>((?:<svg[\s\S]*?<\/svg>)?[^<]+)</g)].filter(m => m[1] !== 'more').map(m => m[1] + ':' + strip(m[2])).join(' | ');
+  const row = [...mode.matchAll(/data-g="(\w+)" role="group" aria-label="([^"]+)"/g)].map(m => m[1] + ':' + strip(m[2])).join(' | ');
   if (top && top === row) ok('the top bar has every group of tabs, by the same name', top.split(' | ').length + ' groups');
   else no('the top bar has every group of tabs, by the same name', top + ' <> ' + row);
   const desc = (html.match(/const TAB_DESC=\{([\s\S]*?)\n\};/) || ['', ''])[1], tabs = [...mode.matchAll(/data-mode="(\w+)"/g)].map(m => m[1]);
   const bare = tabs.filter(t => !new RegExp('(^|[,\\s])' + t + ':[\'"]').test(desc));
   if (tabs.length > 20 && !bare.length) ok('every tab has its line in the menus', tabs.length + ' tabs');
   else no('every tab has its line in the menus', bare.join(', '));
+  const drawn = Object.fromEntries([...(html.match(/const RS_VIEW=\{([^}]*)\}/) || ['', ''])[1].matchAll(/(\w+):'(\w+)'/g)].map(m => [m[1], m[2]]));
+  const lost = Object.keys(drawn).filter(t => !tabs.includes(t));
+  if (Object.keys(drawn).length === 6 && !lost.length) ok('each view of Research\'s file has a tab of its own', Object.keys(drawn).join(' ')); else no('each view of Research\'s file has a tab of its own', lost.join(', ') || 'none found');
+  if (new Set(tabs).size === tabs.length) ok('no tab stands in two groups'); else no('no tab stands in two groups', tabs.filter((t, i) => tabs.indexOf(t) !== i).join(', '));
+  /* every address that ever opened a tab must still open one that exists */
+  const okMap = (html.match(/const OK=\{([\s\S]*?)\};/) || ['', ''])[1], held = new Set([...tabs, 'callers', 'kols', 'traders', 'packs', 'pulls', 'hits', 'bonding']);
+  const goes = [...okMap.matchAll(/:'(\w+)'/g)].map(m => m[1]), dead = [...new Set(goes.filter(t => !held.has(t)))];
+  if (goes.length > 100 && !dead.length) ok('every shared link opens a tab that exists', goes.length + ' names'); else no('every shared link opens a tab that exists', dead.join(', ') || goes.length);
   const links = [...nav.matchAll(/<a class="iconbtn[^"]*"[^>]*href="([^"]+)"/g)].map(m => m[1]);
   const need = ['/swap', '/launch', '/market', '/partners', '/?trader=', '?lang=zh', 'https://t.me/pumpbubblebot'];
   const gone = need.filter(n => !links.some(l => l.startsWith(n)));
