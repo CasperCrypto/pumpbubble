@@ -985,6 +985,8 @@ export class CallersDO {
       case 'status': out = { ok: true, ...this.book.status(now), kols: this.kols.status(now) }; break;
       /* the last PnL board read, for the Traders tab while pump.fun refuses servers */
       case 'traders': out = { ok: true, ...this.book.tradersBoard(['daily', 'weekly', 'monthly'].includes(b.period) ? b.period : 'weekly') }; break;
+      /* one account on pump.fun's trading boards, and what it takes to be on them */
+      case 'boards': out = { ok: true, board: tradingMap(this.book).get(b.wallet) || null, cuts: this.book.boardCuts() }; break;
       case 'kols': {
         const period = KOL_PERIODS[b.period] !== undefined ? b.period : 'all';
         out = { ok: true, period, ...this.kols.board(period, tradingMap(this.book)), tradeCuts: this.book.boardCuts(), status: this.kols.status(now) };

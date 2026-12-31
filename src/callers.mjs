@@ -650,6 +650,7 @@ export function memoryCallers() {
     /* the PnL-board placements, for the KOL board beside it (as the Worker's CallersDO does) */
     if (op === 'tradingMap') return tradingMap(book);
     if (op === 'tradeCuts') return book.boardCuts();
+    if (op === 'boards') return { ok: true, board: tradingMap(book).get(b.wallet) || null, cuts: book.boardCuts() };
     return { ok: true };
   };
 }

@@ -117,6 +117,40 @@ for (const [name, fn, input, want] of cases) {
   else no(name + '(' + String(input) + ')', 'got ' + got + ', want ' + want);
 }
 
+/* The trader lookup's answer, drawn. On 2026-12-31 it had been throwing for
+   weeks: a line meant for the ETF table (`m.credit`) sat inside tlRender(),
+   where there is no `m`, so every search ended on "Reading … from pump.fun"
+   and nothing else on the page looked wrong. */
+{
+  const grab = name => {
+    const at = html.search(new RegExp('function ' + name + '\\('));
+    if (at < 0) return '';
+    let d = 0, i = html.indexOf('{', html.indexOf(')', at));
+    for (; i < html.length; i++) { if (html[i] === '{') d++; else if (html[i] === '}' && --d === 0) { i++; break; } }
+    return html.slice(at, i);
+  };
+  const env = `const esc=s=>String(s),ic=()=>'',fine=h=>'<details>'+h+'</details>',tlAvatar=()=>'',tlK=String,tlCls=()=>'',tlMoney=v=>v==null?'—':String(v),tlPaid=tlMoney,mult=tlMoney,since=()=>'1d ago',setTimeout=()=>0,location={origin:''};`;
+  const callouts = { all: { calls: 10, hit2: 40, medPeak: 2, tailers: 5, tailPnl24h: -3 }, m1: {}, lastRound: { paid: 1, calls: 2, endsAt: 1 } };
+  const profile = { wallet: 'A'.repeat(43), hasName: true, name: 'cupsey', followers: 3, xh: 'x' };
+  for (const [what, r] of [
+    ['with both sides', { profile, callouts, trading: { all: { realized: 1, unrealized: 0, total: 1, spent: 2 } }, compare: { all: { trade: 1, paid: 2, more: 'callouts', calloutShare: .6 } }, headline: { more: 'callouts', text: 'cupsey makes more: a.' } }],
+    ['with the boards only', { profile, callouts, trading: null, via: 'boards', compare: { all: { trade: null, under: 5, paid: 2 } }, headline: null }],
+    ['with nothing', { profile, callouts: null, trading: null, compare: {}, headline: null }],
+  ]) {
+    try {
+      const out = new Function(env + grab('tlRender') + ';return tlRender')()(r);
+      if (/cupsey/.test(out) && !/undefined|NaN/.test(out)) ok('the lookup draws its answer ' + what); else no('the lookup draws its answer ' + what, out.slice(0, 200));
+    } catch (e) { no('the lookup draws its answer ' + what, 'threw: ' + e.message); }
+  }
+}
+
+/* The page's stylesheet for everything that is not the map: a page that forgets
+   it falls back to the old flat look. */
+for (const f of ['board', 'market', 'affiliate', 'partners', 'launch']) {
+  const s = readFileSync(new URL('../public/' + f + '.html', import.meta.url), 'utf8');
+  if (s.includes('href="/glass.css"')) ok(f + ' wears the glass'); else no(f + ' wears the glass', 'no /glass.css');
+}
+
 /* tick() animates generated coins and nothing else. It used to check only
    `S.live`, which a failed refresh also sets false while the real tokens stay
    on screen — so real numbers took a random walk every 2.5 s, and a window

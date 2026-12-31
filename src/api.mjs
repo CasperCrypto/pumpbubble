@@ -117,7 +117,7 @@ import { checkLaunch, imageType, EXT, MAX_IMG, MAX_DEV_BUY, contentId, metadata,
          slugFrom, subOf, siteUrl } from './launch.mjs';
 import { tokenPage, TOKEN_CSP } from './tokenpage.mjs';
 import { pumpCoin, pumpStatus, jupStatus, feedVia } from './core.mjs';
-import { searchPeople, lookupTrader, cleanQuery } from './traderlookup.mjs';
+import { searchPeople, lookupTrader, withBoards, cleanQuery } from './traderlookup.mjs';
 import { activityStatus } from './activity.mjs';
 import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
@@ -2258,7 +2258,10 @@ export async function handle(req, ctx) {
         }
         const w = (url.searchParams.get('w') || '').trim();
         if (!isMint(w)) return json({ ok: false, error: 'that is not a Solana wallet' }, 400);
-        const r = await lookupTrader(w);
+        let r = await lookupTrader(w);
+        if (!r.trading && r.callouts && ctx.callers) {
+          try { r = withBoards(r, await ctx.callers('boards', { wallet: w })); } catch { /* the callout side still stands */ }
+        }
         const out = { ...r, profile: { ...r.profile } };
         await sign(out.profile);
         /* a read that ran out of time is worth asking again; the rest is final for five minutes */

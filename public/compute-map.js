@@ -19,49 +19,52 @@
     '.cmw{position:absolute;inset:0;font:13px/1.45 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;color:#e8edf5;user-select:none}',
     '.cmw canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}',
     '.cmw canvas.drag{cursor:grabbing}',
-    '.cm-top{position:absolute;left:10px;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}',
-    '.cm-top .grp{display:flex;flex-wrap:wrap;gap:5px;pointer-events:auto}',
-    '.cm-top button,.cm-zoom button{font:700 12px/1 inherit;color:#9aa4b6;background:rgba(10,14,22,.82);border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:7px 11px;cursor:pointer;backdrop-filter:blur(6px)}',
-    '.cm-top button.on{color:#fff;border-color:rgba(255,255,255,.32);background:rgba(30,38,54,.92)}',
+    '.cm-top{position:absolute;left:18px;top:6px;right:18px;display:flex;flex-wrap:wrap;gap:8px;pointer-events:none}',
+    '.cm-top .grp{display:flex;padding:3px;border-radius:999px;pointer-events:auto;background:var(--g-body);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);box-shadow:var(--g-lift),var(--g-pane-in)}',
+    '.cm-top button{font:inherit;font-size:13px;line-height:1;font-weight:500;color:#b4bdcd;background:none;border:0;border-radius:999px;padding:10px 13px;cursor:pointer;white-space:nowrap;transition:background .2s,color .15s}',
+    '.cm-top button:hover{color:#fff}',
+    '.cm-top button.on{color:#fff;background:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}',
+    '.cm-top [data-g=l] button:not(.on) i{opacity:.35}.cm-top [data-g=l] button.on{background:none;box-shadow:none}',
+    '.cm-zoom button{font:inherit;font-weight:400;background:var(--g-body);border:0;cursor:pointer;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);box-shadow:var(--g-lift),var(--g-pane-in)}',
     '.cm-top i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}',
-    '.cm-zoom{position:absolute;right:344px;bottom:14px;display:flex;flex-direction:column;gap:6px}',
-    '.cm-zoom button{width:34px;height:34px;padding:0;border-radius:10px;font-size:17px;color:#e8edf5}',
-    '.cm-legend{position:absolute;left:12px;bottom:12px;padding:8px 10px;border-radius:12px;background:rgba(10,14,22,.82);border:1px solid rgba(255,255,255,.1);font-size:11.5px;color:#9aa4b6;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;max-width:calc(100% - 410px)}',
+    '.cm-zoom{position:absolute;right:358px;bottom:18px;display:flex;flex-direction:column;gap:6px}',
+    '.cm-zoom button{width:40px;height:40px;padding:0;border-radius:50%;font-size:18px;color:#e8edf5}',
+    '.cm-legend{position:absolute;left:18px;bottom:18px;padding:10px 16px;border-radius:99px;background:var(--g-body);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);box-shadow:var(--g-lift),var(--g-pane-in);font-size:12.5px;color:#c0c8d6;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;max-width:calc(100% - 410px)}',
     '.cm-legend .bar{display:inline-block;width:110px;height:8px;border-radius:4px;background:linear-gradient(90deg,#1f9d6a,#c9b23a 50%,#d9573f);vertical-align:0;margin:0 6px}',
     '.cm-legend .sw{display:inline-block;width:12px;height:10px;border-radius:2px;vertical-align:-1px;margin-right:5px}',
-    '.cm-tip{position:absolute;pointer-events:none;max-width:250px;padding:8px 10px;border-radius:10px;background:rgba(8,11,18,.95);border:1px solid rgba(255,255,255,.16);font-size:12px;box-shadow:0 8px 28px rgba(0,0,0,.5)}',
+    '.cm-tip{position:absolute;pointer-events:none;max-width:250px;padding:10px 14px;border-radius:18px;background:var(--g-pane);-webkit-backdrop-filter:var(--g-pane-blur);backdrop-filter:var(--g-pane-blur);font-size:12.5px;box-shadow:0 8px 28px rgba(0,0,0,.5),var(--g-pane-in)}',
     '.cm-tip b{font-size:13px}.cm-d{color:#8a93a6}',
-    '.cm-panel{position:absolute;top:56px;right:12px;bottom:60px;width:320px;overflow:auto;padding:14px 14px 12px;border-radius:16px;background:rgba(8,11,18,.9);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(8px);user-select:text;-webkit-overflow-scrolling:touch}',
-    '.cm-panel h3{margin:0 0 2px;font-size:16px;font-weight:900;letter-spacing:-.01em}',
-    '.cm-panel h4{margin:14px 0 6px;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:#8a93a6;font-weight:800}',
-    '.cm-big{font-size:26px;font-weight:900;letter-spacing:-.02em;margin:6px 0 0}.cm-big small{font-size:13px;font-weight:700;color:#8a93a6}',
-    '.cm-kind{display:inline-block;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:#c9d1de;margin-top:4px}',
+    '.cm-panel{position:absolute;top:58px;right:18px;bottom:18px;width:326px;overflow:auto;padding:20px 20px 16px;border-radius:28px;background:var(--g-pane);-webkit-backdrop-filter:var(--g-pane-blur);backdrop-filter:var(--g-pane-blur);box-shadow:0 20px 60px -8px rgba(0,0,0,.6),var(--g-pane-in);user-select:text;-webkit-overflow-scrolling:touch}',
+    '.cm-panel h3{margin:0 0 2px;font-size:16px;font-weight:600;letter-spacing:-.01em}',
+    '.cm-panel h4{margin:18px 0 6px;font-size:13px;color:#9aa5b8;font-weight:500}',
+    '.cm-big{font-size:26px;font-weight:600;letter-spacing:-.02em;margin:6px 0 0}.cm-big small{font-size:13px;font-weight:600;color:#8a93a6}',
+    '.cm-kind{display:inline-block;font-size:12px;font-weight:500;padding:2px 9px;border-radius:999px;background:rgba(255,255,255,.08);color:#c9d1de;margin-top:4px}',
     '.cm-kind.w{background:rgba(201,178,58,.16);color:#e4cf6a}',
     '.cm-kind.t{background:rgba(159,183,255,.14);color:#b9c8ff}',
-    '.cm-form{display:flex;gap:8px;align-items:center;margin:8px 0 2px;flex-wrap:wrap}.cm-form select,.cm-form input{font:600 12.5px/1 inherit;color:#e8edf5;background:#121826;border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:7px 9px}.cm-form input{width:96px}.cm-form label{font-size:11.5px;color:#8a93a6}',
-    '.cm-earn{margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(61,240,155,.06);border:1px solid rgba(61,240,155,.18)}.cm-earn.neg{background:rgba(217,87,63,.08);border-color:rgba(217,87,63,.28)}',
+    '.cm-form{display:flex;gap:8px;align-items:center;margin:8px 0 2px;flex-wrap:wrap}.cm-form select,.cm-form input{font:inherit;font-size:13px;line-height:1.2;color:#e8edf5;background:rgba(255,255,255,.08);border:0;border-radius:12px;padding:9px 11px}.cm-form input{width:96px}.cm-form label{font-size:12.5px;color:#8a93a6}',
+    '.cm-earn{margin-top:8px;padding:10px 12px;border-radius:18px;background:rgba(61,240,155,.10)}.cm-earn.neg{background:rgba(217,87,63,.14)}',
     '.cm-earn .cm-big{margin-top:0}.cm-up{color:#3df09b}.cm-dn{color:#ff7a6b}',
-    '.cm-note{font-size:11.5px;color:#8a93a6;margin:8px 0 0}',
+    '.cm-note{font-size:12.5px;color:#8a93a6;margin:8px 0 0}',
     '.cm-legend .bar.m{background:linear-gradient(90deg,#d9573f,#c9b23a 38%,#1f9d6a)}',
     '.cm-legend .bar.x{background:linear-gradient(90deg,#3c3070,#b05cd6 55%,#ffc450)}',
-    '.cm-seg{display:inline-flex;border:1px solid rgba(255,255,255,.14);border-radius:9px;overflow:hidden}.cm-seg button{font:700 12px/1 inherit;color:#8a93a6;background:#121826;border:0;padding:7px 10px;cursor:pointer}.cm-seg button.on{color:#fff;background:#2a3348}',
+    '.cm-seg{display:inline-flex;padding:3px;border-radius:99px;background:rgba(255,255,255,.07)}.cm-seg button{font:inherit;font-size:13px;line-height:1;font-weight:500;color:#b4bdcd;background:none;border:0;border-radius:99px;padding:8px 13px;cursor:pointer}.cm-seg button.on{color:#fff;background:rgba(255,255,255,.17)}',
     '.cm-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.07);margin-top:3px;overflow:hidden}.cm-bar i{display:block;height:100%;background:linear-gradient(90deg,#b05cd6,#ffc450)}',
-    '.cm-gap{margin-top:8px;padding:9px 11px;border-radius:12px;background:rgba(176,92,214,.08);border:1px solid rgba(176,92,214,.25);font-size:12.5px}',
-    '.cm-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0 2px}.cm-stats div{padding:8px;border-radius:10px;background:rgba(255,255,255,.04)}.cm-stats b{display:block;font-size:16px;font-weight:900}.cm-stats span{font-size:10.5px;color:#8a93a6}',
+    '.cm-gap{margin-top:8px;padding:9px 11px;border-radius:18px;background:rgba(176,92,214,.14);font-size:13px}',
+    '.cm-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0 2px}.cm-stats div{padding:10px;border-radius:16px;background:rgba(255,255,255,.04)}.cm-stats b{display:block;font-size:16px;font-weight:600}.cm-stats span{font-size:12px;color:#8a93a6}',
     '.cm-rows{display:flex;flex-direction:column}.cm-row{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:8px;cursor:pointer}.cm-row:hover{background:rgba(255,255,255,.05)}',
-    '.cm-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-row .v{font-weight:800;font-variant-numeric:tabular-nums}.cm-row .s{color:#8a93a6;font-size:11.5px;font-variant-numeric:tabular-nums}',
-    '.cm-row .r{width:16px;color:#5d6678;font-size:11px}',
+    '.cm-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cm-row .v{font-weight:600;font-variant-numeric:tabular-nums}.cm-row .s{color:#8a93a6;font-size:12.5px;font-variant-numeric:tabular-nums}',
+    '.cm-row .r{width:16px;color:#7d879a;font-size:12px}',
     '.cm-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none}',
-    '.cm-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin-top:8px;font-size:12.5px}.cm-kv span{color:#8a93a6}.cm-kv b{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}',
-    '.cm-back{font:700 12px/1 inherit;color:#8a93a6;background:none;border:0;padding:0 0 8px;cursor:pointer}.cm-back:hover{color:#e8edf5}',
-    '.cm-src{margin-top:16px;font-size:10.5px;line-height:1.5;color:#5d6678}',
+    '.cm-kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin-top:8px;font-size:12.5px}.cm-kv span{color:#8a93a6}.cm-kv b{font-weight:600;text-align:right;font-variant-numeric:tabular-nums}',
+    '.cm-back{font:inherit;font-size:13px;line-height:1;font-weight:500;color:#8a93a6;background:none;border:0;padding:0 0 8px;cursor:pointer}.cm-back:hover{color:#e8edf5}',
+    '.cm-src{margin-top:18px;font-size:12px;line-height:1.5;color:#7d879a}',
     '.cm-grab{display:none}',
     '.cm-load{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#8a93a6;font-size:13px}',
     '@media (max-width:760px){',
-    '.cm-top{left:8px;right:52px;top:8px;flex-direction:column;gap:5px}.cm-top .grp{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}.cm-top .grp::-webkit-scrollbar{display:none}.cm-top button{padding:6px 9px;font-size:11.5px;white-space:nowrap;flex:none}',
+    '.cm-top{left:0;right:0;top:0;padding:4px 10px 18px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;pointer-events:auto}.cm-top::-webkit-scrollbar{display:none}.cm-top .grp{flex:none}.cm-top [data-g=v]{display:none}.cm-top button{min-height:38px}',
     '.cm-legend{display:none}',
-    '.cm-zoom{right:8px;bottom:auto;top:8px}',
-    '.cm-panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:46%;border-radius:16px 16px 0 0;padding:6px 14px 14px}',
+    '.cm-zoom{right:10px;bottom:70px}',
+    '.cm-panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:46%;border-radius:28px 28px 0 0;padding:8px 18px 16px}',
     '.cm-panel.min{max-height:56px;overflow:hidden}',
     '.cm-grab{display:block;width:40px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);margin:2px auto 8px;cursor:pointer}',
     '}',
@@ -535,7 +538,7 @@
         + (c.whlLo != null ? '<span>Across ' + esc((c.whlM || '').replace(/^day-ahead, /, '')) + '</span><b>' + $kwh(c.whlLo) + ' – ' + $kwh(c.whlHi) + '</b>' : '') + '</div>';
     }
     if (pw && pw.kind === 'wholesale' && c.whlLo != null) out += '<div class="cm-kv"><span>Across ' + esc((c.whlM || '').replace(/^day-ahead, /, '')) + '</span><b>' + $kwh(c.whlLo) + ' – ' + $kwh(c.whlHi) + '</b></div>';
-    if (pw && pw.kind === 'wholesale') out += '<p class="cm-d" style="margin:8px 0 0;font-size:11.5px">Wholesale is what power trades for before networks, taxes and retail — what a data center pays is higher.</p>';
+    if (pw && pw.kind === 'wholesale') out += '<p class="cm-d" style="margin:8px 0 0;font-size:12.5px">Wholesale is what power trades for before networks, taxes and retail — what a data center pays is higher.</p>';
     if (c.co2 != null || c.lowc != null) {
       out += '<h4>Grid</h4><div class="cm-kv">' + (c.co2 != null ? '<span>Carbon intensity</span><b>' + c.co2 + ' g CO₂/kWh</b>' : '') + (c.lowc != null ? '<span>Low-carbon power</span><b>' + c.lowc + '%</b>' : '') + '<span>Year</span><b>' + esc(c.gy || '') + '</b></div>';
     }
@@ -545,7 +548,7 @@
     var e = earnAt(usd);
     if (!e) return '';
     var head = mode === 'gpu' ? 'One ' + esc((gpuRow(gpuPick) || {}).model || '') + ' on Akash' : 'One ' + esc(e.m.name);
-    return '<div class="cm-earn' + (e.profit < 0 ? ' neg' : '') + '"><div class="cm-d" style="font-size:11.5px">' + head + (mine ? ' at your price' : ' here') + '</div>'
+    return '<div class="cm-earn' + (e.profit < 0 ? ' neg' : '') + '"><div class="cm-d" style="font-size:12.5px">' + head + (mine ? ' at your price' : ' here') + '</div>'
       + '<div class="cm-big ' + (e.profit >= 0 ? 'cm-up' : 'cm-dn') + '">' + money(mode === 'gpu' ? e.month : e.profit) + ' <small>' + (mode === 'gpu' ? 'a month' : 'a day') + '</small></div>'
       + '<div class="cm-kv"><span>Earns</span><b>' + money(e.rev) + (mode === 'gpu' ? '/h' : '/day') + '</b><span>Power</span><b>' + money(e.power) + (mode === 'gpu' ? '/h' : '/day') + '</b>'
       + '<span>Margin</span><b>' + Math.round(e.margin * 100) + '%</b><span>Break-even power</span><b>' + $kwh(e.breakeven) + '/kWh</b></div></div>';
@@ -598,7 +601,7 @@
     var gpus = D.sites.reduce(function (n, s) { return n + s.gpus; }, 0), free = D.sites.reduce(function (n, s) { return n + s.free; }, 0);
     var regions = D.metros.reduce(function (n, m) { return n + m.regions.length; }, 0), gw = D.projects.reduce(function (n, p) { return n + (p.gw || 0); }, 0);
     var places = cheapestPlaces(), html = '<span class="cm-grab"></span><h3>Where compute runs, and what power costs</h3>'
-      + '<div class="cm-stats"><div><b>' + (gpus || '—') + '</b><span>Akash GPUs · ' + free + ' free</span></div><div><b>' + regions + '</b><span>cloud regions</span></div><div><b>' + (gw ? gw.toFixed(1) + ' GW' : '—') + '</b><span>AI megaprojects</span></div></div>'
+      + '<div class="cm-stats"><div><b>' + (gpus || '—') + '</b><span>Akash GPUs' + (gpus ? ' · ' + free + ' free' : '') + '</span></div><div><b>' + regions + '</b><span>cloud regions</span></div><div><b>' + (gw ? gw.toFixed(1) + ' GW' : '—') + '</b><span>AI megaprojects</span></div></div>'
       + '<h4>Cheapest power for industry · an H100-hour</h4><div class="cm-rows">';
     places.slice(0, 8).forEach(function (p, i) {
       html += row('c' + (p.st ? 'US-' + p.st : p.cc), '<span class="r">' + (i + 1) + '</span>', esc(placeName(p.cc, p.st)) + (p.kind === 'tariff' ? ' <span class="s">tariff</span>' : ''), $kwh(p.usd), $h(D.h100 * p.usd) + '/h');
@@ -606,7 +609,7 @@
     html += '</div>';
     var whl = Object.keys(D.countries).filter(function (cc) { var pw = powerOf(cc); return pw && pw.kind === 'wholesale'; })
       .sort(function (a, b) { return D.countries[a].whl - D.countries[b].whl; });
-    if (whl.length) html += '<p class="cm-d" style="font-size:11.5px;margin:6px 6px 0">Wholesale only (striped): ' + whl.map(function (cc) { return '<a href="#" data-k="c' + esc(cc) + '" style="color:#c9d1de">' + esc(NAME[cc] || cc) + '</a>'; }).join(' · ') + '</p>';
+    if (whl.length) html += '<p class="cm-d" style="font-size:12.5px;margin:6px 6px 0">Wholesale only (striped): ' + whl.map(function (cc) { return '<a href="#" data-k="c' + esc(cc) + '" style="color:#c9d1de">' + esc(NAME[cc] || cc) + '</a>'; }).join(' · ') + '</p>';
     if (D.gpus.length) {
       html += '<h4>Cheapest GPU-hour on Akash</h4><div class="cm-rows">';
       D.gpus.forEach(function (gp) { html += row('g' + gp.id, '<span class="cm-dot" style="background:#3df09b"></span>', esc(gp.model), $h(gp.from != null ? gp.from : gp.usd), gp.power ? '+ ' + $h(gp.power.usd) + ' power' : ''); });
@@ -705,7 +708,7 @@
         + '<p style="margin:8px 0 0;font-size:12.5px">' + esc(d.what) + '</p><div class="cm-kv"><span>Operator</span><b>' + esc(d.who) + '</b><span>For</span><b>'
         + d.m.map(function (id) { var mm = minOf(id); return esc(mm ? mm.name : id); }).join(', ') + '</b></div>'
         + (/^https:\/\//.test(d.src || '') ? '<p style="margin:6px 0 0;font-size:12px"><a href="' + esc(d.src) + '" target="_blank" rel="noopener nofollow" style="color:#3df09b">Source ↗</a></p>' : '')
-        + '<p class="cm-d" style="font-size:11.5px;margin:8px 0 0">Position to the town or the pit, a few kilometres.</p>'
+        + '<p class="cm-d" style="font-size:12.5px;margin:8px 0 0">Position to the town or the pit, a few kilometres.</p>'
         + '<h4>' + esc(NAME[d.cc] || d.cc) + '</h4>' + mineralsBlock(d.cc);
       panel.innerHTML = html; panel.classList.remove('min');
       return draw();
@@ -714,7 +717,7 @@
       html += '<h3>' + esc(d.host || 'Akash provider') + '</h3><div class="cm-d">' + esc([d.region, d.country].filter(Boolean).join(', ')) + ' · Akash provider</div>'
         + '<div class="cm-kv"><span>GPUs</span><b>' + d.gpus + ' · ' + d.free + ' free</b>' + (d.models.length ? '<span>Models</span><b>' + esc(d.models.join(', ')) + '</b>' : '')
         + (d.up7d != null ? '<span>Uptime, 7 days</span><b>' + esc(d.up7d) + '%</b>' : '') + (d.audited ? '<span>Audited</span><b>yes</b>' : '') + '</div>'
-        + '<p class="cm-d" style="font-size:11.5px;margin:8px 0 0">Position is Akash’s IP geolocation of the provider: a city, not a building.</p>';
+        + '<p class="cm-d" style="font-size:12.5px;margin:8px 0 0">Position is Akash’s IP geolocation of the provider: a city, not a building.</p>';
     } else if (h.kind === 'metro') {
       html += '<h3>' + esc(d.city) + '</h3><div class="cm-d">Cloud regions</div><div class="cm-rows" style="margin-top:6px">'
         + d.regions.map(function (r) { return '<div class="cm-row" style="cursor:default"><span class="cm-dot" style="background:#9fb7ff"></span><span class="n">' + esc(r) + '</span></div>'; }).join('') + '</div>';
@@ -738,7 +741,7 @@
       + (gp.power ? '<span>Its power, cheapest place</span><b>' + $h(gp.power.usd) + '/h · ' + esc(placeName(gp.power.cc, gp.power.st)) + '</b>' : '') + '</div>'
       + '<h4>Offered in</h4><div class="cm-rows">';
     gp.ccs.forEach(function (cc) { html += row('c' + cc, '', esc(NAME[cc] || cc), powerOf(cc) ? $kwh(powerOf(cc).usd) : '—', ''); });
-    html += '</div><p class="cm-d" style="font-size:11.5px">Providers offering it are lit on the map; the rest are dimmed. Posted prices, not trades.</p>';
+    html += '</div><p class="cm-d" style="font-size:12.5px">Providers offering it are lit on the map; the rest are dimmed. Posted prices, not trades.</p>';
     panel.innerHTML = html; panel.classList.remove('min');
     draw();
   }

@@ -1,0 +1,80 @@
+/* The map's material on the site's other pages (2026-12-31): loaded after each
+   page's own styles, so one file keeps their colours, buttons, panels and tables
+   the same as the map's. Gold is something you pay for, mint a trade or free,
+   everything else clear. The token page carries its own copy (it is served from
+   its token's subdomain), and /swap its own styles. */
+:root{
+  --bg:#05070c;--ink:#f3f6fb;--dim:#9aa5b8;--line:rgba(255,255,255,.08);
+  --glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.10);--mint2:#5ff7b4;--gold:#ffcb3d;--rose:#ff4d6a;
+  --pn:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035)),rgba(16,22,34,.42);
+  --pn-in:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px rgba(255,255,255,.045);
+  --lit:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -1px 1px rgba(0,0,0,.14);
+  --gold-g:linear-gradient(180deg,#ffe28a,#ffcb3d 46%,#f5b41c);
+  --mint-g:linear-gradient(180deg,#7af5bd,#2fe192 46%,#16c577);
+}
+body{background:var(--bg);font-weight:400}
+body::before{content:"";position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;z-index:-1;pointer-events:none;
+  background:radial-gradient(70vmax 60vmax at -6% -12%,rgba(18,130,90,.34),transparent 62%),radial-gradient(64vmax 56vmax at 108% 108%,rgba(84,42,160,.30),transparent 62%),radial-gradient(60vmax 50vmax at 60% 40%,rgba(24,90,130,.14),transparent 66%)}
+h1,h2,h3,.wordmark,b,strong{font-weight:600}
+h1{letter-spacing:-.025em}
+.lede,.sub,p{line-height:1.55}
+/* the way round: a capsule of glass, the page you are on a drop in it */
+header nav,.top nav{gap:0!important;flex-wrap:nowrap!important;padding:3px;border-radius:99px;overflow-x:auto;scrollbar-width:none;
+  background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.045)),rgba(15,21,33,.46);box-shadow:var(--pn-in),0 10px 28px -6px rgba(0,0,0,.45)}
+header nav::-webkit-scrollbar,.top nav::-webkit-scrollbar{display:none}
+header nav a,.top nav a{flex:none;padding:9px 14px;border-radius:99px;font-size:13.5px;font-weight:500;color:#b4bdcd;white-space:nowrap}
+header nav a:hover,.top nav a:hover{color:#fff}
+header nav a.on,.top nav a.on{background:linear-gradient(180deg,#fff,#dfe6f1);color:#0b0f17}
+.back{padding:10px 17px;border-radius:99px;font-weight:500!important;color:var(--ink)!important;background:var(--pn);box-shadow:var(--pn-in)}
+@media (max-width:720px){header nav{order:9;width:100%;margin-left:0!important}}
+/* buttons are drops */
+.btn,button,a.btn,.cta:not(div),.go{border-radius:99px!important;border:0;font-weight:600;transition:transform .16s cubic-bezier(.2,.9,.25,1),filter .15s}
+.btn,a.btn.x{padding:14px 22px;background:rgba(255,255,255,.10);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.btn.primary,a.btn.go,a.cta,.go,.builder button,.lookup button{background:var(--mint-g);color:#04170d;box-shadow:var(--lit),0 8px 22px -8px rgba(40,224,140,.55)}
+a.cta{padding:14px 24px}
+.claim button,li.rank button.take:hover{background:var(--gold-g);color:#2a1b00;box-shadow:var(--lit),0 8px 22px -8px rgba(255,190,40,.6)}
+.claim button{padding:14px 22px}
+.btn:hover,.cta:not(div):hover,.go:hover{filter:brightness(1.06)}
+.btn:active,button:active,.cta:not(div):active,.go:active{transform:scale(.97)!important}
+.btn.primary:active,a.cta:active,.go:active{box-shadow:var(--lit)!important}
+/* panels are tints, lit along the top */
+.stat,.kpi,.card,.step,.builder,.feat div,.msg,.link,li.rank,.setx,.pay{border:0!important;border-radius:24px;background:var(--pn);box-shadow:var(--pn-in)}
+.stat,.kpi{padding:16px 18px}
+.stat b,.kpi b{font-size:23px;font-weight:600}
+.stat span,.kpi u{font-size:13px;line-height:1.4;color:var(--dim)}.stat b span{font:inherit;color:inherit}.stat b .dn{color:var(--rose)}.stat b .up{color:var(--mint2)}
+.step,.card{padding:22px}
+.card.feature,.contact{border:0!important;background:linear-gradient(160deg,rgba(40,224,140,.17),rgba(40,224,140,.05)),rgba(16,22,34,.42);box-shadow:var(--pn-in)}
+.contact{border-radius:30px;padding:30px}
+.kpi.owed,li.rank.r1,.claim{border:0!important;background:linear-gradient(180deg,rgba(255,203,61,.17),rgba(255,203,61,.05)),rgba(16,22,34,.42)!important;box-shadow:var(--pn-in)}
+.claim{border-radius:30px;padding:12px}
+.preview,.frame{border:0;border-radius:28px;box-shadow:var(--pn-in),0 24px 70px rgba(0,0,0,.5)}
+.pay code,.link code,pre{border:0;border-radius:18px;background:rgba(3,5,9,.5)}
+/* fields */
+input,select,textarea,.claim input,.lookup input{border-radius:99px;border:1px solid transparent;background:rgba(255,255,255,.075);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:var(--ink);font-weight:400}
+input,.claim input,.lookup input{padding:13px 18px}select,input[type=number]{padding:10px 15px}
+textarea{border-radius:22px;padding:14px 18px}
+input:focus,select:focus,textarea:focus,.claim input:focus{border-color:rgba(95,247,180,.5)}
+/* tables are lists */
+.tw{border:0;border-radius:24px;background:var(--pn);box-shadow:var(--pn-in);padding:4px 8px}
+th,td{padding:12px 12px}
+thead th,th,table.mkt thead th{font-size:12.5px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--dim)}
+table.mkt th.coin{font-size:14px;color:var(--ink)}
+tbody tr:last-child td,tbody tr:last-child th{border-bottom:0}
+tbody tr:hover td{background:rgba(255,255,255,.035)}
+/* small capitals shouted; the words do it */
+label,.eyebrow,.card .tag,.give b,.kpi u,.tgh,.badge{letter-spacing:0!important;text-transform:none!important;font-weight:500!important}
+label,.give b,.card .tag{font-size:13px!important}
+.eyebrow{border:0;font-size:13px;padding:6px 14px}
+.updated,.note,.fine{font-size:13px;color:var(--dim)}
+footer{border-top-color:rgba(255,255,255,.06)}
+@media (prefers-reduced-motion:reduce){.btn,button,.cta,.go{transition:none}}
+/* a long row of pages starts under the logo, not pushed to the right */
+header nav:has(a:nth-child(6)){margin-left:0!important}
+.perks li{border:0!important;font-size:13px!important;font-weight:400!important;padding:6px 13px!important}
+.mine li{border:0!important;border-radius:18px!important;padding:11px 16px!important}
+.next a{border:0!important;border-radius:22px!important;background:var(--pn);box-shadow:var(--pn-in)}
+.next a.first{background:var(--mint-g)!important;box-shadow:var(--lit)}
+.chips button{box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+.wal button,.wal a{border:0!important;border-radius:99px!important;padding:13px 18px!important;background:rgba(255,255,255,.10)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+li.rank{padding:14px 18px}
+.linkbtn{border-radius:0!important}

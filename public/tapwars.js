@@ -14,15 +14,15 @@
   let box = null, list = null, order = [], shown = '', fx = null, parts = [], raf = 0, clock = 0;
 
   const CSS = `
-#tapFeed{position:fixed;inset:0;z-index:90;background:#050609;display:flex;flex-direction:column;color:var(--ink);user-select:none;-webkit-user-select:none;overflow:hidden}
+#tapFeed{position:fixed;inset:0;z-index:90;background:radial-gradient(90% 50% at 50% 42%,rgba(20,120,84,.30),transparent 70%),radial-gradient(80% 40% at 80% 100%,rgba(88,44,160,.28),transparent 70%),#05070c;display:flex;flex-direction:column;color:var(--ink);user-select:none;-webkit-user-select:none;overflow:hidden}
 #tapFeed[hidden]{display:none}
 #tapFeed .tfTop{position:relative;z-index:3;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 6px}
 #tapFeed .tfTop b{font-size:15px;font-weight:600}
 #tapFeed .tfClock{font-size:12px;color:var(--dim);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#tapFeed .tfX{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--glass);color:inherit;display:grid;place-items:center;cursor:pointer}
+#tapFeed .tfX{width:40px;height:40px;border-radius:50%;border:0;background:var(--key);box-shadow:inset 0 1px 0 rgba(255,255,255,.3);color:inherit;display:grid;place-items:center;cursor:pointer}
 #tapFeed .tfStrip{position:relative;z-index:3;display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:4px 12px 8px}
 #tapFeed .tfStrip::-webkit-scrollbar{display:none}
-#tapFeed .tfS{flex:0 0 auto;width:54px;background:none;border:0;padding:0;color:var(--dim);font:500 10.5px/1.2 inherit;font-family:inherit;font-size:10.5px;cursor:pointer;text-align:center}
+#tapFeed .tfS{flex:0 0 auto;width:54px;background:none;border:0;padding:0;color:var(--dim);font:500 11.5px/1.2 inherit;font-family:inherit;font-size:11.5px;cursor:pointer;text-align:center}
 #tapFeed .tfS .c{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 3px;border-radius:50%;padding:2px;background:rgba(255,255,255,.14)}
 #tapFeed .tfS.on{color:var(--ink)}#tapFeed .tfS.on .c{background:conic-gradient(from 200deg,#ff9a3c,var(--gold),var(--mint),#ff9a3c)}
 #tapFeed .tfS img,#tapFeed .tfS .ph{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid #050609;background:#1a2230;display:grid;place-items:center;font-weight:600;font-size:15px}
@@ -42,10 +42,10 @@
 #tapFeed .tfN{margin-top:clamp(10px,2.4vh,20px);font-size:clamp(34px,6.4vh,52px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 #tapFeed .tfT{font-size:17px;font-weight:600}#tapFeed .tfT span{color:var(--dim);font-weight:500}
 #tapFeed .tfTo{font-size:12.5px;color:#ffcf6b;font-weight:600;min-height:16px}
-#tapFeed .tfPz{display:flex;align-items:center;gap:7px;max-width:min(330px,82vw);padding:6px 7px 6px 11px;border-radius:14px;background:rgba(255,255,255,.07);font-size:12px;line-height:1.35;text-align:left}
-#tapFeed .tfPz:empty{display:none}#tapFeed .tfPz button[data-act=bot]{background:var(--mint);color:var(--mint-i);box-shadow:inset 0 -2px 0 var(--mint-e)}#tapFeed .tfPz .ic{flex:0 0 auto;color:var(--gold)}
-#tapFeed .tfPz button:not([data-act=bot]){background:var(--gold);color:var(--gold-i);box-shadow:inset 0 -2px 0 var(--gold-e)}
-#tapFeed .tfPz button{flex:0 0 auto;height:30px;padding:0 11px;border:0;border-radius:10px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
+#tapFeed .tfPz{display:flex;align-items:center;gap:7px;max-width:min(330px,82vw);padding:8px 8px 8px 14px;border-radius:99px;background:var(--key);box-shadow:inset 0 1px 0 rgba(255,255,255,.18);font-size:12.5px;line-height:1.35;text-align:left}
+#tapFeed .tfPz:empty{display:none}#tapFeed .tfPz button[data-act=bot]{background:var(--mint-g);color:var(--mint-i);box-shadow:var(--lit)}#tapFeed .tfPz .ic{flex:0 0 auto;color:var(--gold)}
+#tapFeed .tfPz button:not([data-act=bot]){background:var(--gold-g);color:var(--gold-i);box-shadow:var(--lit)}
+#tapFeed .tfPz button{flex:0 0 auto;height:32px;padding:0 13px;border:0;border-radius:99px;font-family:inherit;font-weight:600;font-size:12px;cursor:pointer}
 #tapFeed .tfP{overflow:hidden}#tapFeed .tfP.pz .tfB{width:min(52vw,27vh,250px)}#tapFeed .tfP.pz .tfTo:empty,#tapFeed .tfP.pz .tfTopT{display:none}
 @media (max-height:700px){#tapFeed .tfP.pz .tfB{width:min(46vw,23vh)}#tapFeed .tfP.pz .tfN{margin-top:8px;font-size:32px}}
 #tapFeed .tfVs{width:min(280px,66vw);font-size:12px}
@@ -54,23 +54,23 @@
 #tapFeed .tfVs .r{display:flex;justify-content:space-between;gap:8px;font-weight:600}#tapFeed .tfVs small{color:var(--dim);font-size:12px}
 #tapFeed .tfTopT{color:var(--dim);font-size:11.5px;min-height:15px}
 #tapFeed .tfAct{position:absolute;right:8px;bottom:14px;display:flex;flex-direction:column;gap:12px}
-#tapFeed .tfAct button{width:52px;background:none;border:0;padding:0;color:var(--ink);font:500 10.5px/1.2 inherit;font-family:inherit;font-size:10.5px;cursor:pointer}
-#tapFeed .tfAct i{display:grid;place-items:center;width:44px;height:44px;margin:0 auto 3px;border-radius:50%;background:rgba(255,255,255,.08);border:1px solid var(--line);font-style:normal}
-#tapFeed .tfAct .g i{background:var(--gold);color:var(--gold-i);border:0;box-shadow:inset 0 -3px 0 var(--gold-e);font-weight:700;font-size:15px}
+#tapFeed .tfAct button{width:52px;background:none;border:0;padding:0;color:var(--ink);font:500 11.5px/1.2 inherit;font-family:inherit;font-size:11.5px;cursor:pointer}
+#tapFeed .tfAct i{display:grid;place-items:center;width:48px;height:48px;margin:0 auto 4px;border-radius:50%;background:var(--key);box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 0 0 1px rgba(255,255,255,.06),0 8px 20px -6px rgba(0,0,0,.6);font-style:normal}
+#tapFeed .tfAct .g i{background:var(--gold-g);color:var(--gold-i);box-shadow:var(--lit),0 8px 22px -6px rgba(255,190,40,.6);font-weight:600;font-size:15px}
 #tapFeed .tfAct .ic{width:19px;height:19px}
-#tapFeed .tfMe{position:relative;z-index:3;padding:8px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);background:rgba(10,12,18,.9);font-size:12px}
+#tapFeed .tfMe{position:relative;z-index:3;padding:8px 14px calc(10px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);box-shadow:inset 0 1px 0 rgba(255,255,255,.10);font-size:12.5px}
 #tapFeed .tfMe .lv{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;background:linear-gradient(160deg,var(--mint),#0c8f57);color:#03150d}
 #tapFeed .tfMe .w{flex:1;min-width:0}#tapFeed .tfMe .w b{font-weight:600}#tapFeed .tfMe .w span{color:var(--dim)}
 #tapFeed .tfMe .xp{height:5px;border-radius:999px;background:rgba(255,255,255,.09);margin-top:5px;overflow:hidden}#tapFeed .tfMe .xp i{display:block;height:100%;background:var(--mint);transition:width .18s}
 #tapFeed .tfMe .st{flex:0 0 auto;display:flex;align-items:center;gap:3px;font-weight:700;font-size:15px;color:#ff9a3c}#tapFeed .tfMe .st.off{color:var(--dim)}
 #tapFeed .tfEv{position:relative;z-index:3;height:20px;padding:0 14px;font-size:11.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}#tapFeed .tfEv b{color:var(--ink);font-weight:600}
-#tapFeed .tfAdd input{width:min(300px,72vw);height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:inherit;font-family:inherit;font-size:16px;padding:0 14px;box-sizing:border-box;user-select:text;-webkit-user-select:text}
-#tapFeed .tfAdd .go{height:44px;padding:0 22px;border:0;border-radius:14px;background:var(--mint);color:var(--mint-i);box-shadow:inset 0 -3px 0 var(--mint-e);font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}
+#tapFeed .tfAdd input{width:min(300px,72vw);height:44px;border-radius:99px;border:0;background:var(--well);box-shadow:inset 0 1px 0 rgba(255,255,255,.1);color:inherit;font-family:inherit;font-size:16px;padding:0 14px;box-sizing:border-box;user-select:text;-webkit-user-select:text}
+#tapFeed .tfAdd .go{height:44px;padding:0 22px;border:0;border-radius:99px;background:var(--mint-g);color:var(--mint-i);box-shadow:var(--lit);font-family:inherit;font-weight:600;font-size:14px;cursor:pointer}
 #tapFeed .tfAdd p{margin:0;color:var(--dim);font-size:13px;max-width:290px;line-height:1.45}#tapFeed .tfAdd a{color:var(--mint2)}
 #tapFeed .tfFx{position:absolute;inset:0;z-index:2;pointer-events:none;width:100%;height:100%}
 #tapFeed .tfHint{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:11px;color:var(--dim)}
 @media(min-width:820px){
-  #tapFeed{inset:auto;left:50%;top:50%;width:430px;height:min(820px,92vh);transform:translate(-50%,-50%);border-radius:26px;border:1px solid rgba(255,255,255,.14);box-shadow:0 0 0 100vmax rgba(0,0,0,.62),0 30px 90px rgba(0,0,0,.6)}
+  #tapFeed{inset:auto;left:50%;top:50%;width:430px;height:min(820px,92vh);transform:translate(-50%,-50%);border-radius:36px;box-shadow:0 0 0 100vmax rgba(0,0,0,.5),0 30px 90px rgba(0,0,0,.6),var(--g-pane-in)}
   #tapFeed .tfB{width:min(240px,30vh)}
 }
 @media (max-height:620px){#tapFeed .tfStrip{display:none}}`;

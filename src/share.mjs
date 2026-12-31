@@ -203,7 +203,7 @@ export function page({ title, desc, canonical, cardUrl, mapUrl, tweetUrl, alt, h
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:22px;padding:24px;background:#080b0f;color:#e8eef6;
  font:500 15px/1.4 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif}
-img{width:100%;max-width:640px;height:auto;border-radius:16px;
+img{width:100%;max-width:680px;height:auto;border-radius:28px;
  box-shadow:0 20px 60px -20px ${hot}66}
 .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
 a.btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 22px;
@@ -212,7 +212,8 @@ a.btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 22px;
 .x{background:#212939;color:#e8eef6;box-shadow:inset 0 -3px 0 #161c28}
 .n{font-size:13px;color:#7d8a99}
 .f{font-size:12.5px;color:#7d8a99}.f a{color:#c9d3de;text-decoration:none;font-weight:600}
-</style></head><body>
+</style>
+<link rel="stylesheet" href="/glass.css"></head><body>
 <img src="${esc(cardUrl)}" alt="${esc(alt)}" width="1200" height="630">
 <div class="row">
   <a class="btn go" href="${esc(mapUrl)}">Open the live map</a>

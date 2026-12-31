@@ -519,9 +519,27 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   under Safari's toolbars on every iPhone — and read as missing. `.mbtns` pins the button
   to the sheet's bottom edge. Check the pay button at
   390×664 (an iPhone's visible height in Safari), not only 390×844.
+- **Liquid glass** (2026-12-31, asked as "add liquid glass, glass morphism. Better UI, more clean and clear, and less text, more
+  intuitive"). One material, in one order: **the map is alive underneath, bars float over it, windows are thicker, and what is inside
+  a window or a table is a tint, never glass on glass** (a blur inside a blur is mud and costs frames).
+  - *Tokens* sit in `:root` of index.html: `--g-body` / `--g-blur` (bars), `--g-pane` (windows), `--pn` + `--pn-in` (panels inside a
+    view), `--lit` (a button's edge), `--gold-g` / `--mint-g`. Use them; no new control gets a colour, border or shadow of its own.
+    /swap carries the same set, the token page its own copy (it is served from its token's subdomain), and every other page loads
+    **`public/glass.css` after its own styles** (`page-refs.test.mjs` fails a page that forgets it).
+  - *The canvas is the whole window*; the bars over it are measured, never typed in: `--hd` and `--ft` are the heights of the top and
+    bottom bars (a ResizeObserver on each), and a view that scrolls pads itself by them. A sticky head counts padding, so that space is
+    a `::before` block in the table. `topOf(t)` keeps a flame under the bars.
+  - *Glass costs frames*, so `setQuality()` steps down 3 → 0 by the measured frame time (`html[data-q]`): blur goes first, and at 0 the
+    bars are solid. Look at `Q=0` as well as the full thing: it is what an old phone gets.
+  - *Buttons are drops*: round, lit along the top, gold for what is paid, mint for a trade or something free, clear for the rest; what
+    is chosen is one light drop that slides to the next choice (`slideThumbs()`).
+  - **Less text**: a table opens with one sentence that says what it adds up to (`tbar()`), filters with three choices or more are one
+    menu button each (`DROPS`, `dropHtml()`), what the view is and what its columns mean is behind the **i** (`INFO`), how it was
+    measured is folded at the end (`fine()`). A line that repeats what the picture shows is taken out.
+  - *Tables fit*: `fitTable()` drops the least useful columns (`.slim`, `.slim2`) when a table is wider than its window. Check 1024
+    and 1200, and phones at 320, 344, 360 and 390.
 - **Windows and buttons were redrawn** (2026-12-29, asked as "you didn't make a new design for these boost windows, buttons,
-  colours"). *One family of buttons* (the rules sit under that name in index.html's styles): a flat fill with a darker lower
-  edge that goes in when pressed, sentence case, no gradient, no glow. **Gold is only something you pay us for** (Boost, an ad,
+  colours"). *One family of buttons* (their look is the glass above since 2026-12-31), sentence case. **Gold is only something you pay us for** (Boost, an ad,
   a rank), **mint is a trade or something free**, everything else is a plain key (`--key`), and the open tab is the one light
   pill. Share top 10 was gold and is a key now. The same fills are on /swap, /board, /partners, /launch, the SEO, share and
   token pages, whose 800/900 weights went down a step too.
@@ -1450,6 +1468,10 @@ found in pump.fun's own API contract (the zod schemas in its app bundle carry de
   **Trader lookup** toolbar link, **Trading vs callouts** on any trader/caller/KOL card, and
   `?trader=<name|wallet>`, which the panel writes into the address bar so a result can be shared.
   Post on X uses the headline sentence (`headline()`).
+- **pump.fun closed `/portfolio-summary` to servers** (found 2026-12-31: 403 "Client not allowed"). That is its access control, so it is
+  not asked another way. The lookup now sets the callout rewards beside pump.fun's public top-100 trading boards, which the CallersDO
+  already reads (`boards` op, `withBoards()`): on the board, the figure; off it, "under $X", the last trader's. The panel had also been
+  throwing on every answer (a line of the ETF table pasted into `tlRender()`), and nobody saw: `page-refs.test.mjs` draws it now.
 - **Verified from a cloud machine, not from the Worker.** pump.fun answered every read here on
   2026-11-26; if Cloudflare's egress is still challenged, the panel says so. The contract also names
   `api.pump.fun`, an API-key host (`user` is "required when calling with an API key") — the

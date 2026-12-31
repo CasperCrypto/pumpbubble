@@ -194,27 +194,56 @@ export function compare(trading, callouts) {
     if (!w.compare) continue;
     const trade = trading && trading[w.id] ? trading[w.id].realized : null;
     const paid = callouts && callouts[w.id] ? callouts[w.id].paid : null;
-    const v = verdict(trade, paid);
-    const earned = (paid > 0 ? paid : 0) + (trade > 0 ? trade : 0);
-    out[w.id] = {
-      trade, paid, more: v,
-      /* share of what was earned that came from callouts (0..1), where both sides are known */
-      calloutShare: v && earned > 0 ? (paid > 0 ? paid : 0) / earned : null,
-      net: trade != null && paid != null ? trade + paid : null,
-    };
+    out[w.id] = pair(trade, paid);
   }
   return out;
+}
+function pair(trade, paid) {
+  const v = verdict(trade, paid);
+  const earned = (paid > 0 ? paid : 0) + (trade > 0 ? trade : 0);
+  return {
+    trade, paid, more: v,
+    /* share of what was earned that came from callouts (0..1), where both sides are known */
+    calloutShare: v && earned > 0 ? (paid > 0 ? paid : 0) / earned : null,
+    net: trade != null && paid != null ? trade + paid : null,
+  };
+}
+
+/* pump.fun closed /portfolio-summary to servers (403 "Client not allowed",
+   found 2026-12-31): that is its access control, so what is left is what it
+   still publishes, its top-100 boards by banked profit, which the Calls watcher
+   reads. An account on a board has its exact figure; one that is not banked
+   less than the board's last place, and that settles the comparison only when
+   it was paid more than that. `b` is { board: {weekly: {realized}…}, cuts }. */
+const BOARD_OF = { w1: 'weekly', m1: 'monthly', all: 'all' };
+export function withBoards(r, b) {
+  if (!r || r.trading || !b) return r;
+  const cmp = { ...r.compare };
+  let any = false;
+  for (const w of WINDOWS) {
+    if (!w.compare) continue;
+    const win = BOARD_OF[w.id], row = b.board && b.board[win], cut = b.cuts ? n(b.cuts[win]) : null;
+    const paid = r.callouts && r.callouts[w.id] ? r.callouts[w.id].paid : null;
+    const got = row ? n(row.realized) : null;
+    if (got != null) { cmp[w.id] = pair(got, paid); any = true; }
+    else if (cut != null) {
+      cmp[w.id] = { trade: null, under: cut, paid, more: paid != null && paid > cut ? 'callouts' : null, calloutShare: null, net: null };
+      any = true;
+    }
+  }
+  if (!any) return r;
+  return { ...r, compare: cmp, via: 'boards', headline: headline(r.profile && r.profile.hasName ? r.profile.name : short(r.wallet), cmp, undefined, 'all time') };
 }
 
 /* One line saying it, for the headline and the ready post. Uses the widest
    window that was measured on both sides. */
-export function headline(name, cmp, fmt = v => '$' + Math.round(Math.abs(v)).toLocaleString('en-US')) {
+export function headline(name, cmp, fmt = v => '$' + Math.round(Math.abs(v)).toLocaleString('en-US'), ever = 'since 1 Jul') {
   for (const id of ['all', 'm1', 'w1']) {
     const c = cmp && cmp[id];
     if (!c || !c.more) continue;
     const win = WINDOWS.find(w => w.id === id);
-    const span = id === 'all' ? 'since 1 Jul' : 'in ' + win.label;
-    const tradeTxt = c.trade < 0 ? 'lost ' + fmt(c.trade) + ' trading' : 'banked ' + fmt(c.trade) + ' trading';
+    const span = id === 'all' ? ever : 'in ' + win.label;
+    const tradeTxt = c.trade == null ? 'banked under ' + fmt(c.under) + ' trading' : c.trade < 0 ? 'lost ' + fmt(c.trade) + ' trading' : 'banked ' + fmt(c.trade) + ' trading';
     const paidTxt = 'was paid ' + fmt(c.paid) + ' for callouts';
     const lead = c.more === 'callouts' ? name + ' makes more from callouts than trading'
       : c.more === 'trading' ? name + ' makes more from trading than callouts'

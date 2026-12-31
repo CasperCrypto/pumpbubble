@@ -119,6 +119,7 @@ export function layout({ path, title, desc, h1, lead, stats = [], body = '', met
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@pumpbubblefun">
 <meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(ogImage || ORIGIN + '/og.png')}">
 <style>${STYLE}</style>
+<link rel="stylesheet" href="/glass.css">
 ${ldText}
 </head>
 <body><div class="wrap">
@@ -396,8 +397,8 @@ export function botPage(now = Date.now()) {
   ];
   const mock = `<div class="tg"><div class="tgh">Example alert</div><div class="tgm"><b>🟢 $EXAMPLE Buy!</b><br>🟢🟢🟢🟢🟢🟢🟢🟢<br><br>💵 2.50 SOL ($412)<br>🪙 1,234,567 EXAMPLE<br>👤 7xKX…a91f | Txn<br>🧠 <b>SMART BUY</b> — #3 on pump.fun this week by profit banked<br>📊 MCap $1.24M<br><br><span class="tgb">Chart</span><span class="tgb">Bubble</span><span class="tgb">Buy</span><span class="tgb">Boost</span></div></div>`;
   const body = `<p class="muted">Or open <a href="https://t.me/pumpbubblebot" rel="noopener">@pumpbubblebot</a> in Telegram to see it first.</p>
-<style>.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:18px 0}.feat div{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:rgba(255,255,255,.03)}.feat b{display:block;margin-bottom:4px}.feat span{color:#c9d1de;font-size:14px}
-.tg{max-width:420px;margin:18px 0;border-radius:16px;background:#17212b;border:1px solid var(--line);overflow:hidden}.tgh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:10px 14px 0}.tgm{padding:8px 14px 14px;font-size:14px;line-height:1.5}.tgb{display:inline-block;margin:4px 6px 0 0;padding:5px 12px;border-radius:8px;background:#2b5278;font-size:13px}
+<style>.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin:18px 0}.feat div{border-radius:24px;padding:18px 20px;background:var(--pn);box-shadow:var(--pn-in)}.feat b{display:block;margin-bottom:4px}.feat span{color:#c9d1de;font-size:14px}
+.tg{max-width:420px;margin:18px 0;border-radius:24px;background:#17212b;box-shadow:var(--pn-in);overflow:hidden}.tgh{font-size:13px;color:var(--dim);padding:10px 14px 0}.tgm{padding:8px 14px 14px;font-size:14px;line-height:1.5}.tgb{display:inline-block;margin:4px 6px 0 0;padding:5px 12px;border-radius:8px;background:#2b5278;font-size:13px}
 ol.steps{padding-left:20px}ol.steps li{margin:8px 0}</style>
 <h2>What it does</h2>
 <div class="feat">${feat.map(([h, p]) => `<div><b>${esc(h)}</b><span>${esc(p)}</span></div>`).join('')}</div>

@@ -15,13 +15,14 @@
 
 import {
   searchPeople, lookupTrader, shapeTrading, shapeCallouts, compare, verdict, headline,
-  cleanQuery, _clearTraderCache, defaultHttp,
+  cleanQuery, withBoards, _clearTraderCache, defaultHttp,
 } from '../src/traderlookup.mjs';
 import { _resetPumpGate } from '../src/pumpgate.mjs';
 
 let pass = 0, fail = 0;
 const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d : ''}`); };
 const no = (n, d = '') => { fail++; console.log(`  FAIL  ${n}${d ? '  — ' + d : ''}`); };
+const no_or = (t, n, d = '') => (t ? ok(n) : no(n, d));
 const is = (n, got, want) => (got === want ? ok(n) : no(n, `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`));
 
 const NET = 'HmUt3Jn46j7c7ANdURmEyjSRj8i3Em6MhjQUi37PZ219';
@@ -141,6 +142,26 @@ console.log('\nthe challenge gate');
   try { await blocked.get('https://frontend-api-v3.pump.fun/users/x'); } catch (x) { e = x; }
   is('a real fetch through the gate reports the challenge', !!(e && e.challenge), true);
   _resetPumpGate();
+}
+
+console.log('\nno account figures: pump.fun\'s top 100 boards instead');
+{
+  _clearTraderCache();
+  const base = { wallet: NET, profile: { name: 'netvyxe', hasName: true }, trading: null,
+    callouts: { w1: { paid: 433 }, m1: { paid: 22087 }, all: { paid: 108623 } }, compare: {}, headline: null };
+  const cuts = { weekly: 5983, monthly: 15416, all: 176250, daily: 1575 };
+  const off = withBoards(base, { board: null, cuts });
+  is('paid more than the board\'s last place banked: callouts, proven', off.compare.m1.more, 'callouts');
+  is('paid less than it: nothing is claimed', off.compare.all.more, null);
+  is('a figure nobody has is not made up', off.compare.m1.trade, null);
+  is('the bound is said as a bound', off.compare.all.under, 176250);
+  no_or(/banked under \$15,416 trading and was paid \$22,087/.test(off.headline.text), 'the headline names the bound', off.headline.text);
+  const on = withBoards(base, { board: { all: { rank: 7, realized: 420900 } }, cuts });
+  is('on the board: its exact figure', on.compare.all.trade, 420900);
+  is('and a verdict from both sides', on.compare.all.more, 'trading');
+  no_or(/ all time\.$/.test(on.headline.text), 'over all time, as the board is', on.headline.text);
+  is('with pump.fun\'s own figures nothing changes', withBoards({ ...base, trading: { all: {} } }, { board: null, cuts }).via, undefined);
+  is('and with no board read nothing changes', withBoards(base, { board: null, cuts: {} }), base);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
