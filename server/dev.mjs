@@ -22,6 +22,7 @@ import { withKols } from '../src/kols.mjs';
 import { PowerKeeper } from '../src/powerlive.mjs';
 import { readAkashSites } from '../src/computemap.mjs';
 import { LiqBook } from '../src/liqmap.mjs';
+import { Desk } from '../src/desk.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
 import { altGateways } from '../src/core.mjs';
 import { etfTick } from '../src/etfflows.mjs';
@@ -119,8 +120,21 @@ const ctx = {
       if (op === 'diag' || op === 'tick') return book.status();
       if (!running && Date.now() - at > (+process.env.LIQ_TICK_MS || 20_000)) { at = Date.now(); running = book.tick().finally(() => { running = null; }); }
       if (!book.s.accounts.length && running) await running;
+      if (op === 'best') return book.best();
       const coin = new URLSearchParams(q.replace(/^\?/, '')).get('coin') || 'BTC';
       return book.view(coin);
+    };
+  })(),
+  /* the Research tab's reader — production keeps it in the DeskDO on its own
+     alarm; here each view starts a tick when a minute has passed */
+  desk: (() => {
+    const mem = new Map(), d = new Desk({ get: async k => mem.get(k), put: async (k, v) => { mem.set(k, v); } });
+    let at = 0, running = null;
+    return async (op, v = '') => {
+      await d.load();
+      if (op === 'diag') return { jobs: d.status() };
+      if (!running && Date.now() - at > 60_000) { at = Date.now(); running = d.tick().finally(() => { running = null; }); }
+      return op === 'tick' ? { ok: true } : d.view(v);
     };
   })(),
   /* Akash's providers for /compute-map — production reads them in the ComputeDO */

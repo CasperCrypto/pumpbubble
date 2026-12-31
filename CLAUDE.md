@@ -1925,6 +1925,38 @@ tab. `scripts/odds.test.mjs`.
   not its size: about 10,000 contracts were open. Its price markets had empty sides, so a "50%" there is nobody's opinion.
 - Unknown is no box, never 0%; over 99% and under 1% are said that way. It goes away when the meeting starts.
 
+## Research: six views of public records (2026-12-31)
+
+`src/desk.mjs` (the `DeskDO`, `env.DESK`), `public/research.js`, `/api/research?view=`, tab `research` (second in Perps & macro).
+Asked for as six answers to a list: *what big funds bet on, what the best traders hold, big tech ("what they do, buy, invest,
+acquire"), oil and energy, "y combinator, startups, whats new, trends", "big reports about the future, markets, industries"*. He said
+no to Telegram alerts and to a Today page. **One tab, not six**: there were 22, and Liquidations inside Perps had been called hidden, so
+the six views are six tiles always in sight (three by two on a phone). `?source=research&view=energy`, or `cot`, `best-traders`,
+`bigtech`, `hormuz`, `yc`, `forecasts`. `scripts/research.test.mjs`.
+
+| view | read with | what it must not say |
+|---|---|---|
+| Big funds | `fundbets.mjs`, CFTC's Friday report, 15 markets, a rank in 3 years of weeks | in bitcoin, ether, stocks and bonds part of a fund's short is the other half of a trade (`hedge`): the headline never uses those |
+| Best traders | `liqmap.mjs` `pickBest`, `bestView`: the month's 100 best on Hyperliquid, up overall, no market makers | counted by trader, not by dollar: one $300M bet is one vote |
+| Big tech | `bigtech.mjs`: seven companies' accounts (SEC XBRL), `DEALS` typed by hand with a source each | "purchases of property and equipment" is all of it, not only AI: none of them says |
+| Energy | `energydesk.mjs`: futures, US gas in storage, tankers through seven straits | World Monitor's status colour rests on an editorial baseline: only its ratio to a year ago is shown |
+| Startups | `startups.mjs`: SEC Form D, S-1, Launch HN, Hugging Face | what had been sold when they filed, never a valuation or an investor |
+| Reports | `reports.mjs`: `REPORTS`, `CALLS` typed by hand, new papers by RSS | titles we did not check say so |
+
+- **He believes big reports are accurate. They are not about prices**, so the view opens with the score: for the end of 2026 banks said
+  Bitcoin $143,000–150,000 (about $51,000), the EIA said oil $55 (it averaged $96). `scoreboard()` settles a year from its last close;
+  a rate typed by hand stops being "now" at the next meeting (`nowTo`). **Each December: type next year's forecasts into `CALLS`**, each
+  number linking where it was read, and a new report when its figures could be read somewhere.
+- **A cumulative figure is not a quarter**: companies file the year so far, so `quartersOf()` takes differences. Companies end their
+  quarters in different months; the total says "in the last 12 months".
+- **Form D is mostly not startups.** Funds, property, mergers paid in shares, and one clinic or one building set up as an LLC (they file
+  as Manufacturing or Other) are left out; what is left is about ten companies a day over $1M. The first month takes a few hours to read.
+- **YC's own directory is not read**: its terms forbid robots and commercial use. Launch HN posts are public.
+- **The clock**: a run asks for at most 46 things (`BUDGET`), every 10 minutes, or 2 while filings are waiting: ~450 object requests a day.
+  A view is kept in the edge cache (`FRESH_S`) with the last good copy behind it. `/api/health/do` → `desk.jobs` has each one's last error.
+- `/api/insiders/person?key=funds:Nvidia` gives the stocks Nvidia, Alphabet and Amazon hold; the others do not file.
+- Leaving Charts or Research now takes `?source=` off the address, or a reload came back to them from another tab.
+
 ## Compute
 
 `src/compute.mjs`, source `compute`, the Compute tab (chip icon, after Insiders). Asked for on

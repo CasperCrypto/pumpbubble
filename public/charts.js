@@ -461,7 +461,12 @@ window.WhyCharts = {
     }
     load();
   },
-  hide() { W.shown = false; },
+  hide() {
+    if (!W.shown) return;
+    W.shown = false;
+    /* another tab is open: a reload must not come back here */
+    try { const u = new URL(location.href); if (u.searchParams.get('source') === 'charts') { for (const k of ['source', 'asset', 'e']) u.searchParams.delete(k); history.replaceState(null, '', u.pathname + u.search + u.hash); } } catch { /* only a courtesy */ }
+  },
   /* the page's header figures while this tab is open */
   head() {
     if (!W.data) return null;

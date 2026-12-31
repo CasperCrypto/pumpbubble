@@ -50,9 +50,12 @@ const NOT_STOCK = new Set(['SP500', 'XYZ100', 'GOLD', 'SILVER', 'CL', 'BRENTOIL'
 const NAMES = {
   SP500: 'S&P 500', XYZ100: 'Nasdaq 100 (XYZ100)', GOLD: 'Gold', SILVER: 'Silver', CL: 'WTI crude oil',
   BRENTOIL: 'Brent crude oil', NATGAS: 'Natural gas', COPPER: 'Copper', ALUMINIUM: 'Aluminium', PLATINUM: 'Platinum',
-  URANIUM: 'Uranium', EUR: 'Euro', JPY: 'Japanese yen', DXY: 'US dollar index', ANT: 'Anthropic (pre-IPO)',
+  URANIUM: 'Uranium', EUR: 'Euro', JPY: 'Japanese yen', DXY: 'US dollar index', ANT: 'Anthropic', SPCX: 'SpaceX', NVDA: 'Nvidia', GOOGL: 'Alphabet', AAPL: 'Apple', TSLA: 'Tesla', MSFT: 'Microsoft', AMZN: 'Amazon', META: 'Meta', CRCL: 'Circle', COIN: 'Coinbase', HOOD: 'Robinhood', MSTR: 'Strategy', PLTR: 'Palantir', AMD: 'AMD', INTC: 'Intel', MU: 'Micron', SNDK: 'Sandisk',
   SKHX: 'SK hynix', SMSN: 'Samsung Electronics', JP225: 'Nikkei 225', KIOXIA: 'Kioxia', SOFTBANK: 'SoftBank',
 };
+
+/* the plain name of an XYZ market, or its ticker */
+export const xyzName = base => NAMES[String(base).toUpperCase()] || String(base);
 
 /* One market's rows as map tokens. `dex` is '' for the crypto perps, 'xyz'
    for stocks and commodities. */

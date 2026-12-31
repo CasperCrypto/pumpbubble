@@ -180,6 +180,19 @@ try {
   fail('/api/charts', e.message);
 }
 
+/* ------------------------------------------------- the Research tab */
+/* six views of public records; one that cannot be read, or an old copy standing
+   in for it, is said here. Just after a first deploy they need a few minutes. */
+await Promise.all(['funds', 'traders', 'tech', 'energy', 'startups', 'reports'].map(async v => {
+  try {
+    const j = await (await get('/api/research?view=' + v)).json();
+    const n = !j.ok ? 0 : { funds: () => j.markets.length, traders: () => j.read, tech: () => j.cos.length, energy: () => j.prices.length, startups: () => j.n, reports: () => j.reports.length }[v]();
+    if (!j.ok) fail('research ' + v, j.error || 'no answer');
+    else if (!n) fail('research ' + v, 'nothing read yet');
+    else pass('research ' + v, `${n} ${{ funds: 'markets', traders: `of ${j.of} accounts`, tech: 'companies', energy: 'prices' + (j.ships ? '' : ', NO shipping'), startups: `raises, ${j.waiting} filings to go`, reports: `reports, ${j.papers && j.papers.length} papers` }[v]}${j.old ? ' — an old copy' : ''}`);
+  } catch (e) { fail('research ' + v, e.message); }
+}));
+
 /* ------------------------------------------------- the bot's buy alerts */
 /* On 2026-12-22 every Solana endpoint refused the watcher and 23 groups had no
    buys, while every check here passed. Just after a deploy the watcher may

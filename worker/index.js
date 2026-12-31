@@ -33,6 +33,7 @@ import { Arena, arenaOp } from '../src/taps.mjs';
 import { cardSvg } from '../src/cardrender.mjs';
 import { svgToPng } from '../src/png.mjs';
 import { logoDataUri } from '../src/share.mjs';
+import { Desk, VIEWS as DESK_VIEWS } from '../src/desk.mjs';
 import { objectStore, StoreDO, saveCopy, withCopy } from '../src/dostore.mjs';
 import { meterClass } from '../src/dometer.mjs';
 import { readAkashSites, SITES_TTL } from '../src/computemap.mjs';
@@ -1222,6 +1223,7 @@ async function makeCtx(env, execCtx) {
     launch: launchClient(env),
     tgpoll: env.TGPOLL ? async (op = 'status') => (await env.TGPOLL.get(env.TGPOLL.idFromName('tg')).fetch('https://tgpoll/' + op)).json() : null,
     liq: env.LIQ ? async (op, q = '') => (await env.LIQ.get(env.LIQ.idFromName('liq')).fetch('https://liq/' + op + q)).json() : null,
+    desk: env.DESK ? async (op, v = '') => (await env.DESK.get(env.DESK.idFromName('desk')).fetch('https://desk/' + op + (v ? '?v=' + v : ''))).json() : null,
     computeSites: env.COMPUTE ? async () => (await env.COMPUTE.get(env.COMPUTE.idFromName('compute')).fetch('https://compute/sites')).json() : null,
     fetchImage: imageFetcher(execCtx),
     /* lets counting flush after the response is sent, off the critical path */
@@ -1322,8 +1324,34 @@ export class LiqDO {
     const r = await rearm(this.state, 1000);
     /* idle pace while someone looks: pull the alarm in */
     if (r.at && r.at - now > LIQ_BUSY + 5000) { try { await this.state.storage.setAlarm(now + 2000); } catch { /* diag */ } }
+    if (op === 'best') return Response.json(this.book.best(now));
     const coin = url.searchParams.get('coin') || 'BTC';
     return Response.json(this.book.view(liqCoinOk(coin) ? coin : 'BTC', now));
+  }
+}
+
+/* The Research tab's reader (src/desk.mjs): a job or two every ten minutes,
+   every two while the month's startup filings are still being read in. A view
+   answers from what is stored and refreshes behind the answer. */
+export class DeskDO {
+  constructor(state, env) { this.state = state; this.env = env; this.desk = new Desk(state.storage); this.running = null; }
+  async alarm() {
+    if (!this.running) this.running = this.desk.tick(Date.now(), fetch).finally(() => { this.running = null; });
+    try { await this.running; } catch { /* each job keeps its own error */ }
+    try { await this.state.storage.setAlarm(Date.now() + this.desk.next()); } catch { /* reported by diag; the cron re-arms */ }
+  }
+  async fetch(request) {
+    const url = new URL(request.url), op = url.pathname.slice(1);
+    await this.desk.load();
+    const r = await rearm(this.state, 1000);
+    if (op === 'tick') return Response.json({ ok: true, ...r });
+    if (op === 'diag') return Response.json({ ...(await doDiag(this.state)), jobs: this.desk.status() });
+    const v = url.searchParams.get('v') || '';
+    if (!DESK_VIEWS.includes(v)) return Response.json({ error: 'no such view' }, { status: 404 });
+    const out = await this.desk.view(v, Date.now(), fetch);
+    const open = Object.values(this.desk.busy);
+    if (open.length && this.state.waitUntil) this.state.waitUntil(Promise.allSettled(open));
+    return Response.json(out);
   }
 }
 
@@ -1398,12 +1426,12 @@ export class TgPollDO {
   }
 }
 
-for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO, TapArena, CallersDO, StoreDO, ComputeDO, LaunchDO, LiqDO, TgPollDO]) meterClass(C);
+for (const C of [GroupGuard, EvmWatch, SolWatch, CardDO, InsidersDO, AudienceDO, TapArena, CallersDO, StoreDO, ComputeDO, LaunchDO, LiqDO, TgPollDO, DeskDO]) meterClass(C);
 
 async function doBusy(env) {
   const list = [['sol', env.SOL, 'solana'], ['callers', env.CALLERS, 'callers'], ['insiders', env.INSIDERS, 'insiders'],
     ['store', env.STORE, 'store'], ['cards', env.CARDS, 'cards'], ['share', env.CARDS, 'share'], ['audience', env.AUDIENCE, 'audience'], ['arena', env.ARENA, 'arena'],
-    ['compute', env.COMPUTE, 'compute'], ['launch', env.LAUNCH, 'launch'], ['liq', env.LIQ, 'liq'], ['evmBase', env.EVM, 'base'], ['evmEthereum', env.EVM, 'ethereum'], ['evmRobinhood', env.EVM, 'robinhood']];
+    ['compute', env.COMPUTE, 'compute'], ['launch', env.LAUNCH, 'launch'], ['liq', env.LIQ, 'liq'], ['desk', env.DESK, 'desk'], ['evmBase', env.EVM, 'base'], ['evmEthereum', env.EVM, 'ethereum'], ['evmRobinhood', env.EVM, 'robinhood']];
   const out = {};
   await Promise.all(list.map(async ([k, ns, name]) => {
     if (!ns) return;
@@ -1546,7 +1574,7 @@ export default {
         case 0:
           /* first: make sure every polling object is running — a tick cut off
              later must not leave them stopped */
-          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick'), ctx.liq && ctx.liq('tick'), ctx.tgpoll && ctx.tgpoll('tick')]
+          await Promise.all([ctx.callers && ctx.callers('tick'), ctx.sol && ctx.sol('tick'), ctx.insiders && ctx.insiders('tick'), ctx.liq && ctx.liq('tick'), ctx.desk && ctx.desk('tick'), ctx.tgpoll && ctx.tgpoll('tick')]
             .filter(Boolean).map(p => p.catch(() => null)));
           await run('tokens', () => hit('/api/tokens'));
           /* Keep the whole-market feed warm too. /market renders from it. */

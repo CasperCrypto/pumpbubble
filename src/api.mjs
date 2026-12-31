@@ -108,6 +108,7 @@ import {
 import { SOURCES, DEFAULT_SOURCE, sourceOf, aliasOf, publicSources, setCoingeckoKey, stockSyms, refreshStockList } from './sources.mjs';
 import { gpuBoard, computeCgIds, gpuFeed, HIST_KEY as GPU_HIST_KEY } from './compute.mjs';
 import { mapPayload } from './computemap.mjs';
+import { researchPayload, VIEWS as DESK_VIEWS } from './desk.mjs';
 import { chartsPayload, fedOdds, savedMine, cleanEvent, gaps as chartGaps, ASSETS as CHART_ASSETS, CATS as CHART_CATS } from './why.mjs';
 import { MINERALS } from './minerals.mjs';
 import { MINERAL_SITES } from './mineralsites.mjs';
@@ -1623,6 +1624,18 @@ export async function handle(req, ctx) {
       liqMem.set(coin, { at: Date.now(), v });
       if (liqMem.size > 40) liqMem.delete(liqMem.keys().next().value);
       return json(v, 200, { 'cache-control': 'public, max-age=30' });
+    }
+    /* The Research tab (src/desk.mjs): six views of public records, read by the
+       DeskDO on its own clock and kept in the edge cache. */
+    if (path === '/api/research') {
+      const limited = rateLimit(req, 'research', 60, 60_000);
+      if (limited) return limited;
+      const v = String(url.searchParams.get('view') || '');
+      if (!DESK_VIEWS.includes(v)) return json({ ok: false, error: 'pick a view: ' + DESK_VIEWS.join(', ') }, 400);
+      try {
+        const ask = (fn, ...a) => { if (!fn) throw new Error('not here'); return within(fn(...a), 14_000, null); };
+        return json(await researchPayload(v, { desk: x => ask(ctx.desk, 'view', x), traders: () => ask(ctx.liq, 'best'), notes: ctx.notes || null }), 200, { 'cache-control': 'public, max-age=60' });
+      } catch (e) { return json({ ok: false, view: v, error: String((e && e.message) || e).slice(0, 140) }, 503); }
     }
     /* The Charts tab (src/why.mjs): ten price histories and the events on them.
        Everything is kept in the edge cache, the operator's own events included,
@@ -3573,15 +3586,15 @@ export async function handle(req, ctx) {
       const pick = d => d && { alarmInS: d.alarmInS, writeErr: d.writeErr || '', error: d.error || '',
         lastOkS: d.okAt ? Math.round((Date.now() - d.okAt) / 1000) : d.lastOk ? Math.round((Date.now() - d.lastOk) / 1000) : null,
         ticks: d.ticks ?? d.polls ?? null, lastError: String(d.lastError || d.err || '').slice(0, 120), ...(d.step ? { step: d.step } : {}) };
-      const [sol, callers, insiders, liq] = await Promise.all([
-        ask(ctx.sol, 'diag'), ask(ctx.callers, 'diag'), ask(ctx.insiders, 'diag'), ask(ctx.liq, 'diag'),
+      const [sol, callers, insiders, liq, desk] = await Promise.all([
+        ask(ctx.sol, 'diag'), ask(ctx.callers, 'diag'), ask(ctx.insiders, 'diag'), ask(ctx.liq, 'diag'), ask(ctx.desk, 'diag'),
       ]);
       /* how long each object has been awake today, against the free plan's
          13,000 GB-s shared by all of them (src/dometer.mjs) */
       const busy = ctx.busy ? await ctx.busy().catch(() => null) : null;
       const copied = await ctx.store.get('tg:copied').catch(() => null);
       const used = busy ? Object.values(busy).reduce((n, b) => n + ((b && b.gbs) || 0), 0) : null;
-      doHealthMem = { at: Date.now(), v: { ok: true, sol: pick(sol), callers: pick(callers), insiders: pick(insiders), liq: pick(liq),
+      doHealthMem = { at: Date.now(), v: { ok: true, sol: pick(sol), callers: pick(callers), insiders: pick(insiders), liq: pick(liq), desk: desk && { ...pick(desk), jobs: desk.jobs || null },
         copy: copied && copied.at ? { agoS: Math.round((Date.now() - copied.at) / 1000), keys: copied.keys } : null,
         busy: busy ? { gbsToday: used, gbsFree: DAY_GBS, reqsFree: DAY_REQS, ...spent(busy), objects: busy } : null } };
       return json(doHealthMem.v);

@@ -780,7 +780,7 @@ $('reload').onclick=()=>busy($('reload'),'Reading…',async()=>{try{await load()
 const stat=(u,b,cls)=>'<div class="stat"><u>'+esc(u)+'</u><b class="'+(cls||'')+'">'+esc(b)+'</b></div>';
 
 /* what the day has used of the two limits that stop everything when they run out */
-const PART={sol:'Solana buy alerts',callers:'Calls and KOLs',insiders:'Insiders',store:'Settings and payments',cards:'Buy pictures',share:'Share cards',audience:'DM list and group posts',arena:'Tap wars',compute:'Compute',launch:'Launch Kit',liq:'Liquidations',evmBase:'Base alerts',evmEthereum:'Ethereum alerts',evmRobinhood:'Robinhood alerts'};
+const PART={sol:'Solana buy alerts',callers:'Calls and KOLs',insiders:'Insiders',store:'Settings and payments',cards:'Buy pictures',share:'Share cards',audience:'DM list and group posts',arena:'Tap wars',compute:'Compute',launch:'Launch Kit',liq:'Liquidations',desk:'Research',evmBase:'Base alerts',evmEthereum:'Ethereum alerts',evmRobinhood:'Robinhood alerts'};
 async function spend(){
   let b=null;try{b=((await (await fetch('/api/health/do')).json())||{}).busy}catch(e){}
   const el=$('spend');if(!b){el.innerHTML='<div class="dim">Not read.</div>';return}

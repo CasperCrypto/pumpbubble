@@ -96,6 +96,30 @@ dollars on one side, so their middle price says nothing.
 Looked at and not used: FRED (its terms restrict storing and republishing), Wikipedia's current-events pages as a feed (too much
 noise), news APIs (paid, or free for personal use only).
 
+## Research tab (`src/desk.mjs` and the files it reads with)
+
+| Data | Source | Terms, as read on 2026-12-31 |
+|---|---|---|
+| What funds hold in futures | [CFTC, Commitments of Traders](https://publicreporting.cftc.gov) (Traders in Financial Futures; Disaggregated) | US government work, public domain; keyless |
+| What the best traders hold | Hyperliquid's public leaderboard and accounts | as the Liquidations tab |
+| Big tech's spending, sales, buybacks | SEC XBRL `companyconcept` | public domain; a declared User-Agent and at most 10 requests a second |
+| Their purchases and stakes | typed by hand in `src/bigtech.mjs`, each row linking what was read | facts, in our words |
+| Money raised, IPO filings | SEC Form D, S-1, F-1, 424B4 (`browse-edgar`, the daily index) | as above |
+| Y Combinator launches, deal headlines | Hacker News' public search (`hn.algolia.com`) | keyless; titles and links |
+| AI models rising | Hugging Face `api/models` | keyless; names and links |
+| Prices | Yahoo Finance's spark endpoint | as Charts |
+| US gas in storage | EIA, `ir.eia.gov/ngs/wngsr.json` | US government work, public domain |
+| Oil tankers through the straits | [World Monitor](https://www.worldmonitor.app) `data/v2/chokepoints`, computed from the IMF's PortWatch | **CC BY 4.0: the credit is in the view's fine print and must stay** |
+| Oil a strait carries in a normal year | EIA, World Oil Transit Chokepoints (first half of 2025) | public domain |
+| Forecasts and report lines | `src/reports.mjs`, typed by hand, each number linking what was read | facts, in our words, never a report's own text |
+| New papers | RSS of the Federal Reserve, the ECB and NBER | titles and links only |
+
+**Not used, and why**: **Y Combinator's own directory** (and the open copies of it): its terms forbid robots, data
+mining and commercial use. **EIA's weekly oil report** (`ir.eia.gov/wpsr`): answers servers "Access Restricted".
+World Monitor's red / amber / green status: it rests on an editorial baseline, so only its measured ratio is shown.
+Crunchbase, PitchBook, Dealroom: sold. IMF, OECD, IEA, McKinsey and WEF pages refuse servers, so a report is listed
+only when its figures could be read somewhere.
+
 ## Compute tab (`src/compute.mjs`)
 
 | Data | Source | Terms, as read on 2026-10-07 |

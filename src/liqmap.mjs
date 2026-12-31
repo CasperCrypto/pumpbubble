@@ -33,6 +33,7 @@
    liquidation price (an account margined well enough that no price takes it
    out) are counted as covered and shown apart, never placed on the chart. */
 
+import { xyzName } from './perps.mjs';
 import { tfetch } from './tfetch.mjs';
 
 export const LEADERBOARD = 'https://stats-data.hyperliquid.xyz/Mainnet/leaderboard';
@@ -43,6 +44,8 @@ export const ACCOUNTS = 800;          // accounts kept by size
 export const ACTIVE = 400;            // and by this week's volume
 export const PER_TICK = 40;           // account reads per tick
 export const LB_EVERY = 24 * 3600e3;  // the leaderboard, once a day
+export const BEST_TICK = 5;           // of them the best traders, two reads each
+export const BEST_POS = 25_000;       // a position smaller than this is not a view
 export const STALE_MS = 3 * 3600e3;   // a read older than this is not counted
 export const RANGE = 50;              // the chart spans ±50% of the mark
 export const STEP = 0.25;             // in bins of a quarter of a percent
@@ -57,7 +60,7 @@ const num = v => { const n = +v; return Number.isFinite(n) ? n : 0; };
 
 /* One row of the file, whitespace and all. Day and week volume follow the
    account value inside `windowPerformances`, day first. */
-const ROW = /"ethAddress":\s*"(0x[0-9a-fA-F]{40})",\s*"accountValue":\s*"([-0-9.eE+]+)",\s*"windowPerformances":\s*\[\s*\[\s*"day",\s*\{[^}]*?"vlm":\s*"([-0-9.eE+]+)"\s*\}\s*\],\s*\[\s*"week",\s*\{[^}]*?"vlm":\s*"([-0-9.eE+]+)"/g;
+const ROW = /"ethAddress":\s*"(0x[0-9a-fA-F]{40})",\s*"accountValue":\s*"([-0-9.eE+]+)",\s*"windowPerformances":\s*\[\s*\[\s*"day",\s*\{[^}]*?"vlm":\s*"([-0-9.eE+]+)"\s*\}\s*\],\s*\[\s*"week",\s*\{[^}]*?"vlm":\s*"([-0-9.eE+]+)"\s*\}\s*\](?:,\s*\[\s*"month",\s*\{\s*"pnl":\s*"([-0-9.eE+]+)"[^}]*?"vlm":\s*"([-0-9.eE+]+)"\s*\}\s*\],\s*\[\s*"allTime",\s*\{\s*"pnl":\s*"([-0-9.eE+]+)")?/g;
 
 /* Rows from text chunks, carrying the unfinished tail of each chunk into the
    next so a row split across two network packets is still one row. */
@@ -67,7 +70,7 @@ export function rowScanner() {
   const scan = (final) => {
     ROW.lastIndex = 0;
     let m, end = 0;
-    while ((m = ROW.exec(buf))) { rows.push([m[1].toLowerCase(), num(m[2]), num(m[3]), num(m[4])]); end = ROW.lastIndex; }
+    while ((m = ROW.exec(buf))) { rows.push([m[1].toLowerCase(), num(m[2]), num(m[3]), num(m[4]), num(m[5]), num(m[6]), num(m[7])]); end = ROW.lastIndex; }
     if (final) { buf = ''; return; }
     /* keep from the last row start not yet matched: anything before it is done */
     const cut = buf.lastIndexOf('"ethAddress"');
@@ -93,6 +96,16 @@ export function pickAccounts(rows, n = ACCOUNTS, m = ACTIVE) {
   const seen = new Set(big);
   const busy = rows.filter(r => r[1] > 1000 && r[3] > 0 && !seen.has(r[0])).sort((a, b) => b[3] - a[3]).slice(0, m).map(r => r[0]);
   return [...big, ...busy];
+}
+
+/* The month's best: made the most in thirty days, up over their whole life
+   too, real money in the account and real trading behind it. An account that
+   turns itself over hundreds of times a month is making markets, not taking a
+   view, so its position says nothing about where it thinks a price goes. */
+export const BEST = 100, BEST_MIN = 1e5, BEST_VOL = 1e6, BEST_TURN = 300;
+export function pickBest(rows, n = BEST) {
+  return rows.filter(r => r[1] >= BEST_MIN && r[4] > 0 && r[6] > 0 && r[5] >= BEST_VOL && r[5] / r[1] <= BEST_TURN)
+    .sort((a, b) => b[4] - a[4]).slice(0, n).map(r => [r[0], Math.round(r[4]), Math.round(r[6]), Math.round(r[1])]);
 }
 
 export async function readLeaderboard(fetcher = fetch, ms = 25_000) {
@@ -132,7 +145,7 @@ async function info(body, fetcher = fetch, ms = 9000) {
 
 /* One account's positions, compact: [coin, side ±1, notional $, liq px | 0,
    entry px, leverage]. Only what the map needs is kept. */
-export function shapeAccount(st) {
+export function shapeAccount(st, dex = '') {
   const out = [];
   for (const ap of (st && st.assetPositions) || []) {
     const p = ap && ap.position;
@@ -140,7 +153,7 @@ export function shapeAccount(st) {
     const szi = num(p.szi), n = Math.abs(num(p.positionValue));
     if (!szi || !(n > 0)) continue;
     const coin = String(p.coin);
-    if (!/^[A-Za-z0-9]{1,16}$/.test(coin)) continue;
+    if (!(dex ? /^xyz:[A-Za-z0-9]{1,16}$/ : /^[A-Za-z0-9]{1,16}$/).test(coin)) continue;
     const liq = num(p.liquidationPx);
     out.push([coin, szi > 0 ? 1 : -1, Math.round(n), liq > 0 ? liq : 0, num(p.entryPx), num(p.leverage && p.leverage.value) || 0]);
   }
@@ -189,12 +202,15 @@ export class LiqBook {
     const s = await this.load();
     s.ticks++;
     try {
-      if (!s.accounts.length || now - s.lbAt > LB_EVERY) {
+      if (!s.accounts.length || !s.best || now - s.lbAt > LB_EVERY) {
         const rows = await readLeaderboard(fetcher);
         const keep = pickAccounts(rows);
         const set = new Set(keep);
         for (const a of Object.keys(s.acct)) if (!set.has(a)) delete s.acct[a];
         s.accounts = keep; s.lbAt = now; s.lbRows = rows.length; s.cursor = 0;
+        s.best = pickBest(rows); s.bcur = 0;
+        const top = new Set(s.best.map(b => b[0]));
+        for (const a of Object.keys(s.bpos ||= {})) if (!top.has(a)) delete s.bpos[a];
         s.err = ''; s.okAt = now;
         await this.save();
         return { did: 'leaderboard', rows: rows.length, kept: keep.length };
@@ -202,7 +218,8 @@ export class LiqBook {
       const market = shapeMarket(await info({ type: 'metaAndAssetCtxs' }, fetcher));
       if (Object.keys(market).length) { s.market = market; s.marketAt = now; }
       const slice = [];
-      for (let i = 0; i < PER_TICK && i < s.accounts.length; i++) slice.push(s.accounts[(s.cursor + i) % s.accounts.length]);
+      const bn = Math.min(BEST_TICK, s.best.length), room = PER_TICK - bn * 2;
+      for (let i = 0; i < room && i < s.accounts.length; i++) slice.push(s.accounts[(s.cursor + i) % s.accounts.length]);
       let read = 0, failed = 0, lastErr = '';
       /* ten at a time: a burst of forty from one IP is what a limiter notices */
       for (let i = 0; i < slice.length; i += 10) {
@@ -213,6 +230,23 @@ export class LiqBook {
           else { failed++; lastErr = String((r.reason && r.reason.message) || r.reason).slice(0, 120); }
         });
         if (res.some(r => r.status === 'rejected' && r.reason && r.reason.status === 429)) break;
+      }
+      /* the best traders, on their own shorter round: crypto and the stock,
+         gold and oil market (XYZ) both, or half their view is missing */
+      if (!lastErr) {
+        const part = Array.from({ length: bn }, (_, i) => s.best[((s.bcur || 0) + i) % s.best.length][0]);
+        const res = await Promise.allSettled(part.map(async a => {
+          const [c, x] = await Promise.all([info({ type: 'clearinghouseState', user: a }, fetcher), info({ type: 'clearinghouseState', user: a, dex: 'xyz' }, fetcher)]);
+          return [...shapeAccount(c), ...shapeAccount(x, 'xyz')].filter(p => p[2] >= BEST_POS);
+        }));
+        res.forEach((r, j) => { if (r.status === 'fulfilled') s.bpos[part[j]] = { at: now, pos: r.value }; else lastErr = String((r.reason && r.reason.message) || r.reason).slice(0, 120); });
+        s.bcur = ((s.bcur || 0) + bn) % Math.max(1, s.best.length);
+        /* one sum a day, so the page can say what changed since yesterday */
+        const day = new Date(now).toISOString().slice(0, 10), sum = bestSum(s, now);
+        if (sum.read >= s.best.length * 0.8) {
+          (s.bday ||= {})[day] = Object.fromEntries(sum.coins.map(c => [c.coin, [c.ln, c.sn]]));
+          for (const d of Object.keys(s.bday).sort().slice(0, -8)) delete s.bday[d];
+        }
       }
       s.cursor = (s.cursor + slice.length) % Math.max(1, s.accounts.length);
       s.err = failed && !read ? lastErr : ''; if (read) s.okAt = now;
@@ -231,10 +265,11 @@ export class LiqBook {
     const fresh = Object.values(s.acct || {}).filter(a => now - a.at < STALE_MS).length;
     return { accounts: (s.accounts || []).length, read: fresh, lbAt: s.lbAt || null, lbRows: s.lbRows || null,
       okAt: s.okAt || null, marketAt: s.marketAt || null, err: s.err || '', saveErr: s.saveErr || '', ticks: s.ticks || 0,
-      lastRead: s.lastRead ?? null, lastFailed: s.lastFailed ?? null };
+      lastRead: s.lastRead ?? null, lastFailed: s.lastFailed ?? null, best: (s.best || []).length, bestRead: Object.keys(s.bpos || {}).length };
   }
 
   view(coin, now = Date.now()) { return liqView(this.s || {}, coin, now); }
+  best(now = Date.now()) { return bestView(this.s || {}, now); }
 }
 
 /* ---- what the page draws ---------------------------------------------- */
@@ -323,6 +358,38 @@ export function liqView(s, coin = 'BTC', now = Date.now()) {
       ageMaxS: ages.length ? Math.round(ages[ages.length - 1] / 1000) : null,
     },
   };
+}
+
+/* ---- what the best traders hold ---------------------------------------- */
+
+const BEST_STALE = 8 * 3600e3;         // idle, a full round takes under four hours
+export function bestSum(s, now = Date.now()) {
+  const by = {};
+  let read = 0;
+  for (const [a] of s.best || []) {
+    const r = (s.bpos || {})[a];
+    if (!r || now - r.at > BEST_STALE) continue;
+    read++;
+    for (const [coin, side, usd] of r.pos) {
+      const c = by[coin] ||= { coin, ln: 0, sn: 0, lu: 0, su: 0 };
+      if (side > 0) { c.ln++; c.lu += usd; } else { c.sn++; c.su += usd; }
+    }
+  }
+  return { read, coins: Object.values(by).sort((x, y) => (y.ln + y.sn) - (x.ln + x.sn) || (y.lu + y.su) - (x.lu + x.su)) };
+}
+const label = coin => (coin.startsWith('xyz:') ? { name: xyzName(coin.slice(4)), tradfi: 1 } : { name: coin });
+/* Counted by trader, not by dollar: one whale would otherwise be the view. */
+export function bestView(s, now = Date.now()) {
+  const sum = bestSum(s, now), days = Object.keys(s.bday || {}).sort(), today = new Date(now).toISOString().slice(0, 10);
+  const back = days.filter(d => d < today).slice(-1)[0] || '';
+  const was = back ? s.bday[back] : null;
+  const coins = sum.coins.filter(c => c.ln + c.sn >= 3).slice(0, 24)
+    .map(c => ({ ...c, ...label(c.coin), lu: Math.round(c.lu), su: Math.round(c.su), was: was ? was[c.coin] || [0, 0] : null }));
+  const list = (s.best || []).map(([a, m, all, av], i) => {
+    const r = (s.bpos || {})[a], ok = r && now - r.at <= BEST_STALE;
+    return { a, rank: i + 1, m, all, av, at: ok ? r.at : null, pos: ok ? r.pos.slice().sort((x, y) => y[2] - x[2]).slice(0, 6).map(p => [label(p[0]).name, p[1], p[2], p[4], p[5]]) : null, n: ok ? r.pos.length : null };
+  });
+  return { of: (s.best || []).length, read: sum.read, lbAt: s.lbAt || null, okAt: s.okAt || null, back, coins, list: list.slice(0, 40), err: s.err || '' };
 }
 
 /* What the route accepts as a coin */

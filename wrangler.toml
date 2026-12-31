@@ -258,6 +258,16 @@ class_name = "TgPollDO"
 tag = "v13-tgpoll"
 new_sqlite_classes = ["TgPollDO"]
 
+# The Research tab's reader (src/desk.mjs): fund positions, company accounts,
+# startup filings, energy and new papers, read on its own clock.
+[[durable_objects.bindings]]
+name = "DESK"
+class_name = "DeskDO"
+
+[[migrations]]
+tag = "v14-desk"
+new_sqlite_classes = ["DeskDO"]
+
 # Created by `wrangler kv namespace create BUBBLE_KV` — paste the id it prints.
 [[kv_namespaces]]
 binding = "BUBBLE_KV"
