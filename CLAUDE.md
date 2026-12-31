@@ -1943,6 +1943,11 @@ the six views are six tiles always in sight (three by two on a phone). `?source=
 | Startups | `startups.mjs`: SEC Form D, S-1, Launch HN, Hugging Face | what had been sold when they filed, never a valuation or an investor |
 | Reports | `reports.mjs`: `REPORTS`, `CALLS` typed by hand, new papers by RSS | titles we did not check say so |
 
+- **How it reads** (asked the same day: "easy to read, clean, clear, distances, sizes, proportions, less text, more intuitive"): one
+  sentence says what the view found, one short line says what it is, a picture carries the rest; a long list shows its first rows and
+  *Show all*; how it is measured is one fold at the end (`foot`). Sizes 24 / 16 / 14 / 13, gaps 8 / 12 / 16 / 24, nothing in between.
+  A figure stands once: a table that repeated the words beside each dot, and a list that repeated the map, were taken out. Build the
+  next view the same way.
 - **He believes big reports are accurate. They are not about prices**, so the view opens with the score: for the end of 2026 banks said
   Bitcoin $143,000–150,000 (about $51,000), the EIA said oil $55 (it averaged $96). `scoreboard()` settles a year from its last close;
   a rate typed by hand stops being "now" at the next meeting (`nowTo`). **Each December: type next year's forecasts into `CALLS`**, each

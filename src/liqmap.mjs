@@ -386,7 +386,7 @@ export function bestSum(s, now = Date.now()) {
   }
   return { read, coins: Object.values(by).sort((x, y) => (y.ln + y.sn) - (x.ln + x.sn) || (y.lu + y.su) - (x.lu + x.su)) };
 }
-const label = coin => (coin.startsWith('xyz:') ? { name: xyzName(coin.slice(4)), tradfi: 1 } : { name: coin });
+const label = coin => (coin.startsWith('xyz:') ? { name: xyzName(coin.slice(4)).replace(/ \(.*\)$/, ''), tradfi: 1 } : { name: coin });
 /* Counted by trader, not by dollar: one whale would otherwise be the view. */
 export function bestView(s, now = Date.now()) {
   const sum = bestSum(s, now), days = Object.keys(s.bday || {}).sort(), today = new Date(now).toISOString().slice(0, 10);

@@ -27,7 +27,7 @@ export const TOPICS = { ai: 'AI', economy: 'Economy', markets: 'Markets', energy
 
 export const REPORTS = [
   { d: '2026-12-10', by: 'World Gold Council', t: 'Gold Outlook 2027', topic: 'markets', x: 'Gold stays within 5% of today’s price if nothing changes. A weaker economy would lift it 10–20%.', u: 'https://www.gold.org/goldhub/research/gold-outlook-2027' },
-  { d: '2026-12-09', by: 'US Federal Reserve', t: 'Economic projections', topic: 'economy', x: 'Its own officials see rates at 4.6% at the end of 2027, up from 4–4.25% now, and inflation down to 2.4%.', u: 'https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm' },
+  { d: '2026-12-09', by: 'US Federal Reserve', t: 'Economic projections', topic: 'economy', x: 'The Fed’s own officials see rates at 4.6% at the end of 2027, up from 4–4.25% now.', u: 'https://www.federalreserve.gov/monetarypolicy/fomcprojtabl20261209.htm' },
   { d: '2026-12-08', by: 'US energy agency (EIA)', t: 'Short-Term Energy Outlook', topic: 'energy', x: 'Brent oil averages $85 in 2027, down from $96, as Gulf oil comes back.', u: 'https://www.eia.gov/outlooks/steo/' },
   { d: '2026-12-07', by: 'Bank for International Settlements', t: 'Quarterly Review', topic: 'markets', x: 'Borrowing got more expensive for companies, and lenders now tell strong AI borrowers from weak ones.', u: 'https://www.bis.org/publications/qr-202612' },
   { d: '2026-12-04', by: 'OECD', t: 'Economic Outlook', topic: 'economy', x: 'The world grows 3.3% in 2027. The US slows to 2.4%.', u: 'https://www.oecd.org/en/publications/2026/12/oecd-economic-outlook-volume-2026-issue-2_a0662bef.html' },

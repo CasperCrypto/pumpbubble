@@ -168,8 +168,8 @@ const near = (a, b, e = .01) => Math.abs(a - b) <= e;
   const js = readFileSync(new URL('../public/research.js', import.meta.url), 'utf8'), html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   ok('the page draws every view the server has', VIEWS.every(v => js.includes(`['${v}', `)), VIEWS);
   ok('the tab is on the page', html.includes('data-mode="research"') && html.includes("research:'"));
-  ok('names from a filing are escaped', ['esc(r.name)', 'esc(r.who)', 'esc(r.where', 'esc(x.name)', 'esc(x.what)', 'esc(n.t)', 'esc(p.t)', 'esc(r.asset)'].every(s => js.includes(s)));
-  ok('links go through okUrl', !/href="\$\{(?!esc\(okUrl)/.test(js.replace(/href="\$\{esc\(okUrl/g, '')) , '');
+  ok('names from a filing are escaped', ['esc(r.name)', 'esc(r.where', 'esc(x.name)', 'esc(x.what)', 'esc(n.t)', 'esc(p.t)', 'esc(r.ticker || r.asset)'].every(s => js.includes(s)));
+  ok('every link that comes from outside goes through okUrl', !/href="\$\{(?!esc\(okUrl)/.test(js) && js.includes('const ext = u => `href="${esc(okUrl(u))}"'));
   ok('shipping credits its source', /World Monitor<\/a> \(CC BY 4\.0\)/.test(js));
 }
 
