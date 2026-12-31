@@ -245,7 +245,7 @@ function funds(d) {
       ${R.side === 'hf' ? spark(m.s, { zero: true, key: m.id }) : '<div class="rs-spw"></div>'}
       <div class="wk r"><span class="${cls(s.chg, 1)}">${s.chg == null ? '—' : s.chg > 0 ? 'more bullish' : 'more bearish'}</span><br><small>${w == null ? '' : usd(Math.abs(w)) + ' this week'}</small></div></div>`);
   }
-  return head(fundsSay(d), `Every Friday the US regulator publishes what funds held in the futures markets on Tuesday. The dot shows where that bet sits between their most bearish and most bullish week of the last 3 years.`)
+  return head(fundsSay(d), `Once a week the US regulator publishes what funds hold in the futures markets. The dot shows where that bet sits between their most bearish and most bullish week of the last 3 years.`)
     + (un.length ? `<div class="rs-un">${un.map(m => { const s = side(m); return `<div><b class="notr">${esc(mk(m))}</b><strong class="${s.net > 0 ? 'up' : 'dn'}">${usd(s.usd == null ? null : Math.abs(s.usd))}</strong><small>${s.net > 0 ? 'bet on a rise' : 'bet on a fall'}</small><small>${rankWord(s.rank)}</small></div>`; }).join('')}</div>` : '')
     + `<div class="rs-pn"><div class="rs-top"><h3>Every market</h3><div class="seg"><button type="button" data-side="hf" class="${R.side === 'hf' ? 'on' : ''}">Hedge funds</button><button type="button" data-side="am" class="${R.side === 'am' ? 'on' : ''}">Pension and mutual funds</button></div></div>
       <div class="rs-t"><div class="rs-r rs-f hd"><span>Market</span><span>Their bet</span><span>From most bearish to most bullish in 3 years</span><span>${R.side === 'hf' ? 'Last 3 years' : ''}</span><span class="r">This week</span></div>${out.join('')}</div></div>
@@ -431,7 +431,7 @@ function reports(d) {
 /* ------------------------------------------------------------- plumbing */
 const DRAW = { funds, traders, tech, energy, startups, reports };
 const SAY = { funds: fundsSay, traders: tradersSay, tech: techSay, energy: energySay, startups: startupsSay, reports: reportsSay };
-const EVERY = { funds: 30, traders: 2, tech: 30, energy: 5, startups: 5, reports: 10 };
+const EVERY = { funds: 30, traders: 1, tech: 30, energy: 5, startups: 2, reports: 10 };
 async function load(v = R.v) {
   if (R.busy[v] || (R.d[v] && Date.now() - R.at[v] < EVERY[v] * 6e4)) return;
   R.busy[v] = true;
@@ -473,7 +473,7 @@ function tip(ev) {
   if (sp) {
     const r = sp.getBoundingClientRect(), f = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), k = sp.dataset.sp;
     if (k.startsWith('p:')) { const p = R.d.energy.prices.find(x => x.id === k.slice(2)), i = Math.round(f * (p.s.length - 1)); s = p.cur + p.s[i].toFixed(p.dec) + ' · ' + L('about ', '约 ') + my(new Date(Date.parse(p.from) + (Date.parse(p.d) - Date.parse(p.from)) * i / (p.s.length - 1)).toISOString().slice(0, 10)); }
-    else { const m = R.d.funds.markets.find(x => x.id === k), i = Math.round(f * (m.s.length - 1)), n = m.s[i]; s = date(new Date(Date.parse(m.d) - (m.s.length - 1 - i) * 7 * 864e5).toISOString().slice(0, 10), { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + num(Math.abs(n)) + ' ' + (n > 0 ? L('contracts on a rise', '份合约押注上涨') : L('contracts on a fall', '份合约押注下跌')); }
+    else { const m = R.d.funds.markets.find(x => x.id === k), i = Math.round(f * (m.s.length - 1)), n = m.s[i]; s = my(new Date(Date.parse(m.d) - (m.s.length - 1 - i) * 7 * 864e5).toISOString().slice(0, 10)) + ' · ' + num(Math.abs(n)) + ' ' + (n > 0 ? L('contracts on a rise', '份合约押注上涨') : L('contracts on a fall', '份合约押注下跌')); }
   }
   t.hidden = !s; if (!s) return;
   t.textContent = s;

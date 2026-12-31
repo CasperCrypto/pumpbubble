@@ -1936,7 +1936,7 @@ the six views are six tiles always in sight (three by two on a phone). `?source=
 
 | view | read with | what it must not say |
 |---|---|---|
-| Big funds | `fundbets.mjs`, CFTC's Friday report, 15 markets, a rank in 3 years of weeks | in bitcoin, ether, stocks and bonds part of a fund's short is the other half of a trade (`hedge`): the headline never uses those |
+| Big funds | `fundbets.mjs`, CFTC's weekly report (its own dates: around holidays not a Tuesday), 15 markets, a rank in 3 years of weeks | in bitcoin, ether, stocks and bonds part of a fund's short is the other half of a trade (`hedge`): the headline never uses those |
 | Best traders | `liqmap.mjs` `pickBest`, `bestView`: the month's 100 best on Hyperliquid, up overall, no market makers | counted by trader, not by dollar: one $300M bet is one vote |
 | Big tech | `bigtech.mjs`: seven companies' accounts (SEC XBRL), `DEALS` typed by hand with a source each | "purchases of property and equipment" is all of it, not only AI: none of them says |
 | Energy | `energydesk.mjs`: futures, US gas in storage, tankers through seven straits | World Monitor's status colour rests on an editorial baseline: only its ratio to a year ago is shown |

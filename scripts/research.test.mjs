@@ -130,6 +130,12 @@ const near = (a, b, e = .01) => Math.abs(a - b) <= e;
   up = false;
   const b = await researchPayload('funds', { desk, traders: null, notes: kept, now: Date.now() + 40 * 60_000 }).catch(e => ({ threw: e.message }));
   ok('a view that cannot be read shows the last copy and says it is old', a.ok && b.ok && b.markets.length === 1 && b.old === true, [a, b]);
+  /* half the accounts read is not kept two minutes; all of them is */
+  let asked = 0, read = 40; const T = Date.now(), traders = async () => { asked++; return { of: 100, read, coins: [], list: [] }; };
+  await researchPayload('traders', { desk, traders, now: T }); read = 100;
+  const e = await researchPayload('traders', { desk, traders, now: T + 55_000 });
+  await researchPayload('traders', { desk, traders, now: T + 110_000 });
+  ok('a list still filling is asked for again within the minute', asked === 2 && e.read === 100, [asked, e.read]);
   const c = await researchPayload('energy', { desk, traders: null, notes: kept, now: Date.now() }).then(() => 'answered', e => e.message);
   ok('with no copy it says why', c === 'object busy' || /busy/.test(c), c);
 }

@@ -142,12 +142,14 @@ function draw(v, p, now) {
 /* This data centre's copy for a couple of minutes, then the object; and the
    last good copy, with its age, when the object cannot answer. */
 export const FRESH_S = { funds: 600, traders: 120, tech: 600, energy: 180, startups: 300, reports: 300 };
+/* while a list is still being read in, what we keep is old within the minute */
+const filling = (v, x) => (v === 'traders' ? !(x.read >= x.of * .9) : v === 'startups' && (!x.n || x.waiting > 0));
 const mem = new Map();
 export async function researchPayload(v, { desk, traders, notes = null, now = Date.now() }) {
   if (!VIEWS.includes(v)) throw new Error('no such view');
-  const fresh = FRESH_S[v] * 1000, hit = mem.get(v);
-  if (hit && now - hit.t < fresh) return hit.v;
-  if (notes) { const n = await notes.get('desk-' + v); if (n && now - n.t < fresh) { mem.set(v, n); return n.v; } if (n && (!hit || n.t > hit.t)) mem.set(v, n); }
+  const fresh = FRESH_S[v] * 1000, hit = mem.get(v), ok = x => now - x.t < (filling(v, x.v) ? Math.min(fresh, 50_000) : fresh);
+  if (hit && ok(hit)) return hit.v;
+  if (notes) { const n = await notes.get('desk-' + v); if (n && ok(n)) { mem.set(v, n); return n.v; } if (n && (!hit || n.t > hit.t)) mem.set(v, n); }
   try {
     const got = v === 'traders' ? await traders() : await desk(v);
     if (!got || got.error || (v !== 'traders' && !got.ok)) throw new Error((got && (got.error || (got.err || [])[0])) || 'not read yet');

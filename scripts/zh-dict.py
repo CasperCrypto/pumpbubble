@@ -524,7 +524,7 @@ Z.update({
   "makes images": "生成图像",
   "speaks": "语音合成",
   "Amounts are what had been sold when the company filed. The filing does not name the investors or the value of the company, some companies file late, and some never do. Source: SEC, Form D and S-1.": "金额为申报时已售出的部分。文件不列出投资者或公司估值，有些公司延迟申报，有些从不申报。来源：SEC，Form D 和 S-1。",
-  "Every Friday the US regulator publishes what funds held in the futures markets on Tuesday. The dot shows where that bet sits between their most bearish and most bullish week of the last {n} years.": "美国监管机构每周五公布基金在周二持有的期货仓位。圆点表示该押注处于过去 {n} 年最看空与最看多之间的位置。",
+  "Once a week the US regulator publishes what funds hold in the futures markets. The dot shows where that bet sits between their most bearish and most bullish week of the last {n} years.": "美国监管机构每周公布一次基金持有的期货仓位。圆点表示该押注处于过去 {n} 年最看空与最看多之间的位置。",
   "bet on a fall": "押注下跌",
   "bet on a rise": "押注上涨",
   "Bet on a fall": "押注下跌",
