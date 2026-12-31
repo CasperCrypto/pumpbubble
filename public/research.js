@@ -135,7 +135,7 @@ a.rs-r:hover{background:var(--well)}
 .rs-pr>div{background:var(--sheet);border:1px solid var(--line);border-radius:16px;padding:12px 14px;min-width:0}
 .rs-pr b,.rs-pr small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rs-pr strong{display:block;font-size:22px;font-weight:600;line-height:1.35;letter-spacing:-.01em}
-.rs-pr .mv{display:flex;justify-content:space-between;gap:4px;font-size:13px}
+.rs-pr .mv{display:flex;justify-content:space-between;gap:4px;font-size:13px;white-space:nowrap}
 .rs-map{border-radius:12px;overflow:hidden;background:#0a101c}
 .rs-map svg{display:block;width:100%;height:auto}
 .rs-map .ld{fill:#1d2839;stroke:#0a101c;stroke-width:.5}
@@ -355,7 +355,7 @@ const FLOW = ['#e04c67', '#ffb454', '#1fae6c'], flowC = f => (f === null ? '#667
 function energy(d) {
   const g = d.gas, s = d.ships;
   return head(energySay(d), 'What oil and gas cost, and whether the ships are moving.')
-    + `<div class="rs-pr">${d.prices.map(x => `<div><b class="notr">${esc(zh ? EN_ZH[x.id] : x.name)}</b><strong>${x.cur + x.p.toFixed(x.dec)}</strong><small>${esc(x.unit)}</small>${spark(x.s, 'p:' + x.id)}<div class="mv"><span class="${cls(x.d1)}">${pct(x.d1, 1)}</span><span><span class="d">1 year</span> <span class="${cls(x.y1, .5)}">${pct(x.y1)}</span></span></div></div>`).join('')}</div>
+    + `<div class="rs-pr">${d.prices.map(x => `<div><b class="notr">${esc(zh ? EN_ZH[x.id] : x.name)}</b><strong>${x.cur + x.p.toFixed(x.dec)}</strong><small>${esc(x.unit)}</small>${spark(x.s, 'p:' + x.id)}<div class="mv"><span class="${cls(x.d1)}">${pct(x.d1, 1)}</span><span><span class="d">1Y</span> <span class="${cls(x.y1, .5)}">${pct(x.y1)}</span></span></div></div>`).join('')}</div>
     <div class="rs-2"><div>${s ? `<div class="rs-pn"><div class="rs-top"><h3>Are the oil tankers getting through?</h3><div class="rs-lg"><span><i style="background:${FLOW[2]}"></i>as a year ago</span><span><i style="background:${FLOW[1]}"></i>fewer</span><span><i style="background:${FLOW[0]}"></i>far fewer</span></div></div>
       <div class="rs-map" id="rsMap"></div></div>` : ''}</div>
     <div class="rs-col">${g ? `<div class="rs-pn"><h3>US gas in storage</h3><span class="rs-big">${Math.abs(g.vsAvg).toFixed(1)}%</span><small>${g.vsAvg >= 0 ? 'more than usual' : 'less than usual'}</small><div class="rs-kv" style="margin-top:12px"><span class="d">Now</span><span>${num(g.now)} bcf</span></div><div class="rs-kv"><span class="d">Usual</span><span>${num(g.avg)} bcf</span></div></div>` : ''}
