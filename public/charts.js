@@ -121,7 +121,7 @@ const CSS = `
 @media (max-width:1180px){.wy-strip{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:0 16px}.wy-strip::-webkit-scrollbar{display:none}.wy-strip button{flex:0 0 112px}
   .wy-grid{grid-template-columns:minmax(0,1fr) 330px}.wy-l{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:900px){.wy-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"c" "e" "l";gap:12px}.wy-e{position:static}.wy-l{gap:12px}.wy-l>div{display:contents}.wy-od{order:-1}.wy-ls{max-height:none}}
-@media (max-width:640px){.wy-in{padding:10px 12px 96px}.wy-strip{margin:0 -12px 10px;padding:0 12px}.wy-strip button{flex-basis:98px;padding:7px 9px}
+@media (max-width:640px){.wy-in{padding:calc(var(--hd,120px) + 10px) 12px calc(var(--ft,0px) + 34px)}.wy-strip{margin:0 -12px 10px;padding:0 12px}.wy-strip button{flex-basis:98px;padding:7px 9px}
   .wy-h{gap:8px 12px}.wy-h .big{font-size:27px}.wy-h h2{flex:1 1 100%}.wy-rg{margin:0;width:100%}.wy-rg button{flex:1;text-align:center;min-height:36px}
   .wy-cats{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px 10px;padding:0 12px}.wy-cats::-webkit-scrollbar{display:none}.wy-cats button{min-height:36px}
   .wy-plot{height:286px}.wy-ev{padding:12px 13px}.wy-ev h3{font-size:18px}

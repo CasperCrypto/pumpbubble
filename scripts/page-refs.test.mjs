@@ -144,6 +144,15 @@ for (const [name, fn, input, want] of cases) {
   }
 }
 
+/* The bars float over every view, so a view starts below them by their measured
+   height. A phone rule of the Charts view set its own padding and hid the coin
+   picker under the header (2026-12-31). */
+{
+  const s = readFileSync(new URL('../public/charts.js', import.meta.url), 'utf8');
+  const pads = [...s.matchAll(/\.wy-in\{[^}]*padding:([^;}]*)/g)].map(m => m[1]);
+  if (pads.length && pads.every(v => v.includes('--hd') && v.includes('--ft'))) ok('Charts starts under the bars at every width'); else no('Charts starts under the bars at every width', pads.join(' | '));
+}
+
 /* The page's stylesheet for everything that is not the map: a page that forgets
    it falls back to the old flat look. */
 for (const f of ['board', 'market', 'affiliate', 'partners', 'launch']) {
