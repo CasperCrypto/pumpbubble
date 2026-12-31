@@ -276,10 +276,11 @@ function funds(d) {
 
 /* -------------------------------------------------------------- traders */
 function tradersSay(d) {
-  const c = d.coins.filter(x => x.ln + x.sn >= 10).sort((a, b) => Math.abs(b.ln - b.sn) / (b.ln + b.sn) - Math.abs(a.ln - a.sn) / (a.ln + a.sn))[0];
+  /* the clearest side, and eight against two is less clear than thirteen against four */
+  const lean = x => Math.abs(x.ln - x.sn) / Math.sqrt(x.ln + x.sn), c = d.coins.filter(x => x.ln + x.sn >= 10).sort((a, b) => lean(b) - lean(a))[0];
   if (!c) return L('What the best traders hold now', '最赚钱的交易者现在持有什么');
   const dn = c.sn > c.ln;
-  return L(`The best traders are ${dn ? 'against' : 'on'} ${c.name}: ${dn ? c.sn + ' bet it falls, ' + c.ln + ' that it rises' : c.ln + ' bet it rises, ' + c.sn + ' that it falls'}`,
+  return L(`${c.name}: ${dn ? c.sn + ' of the best traders bet it falls, ' + c.ln + ' that it rises' : c.ln + ' of the best traders bet it rises, ' + c.sn + ' that it falls'}`,
     `最赚钱的交易者${dn ? '看空' : '看多'} ${c.name}：${dn ? c.sn + ' 人押注下跌，' + c.ln + ' 人押注上涨' : c.ln + ' 人押注上涨，' + c.sn + ' 人押注下跌'}`);
 }
 const TR_P = 'The 100 accounts that made the most on Hyperliquid this month.';

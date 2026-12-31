@@ -6253,9 +6253,10 @@ function rail(){
   /* before trending has loaded the rail is what it always was: four slots */
   if(!fill.length)items=[...ads,pitch,{kind:'pitch',sym:'SLOT OPEN',sub:'ad here'},{kind:'pitch',sym:'SLOT OPEN',sub:'ad here'}].slice(0,4);
   const html=items.map(t=>{
-    const av=t.img?`<img class="av" src="${esc(t.img)}" alt="" loading="lazy"
-        onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'av',textContent:'${esc(t.sym[0])}'}))">`
-      :`<span class="av" style="background:hsl(${hue(t.sym)},45%,55%)">${esc(t.sym[0])}</span>`;
+    /* the letter keeps its coloured disc when a picture fails: without it, it was dark on dark */
+    const disc=`background:hsl(${hue(t.sym)},45%,55%)`,av=t.img?`<img class="av" src="${esc(t.img)}" alt="" loading="lazy" data-l="${esc(t.sym[0])}"
+        onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'av',textContent:this.dataset.l,style:'${disc}'}))">`
+      :`<span class="av" style="${disc}">${esc(t.sym[0])}</span>`;
     const chg=t.kind==='trend'&&t.pc!=null?`<span class="chg ${t.pc>=0?'up':'dn'}">${esc(fmtPct(t.pc))}</span>`:'';
     const inner=`${av}<b>${esc(t.sym)}</b>${chg}${t.tag?`<span class="tag">${t.tag==='won'?ic('tap')+'won':esc(t.tag)}</span>`:''}${t.sub?`<small>${esc(t.sub)}</small>`:''}`;
     /* only ever emit http(s) — an ad row must not be able to smuggle in a
