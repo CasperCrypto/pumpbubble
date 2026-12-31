@@ -45,6 +45,7 @@ export const ACTIVE = 400;            // and by this week's volume
 export const PER_TICK = 40;           // account reads per tick
 export const LB_EVERY = 24 * 3600e3;  // the leaderboard, once a day
 export const BEST_TICK = 5;           // of them the best traders, two reads each
+export const BEST_FILL = 12;          // and while many of a new list were never read
 export const BEST_POS = 25_000;       // a position smaller than this is not a view
 export const STALE_MS = 3 * 3600e3;   // a read older than this is not counted
 export const RANGE = 50;              // the chart spans ±50% of the mark
@@ -218,9 +219,11 @@ export class LiqBook {
       const market = shapeMarket(await info({ type: 'metaAndAssetCtxs' }, fetcher));
       if (Object.keys(market).length) { s.market = market; s.marketAt = now; }
       const slice = [];
-      const bn = Math.min(BEST_TICK, s.best.length), room = PER_TICK - bn * 2;
+      const unread = s.best.map(b => b[0]).filter(a => !(s.bpos || {})[a]);
+      const bn = Math.min(unread.length > BEST_TICK ? BEST_FILL : BEST_TICK, s.best.length), room = PER_TICK - bn * 2;
       for (let i = 0; i < room && i < s.accounts.length; i++) slice.push(s.accounts[(s.cursor + i) % s.accounts.length]);
-      let read = 0, failed = 0, lastErr = '';
+      let read = 0, failed = 0, lastErr = '', limited = false;
+      const said429 = res => res.some(r => r.status === 'rejected' && r.reason && r.reason.status === 429);
       /* ten at a time: a burst of forty from one IP is what a limiter notices */
       for (let i = 0; i < slice.length; i += 10) {
         const part = slice.slice(i, i + 10);
@@ -229,18 +232,24 @@ export class LiqBook {
           if (r.status === 'fulfilled') { s.acct[part[j]] = { at: now, av: Math.round(num(r.value && r.value.marginSummary && r.value.marginSummary.accountValue)), pos: shapeAccount(r.value) }; read++; }
           else { failed++; lastErr = String((r.reason && r.reason.message) || r.reason).slice(0, 120); }
         });
-        if (res.some(r => r.status === 'rejected' && r.reason && r.reason.status === 429)) break;
+        if (said429(res)) { limited = true; break; }
       }
       /* the best traders, on their own shorter round: crypto and the stock,
          gold and oil market (XYZ) both, or half their view is missing */
-      if (!lastErr) {
-        const part = Array.from({ length: bn }, (_, i) => s.best[((s.bcur || 0) + i) % s.best.length][0]);
-        const res = await Promise.allSettled(part.map(async a => {
-          const [c, x] = await Promise.all([info({ type: 'clearinghouseState', user: a }, fetcher), info({ type: 'clearinghouseState', user: a, dex: 'xyz' }, fetcher)]);
-          return [...shapeAccount(c), ...shapeAccount(x, 'xyz')].filter(p => p[2] >= BEST_POS);
-        }));
-        res.forEach((r, j) => { if (r.status === 'fulfilled') s.bpos[part[j]] = { at: now, pos: r.value }; else lastErr = String((r.reason && r.reason.message) || r.reason).slice(0, 120); });
-        s.bcur = ((s.bcur || 0) + bn) % Math.max(1, s.best.length);
+      if (!limited) {
+        /* the never read first, the rest in turn */
+        const turn = Array.from({ length: Math.min(bn, s.best.length) }, (_, i) => s.best[((s.bcur || 0) + i) % s.best.length][0]);
+        const part = [...new Set([...unread, ...turn])].slice(0, bn);
+        for (let i = 0; i < part.length && !limited; i += 5) {
+          const five = part.slice(i, i + 5);
+          const res = await Promise.allSettled(five.map(async a => {
+            const [c, x] = await Promise.all([info({ type: 'clearinghouseState', user: a }, fetcher), info({ type: 'clearinghouseState', user: a, dex: 'xyz' }, fetcher)]);
+            return [...shapeAccount(c), ...shapeAccount(x, 'xyz')].filter(p => p[2] >= BEST_POS);
+          }));
+          res.forEach((r, j) => { if (r.status === 'fulfilled') (s.bpos ||= {})[five[j]] = { at: now, pos: r.value }; else lastErr = String((r.reason && r.reason.message) || r.reason).slice(0, 120); });
+          limited = said429(res);
+        }
+        s.bcur = ((s.bcur || 0) + Math.max(0, bn - unread.length)) % Math.max(1, s.best.length);
         /* one sum a day, so the page can say what changed since yesterday */
         const day = new Date(now).toISOString().slice(0, 10), sum = bestSum(s, now);
         if (sum.read >= s.best.length * 0.8) {

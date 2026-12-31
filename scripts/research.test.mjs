@@ -6,7 +6,7 @@ import { parseFormD, launchesFrom, dealNews, startupsView } from '../src/startup
 import { gasFrom, shipsFrom, energyView, closeOn } from '../src/energydesk.mjs';
 import { REPORTS, TOPICS, CALLS, scoreboard, reportsView, topicOf } from '../src/reports.mjs';
 import { Desk, researchPayload, VIEWS, BUDGET } from '../src/desk.mjs';
-import { pickBest, bestView } from '../src/liqmap.mjs';
+import { pickBest, bestView, LiqBook, PER_TICK } from '../src/liqmap.mjs';
 import { readFileSync } from 'node:fs';
 
 let pass = 0, fail = 0;
@@ -104,6 +104,29 @@ const near = (a, b, e = .01) => Math.abs(a - b) <= e;
   ok('a small account is left out', !who.includes('d'), who);
   const v = bestView({}, Date.now());
   ok('nobody read is nobody, not zero bets', v && !v.coins.length && !v.read, v);
+}
+
+/* a new list is read quickly, one that never answers does not hold up the rest */
+{
+  const mem = new Map(), A = i => '0x' + String(i).padStart(40, '0'), asked = []; let n = 0;
+  const book = new LiqBook({ get: async k => mem.get(k), put: async (k, v) => { mem.set(k, v); } });
+  const t = 1e12;
+  mem.set('liq', { accounts: Array.from({ length: 60 }, (_, i) => A(i + 1000)), cursor: 0, acct: {}, lbAt: t - 1000, best: Array.from({ length: 30 }, (_, i) => [A(i), 1e6, 2e6, 1e6]), bpos: {}, bcur: 0, ticks: 1 });
+  const fetcher = async (u, o) => {
+    n++; const b = JSON.parse(o.body), res = v => ({ ok: true, status: 200, json: async () => v, text: async () => JSON.stringify(v) });
+    if (b.type === 'metaAndAssetCtxs') return res([{ universe: [{ name: 'BTC', szDecimals: 5 }] }, [{ markPx: '50000', openInterest: '10' }]]);
+    if (b.user === A(3)) throw new Error('slow');
+    if (+b.user.slice(2) < 1000 && !b.dex) asked.push(+b.user.slice(2));
+    return res({ marginSummary: { accountValue: '1000000' }, assetPositions: b.dex ? [] : [{ position: { coin: 'BTC', szi: '2', entryPx: '49000', positionValue: '100000', liquidationPx: '30000', leverage: { value: 3 } } }] });
+  };
+  await book.load();
+  await book.tick(t, fetcher);
+  ok('a tick with a new list still fits in one run', n <= PER_TICK + 2, n);
+  const first = asked.length; for (let i = 1; i < 8; i++) await book.tick(t + i * 90_000, fetcher);
+  const v = book.best(t + 8 * 90_000);
+  ok('a new list is read a dozen at a time', first >= 9 && v.read === 29, [first, v.read]);
+  ok('one that never answers does not stop the others being read again', asked.filter(x => x === 5).length > 1 || asked.filter(x => x === 0).length > 1, asked.slice(-12));
+  ok('and the bets are counted by trader', v.coins[0].coin === 'BTC' && v.coins[0].ln === 29 && v.coins[0].sn === 0, v.coins[0]);
 }
 
 /* ------------------------------------------------------------ the clock */
