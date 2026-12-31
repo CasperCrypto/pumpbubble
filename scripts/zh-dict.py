@@ -388,6 +388,15 @@ Z.update({"high": "高", "medium": "中", "low": "低",
   "of {n} accounts read so far — the map fills in over about {n} minutes, and coverage grows with it.": "/ {n} 个账户已读取 —— 约 {n} 分钟内填满，覆盖率随之增长。",
   "Sell": "卖出", "Buy": "买入"})
 
+# ---- the computer's top bar (topNav in public/index.html)
+Z.update({
+  "Buy alerts in your Telegram group": "Telegram 群里的买入提醒",
+  "With its own page and Telegram group": "自带页面和 Telegram 群",
+  "What any pump.fun trader really earns": "任何 pump.fun 交易者的真实收益",
+  "All of crypto in one table": "一张表看整个加密市场",
+  "Put a live map on your site": "把实时气泡图放到你的网站",
+})
+
 # ---- Research (public/research.js)
 Z.update({
   "Research": "研究",

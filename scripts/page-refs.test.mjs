@@ -150,6 +150,26 @@ for (const [name, fn, input, want] of cases) {
   }
 }
 
+/* The computer's top bar names the groups; the tabs live in #mode. A group, a
+   tab or a line of description added in one place and not the other would be a
+   button that opens an empty menu. */
+{
+  const strip = x => x.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim();
+  const nav = (html.match(/<nav id="groups"[\s\S]*?<\/nav>/) || [''])[0], mode = (html.match(/<div id="mode">[\s\S]*?<div class="seg acc" id="tf">/) || [''])[0];
+  const top = [...nav.matchAll(/data-grp="(\w+)"[^>]*>([^<]+)</g)].filter(m => m[1] !== 'more').map(m => m[1] + ':' + strip(m[2])).join(' | ');
+  const row = [...mode.matchAll(/data-g="(\w+)"><span class="tgl">([\s\S]*?)<\/span>/g)].map(m => m[1] + ':' + strip(m[2])).join(' | ');
+  if (top && top === row) ok('the top bar has every group of tabs, by the same name', top.split(' | ').length + ' groups');
+  else no('the top bar has every group of tabs, by the same name', top + ' <> ' + row);
+  const desc = (html.match(/const TAB_DESC=\{([\s\S]*?)\n\};/) || ['', ''])[1], tabs = [...mode.matchAll(/data-mode="(\w+)"/g)].map(m => m[1]);
+  const bare = tabs.filter(t => !new RegExp('(^|[,\\s])' + t + ':[\'"]').test(desc));
+  if (tabs.length > 20 && !bare.length) ok('every tab has its line in the menus', tabs.length + ' tabs');
+  else no('every tab has its line in the menus', bare.join(', '));
+  const links = [...nav.matchAll(/<a class="iconbtn[^"]*"[^>]*href="([^"]+)"/g)].map(m => m[1]);
+  const need = ['/swap', '/launch', '/market', '/partners', '/?trader=', '?lang=zh', 'https://t.me/pumpbubblebot'];
+  const gone = need.filter(n => !links.some(l => l.startsWith(n)));
+  if (!gone.length) ok('More carries every link of the site', links.length + ' links'); else no('More carries every link of the site', gone.join(', '));
+}
+
 /* Every inline script must parse. A redeclared `const` inside one function is
    a SyntaxError that stops the whole page — the map, the tabs, everything —
    and nothing above notices, because it reads the page as text. That exact

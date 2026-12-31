@@ -420,17 +420,20 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   never copied, so one set of listeners serves both. No second toolbar row (that was reverted for
   the room it took from the map). The selected tab scrolls into view (`showActiveTab`) and the row
   fades at its right edge, so a phone can tell it scrolls. The dock steps aside for the Tap wars bar.
-- **The desktop toolbar wraps; the phone's does not.** At ≥820px `#chips` and `#subbar` wrap (tabs
-  on the first row, timeframe / size / Filters / links / "N unbacked hidden" under them) — on one
-  sideways row the fifteen tabs pushed every control past the right edge of a 1440 screen, with
-  no scrollbar and a wheel that scrolls down. The phone keeps its single swipeable row (he
-  considers it right). Check 1024, 1280 and 1440 after adding a tab or a toolbar link.
+- **A computer has one row over the map** (2026-12-31, asked as "tidy the top rows"; it was four at 1280, and the map now starts at
+  160px instead of 302). The five groups are names in the top bar (`#groups`, `topNav()`): a click goes to the group's last tab,
+  pointing opens a menu with a line per tab (`TAB_DESC`). The row under it holds the open group's tabs at the left and what sets
+  the map at the right (timeframe, size, Filters, each hidden where it changes nothing); the site's links are in **More**, and the
+  "unbacked hidden" note sits in the map's corner. `#mode` is still the only list of tabs, and its lit one decides everything, so a
+  new tab needs nothing here. The ad strip sits under the tabs (`order`), touching the map: between a group's name and its tabs it
+  cut them apart. Under 1200px the groups take a line of their own; the header's three figures come back at 1340 / 1440 / 1560.
+  The phone is untouched. Check 1024, 1200, 1280 and 1440 after adding a tab or a link.
 - **The tabs are five groups** (2026-12-06, asked as "more order in tabs — so many, similar
   categories — but easy access"): Markets (pump.fun, Crypto, Stocks, Base, Robinhood, Compute,
   Cards) · Discover (Trending, Signals, Fresh, Tap wars) · Smart money (Traders, Calls, Insiders) ·
   Perps & macro (Perps, Liquidations, ETF flows, Calendar) · Money flows (Chains, Launchpads,
   Prediction, Casinos). Each group is its own `.seg.tgrp` pill inside `#mode`, its name in small
-  capitals at the front (`.tgl`); every tab is still one tap. A desktop wraps whole groups; the
+  capitals at the front (`.tgl`); every tab is still one tap. A computer shows one group at a time (above); the
   phone keeps its one swipeable row, with a grid button (`#allTabs`, sticky at the row's left)
   that opens **All tabs** (`#tabSheet`, `openTabs()`): every tab by group with a line each from
   `TAB_DESC`, built from `#mode` when opened, so a new tab appears there by itself — give it a

@@ -264,6 +264,49 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--mint2);outline-offs
 #top .mark,#top .social,#swapTop,#boostTop{flex-shrink:0}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 @media (max-width:819px){#top{padding-right:max(10px,env(safe-area-inset-right))}}
+/* The groups, on a computer (topNav). A name goes to its group; pointing at it
+   opens what is inside, a line each. The open group is a quiet key: the one
+   light pill is the tab itself, in the row below. */
+#groups{display:none}
+.gmenu[hidden]{display:none!important}
+@media (min-width:820px){
+  #groups{position:relative;display:flex;flex:0 0 auto;align-items:center;gap:2px;margin:0 auto 0 8px}
+  #groups>button{flex:0 0 auto;height:36px;padding:0 12px;border:0;border-radius:12px;background:none;color:#a3acbd;cursor:pointer;
+    font:500 14px/1 inherit;font-family:inherit;white-space:nowrap;transition:background .15s,color .15s}
+  #groups>button:hover,#groups>button[aria-expanded=true]{color:var(--ink);background:var(--glass2)}
+  #groups>button.on{color:var(--ink);background:var(--key);font-weight:600}
+  #groups>.mo::after{content:"";display:inline-block;width:6px;height:6px;margin:0 1px 3px 7px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg);opacity:.8}
+  .gmenu{position:absolute;top:calc(100% + 8px);left:0;z-index:2;display:grid;gap:2px;width:max-content;min-width:232px;max-width:380px;padding:6px;
+    border-radius:16px;background:var(--sheet);border:1px solid var(--line);box-shadow:0 20px 50px rgba(0,0,0,.6);animation:gmin .14s var(--ease)}
+  @keyframes gmin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+  /* the gap between a name and its menu still counts as the menu */
+  .gmenu::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
+  .gmenu .gi,.gmenu a.iconbtn{display:grid;grid-template-columns:18px minmax(0,1fr);column-gap:12px;align-items:center;justify-items:start;height:auto;min-height:0;
+    padding:9px 14px 9px 12px;border:0;border-radius:10px;background:none;color:var(--ink);cursor:pointer;text-align:left;text-decoration:none;
+    font:500 14px/1.3 inherit;font-family:inherit;white-space:nowrap}
+  .gmenu .gi.bare{grid-template-columns:minmax(0,1fr)}
+  .gmenu .gi:hover,.gmenu a.iconbtn:hover,.gmenu .gi:focus-visible,.gmenu a.iconbtn:focus-visible{background:var(--key)}
+  .gmenu .gi.on{color:var(--mint2)}
+  .gmenu .ic{width:18px;height:18px;grid-row:1/3;color:var(--dim)}
+  .gmenu .gi.on .ic,.gmenu :hover>.ic{color:var(--mint2)}
+  .gmenu small{grid-column:-2;font-size:12.5px;font-weight:400;color:var(--dim)}
+  .gmenu .sw{display:none!important}
+}
+/* On a narrower computer the bar has no room for the groups: they get a line of
+   their own under it. The header's figures come back one by one with the room. */
+@media (min-width:820px) and (max-width:1199px){
+  #top{flex-wrap:wrap;row-gap:8px;padding-bottom:8px}
+  #stats{margin-left:auto}
+  #groups{order:9;flex:1 0 100%;margin:0}
+}
+@media (min-width:1200px) and (max-width:1339px){#stats{display:none!important}#live:not(.off){width:28px;padding:0;justify-content:center}#live:not(.off) #livetxt{display:none}}
+@media (min-width:1340px) and (max-width:1439px){#stats .s:nth-child(n+2){display:none}}
+@media (min-width:1440px) and (max-width:1559px){#stats .s:nth-child(n+3){display:none}}
+/* the pill's words change length ("live", "live · 47s old"), so it stands with the figures: beside the
+   logo it moved every group's name under the pointer */
+@media (min-width:1200px){#livetxt{max-width:150px;overflow:hidden;text-overflow:ellipsis}
+  #groups{margin-right:0}#live{order:1;margin-left:auto}#stats,#xTop,#tgTop,#swapTop,#boostTop{order:1}#stats{margin-left:8px}}
+@media (prefers-reduced-motion:reduce){.gmenu{animation:none!important}}
 /* the light that crosses it now and then: this is the one control in the bar that is for sale */
 #boostTop::after{
   content:"";position:absolute;top:0;left:-45%;width:38%;height:100%;
@@ -846,6 +889,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   #chips::-webkit-scrollbar{display:none}
 }
 #sheet .morelinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#sheet .morelinks small{display:none}
 #sheet .morelinks .iconbtn{justify-content:center;height:44px;display:inline-flex;min-width:0;padding:0 8px;overflow:hidden;text-overflow:ellipsis}
 #sheet #szRow .seg{display:inline-flex}
 #sheet #szRow .seg button{min-width:64px}
@@ -1192,19 +1236,33 @@ body.embed #brandbadge.on{display:flex}
   #stats{display:flex;gap:18px}
   #boostTop{margin-left:0}
   #rail,#chips{padding-left:18px;padding-right:18px}
-  /* Fifteen tabs are 1,395px on their own, so on one sideways row the
-     timeframe, Mcap/Gain/Vol, Filters and the "unbacked hidden" count all sat
-     past the right edge of a 1440 screen — with the scrollbar hidden and a
-     mouse wheel that scrolls down, not across. On a desktop the rows wrap:
-     the tabs first (a pill while they fit one line, a rounded block when the
-     window is narrower), the controls under them. The phone keeps its
-     single swipeable row. */
-  #chips{flex-wrap:wrap;overflow-x:visible;row-gap:8px}
-  #mode{flex-wrap:wrap;row-gap:6px;max-width:100%}
-  .tgrp{flex-wrap:wrap;max-width:100%;border-radius:18px}
-  #subbar{flex-wrap:wrap;overflow-x:visible;row-gap:6px}
-  /* the top bar's Swap is beside BOOST on every desktop width */
-  #chips .iconbtn.sw{display:none}
+  /* One row over the map on a computer: the open group's tabs at the left, what
+     sets the map at the right. The other groups are in the top bar. It wraps
+     rather than scrolls, so nothing can sit past the edge. */
+  #chips{flex-wrap:wrap;overflow-x:visible;row-gap:8px;padding-top:4px;padding-bottom:10px}
+  #mode{margin-right:auto}
+  #chips .spacer{display:none}
+  /* the bar and its tabs are one block, and the strip sits on the map: between
+     the two it cut a group's name off from the tabs it opens */
+  #top{order:-2;border-bottom:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  #chips{order:-1}
+  #mode .tgrp:not(.cur),#mode .tgl,#mode [data-g=markets] .ic{display:none}
+  #chips .seg button{display:inline-flex;align-items:center;height:30px;padding:0 13px;font-size:13px}
+  #chips .seg button[hidden]{display:none}
+  #chips .iconbtn{height:38px;padding:0 15px;font-size:13px}
+  #chips #tf .on,#chips #sz .on{font-weight:600}
+  @media (max-width:1199px){#chips .seg button{padding:0 10px}}
+  @media (max-width:959px){#chips .seg button{padding:0 6px;font-size:12.5px}#chips #openSheet{width:38px;padding:0;justify-content:center;font-size:0;gap:0}#stats .s:nth-child(n+2){display:none}}
+  /* a tablet is this wide too, and is pressed with a thumb */
+  @media (hover:none){#chips .seg button{min-height:40px}#chips .iconbtn{height:48px}#groups>button{height:44px}}
+  /* a tab whose view has nothing to filter, size or time shows its tabs alone */
+  #chips.nf #openSheet{display:none}
+  /* what was hidden, and how old the prices are: small print, so it sits in the
+     map's own corner, across from Share top 10, not between the controls */
+  #hiddenNote{position:fixed;left:18px;bottom:18px;z-index:9;padding:5px 11px;border-radius:99px;font-size:12px;background:rgba(10,12,18,.72)}
+  #hiddenNote:empty{display:none}
+  #subbar{flex-wrap:wrap;overflow-x:visible;row-gap:6px;padding:8px 18px}
+  #gpuBoard{padding-left:18px;padding-right:18px}
   /* The card used to be mobile-only, because desktop clicks went straight to
      pump.fun. Now a click selects on every device — so on desktop it becomes a
      floating panel rather than a bottom sheet. Hiding it here left desktop
@@ -1427,6 +1485,33 @@ body.embed #brandbadge.on{display:flex}
        nothing to say so. CLAUDE.md treats it as non-negotiable. -->
   <div class="pill off" id="live"><span class="dot"></span><span id="livetxt">loading…</span></div>
 
+  <!-- A computer's way round the site (2026-12-31): the five groups up here, the
+       open group's tabs in the row under the strip, the site's links in More.
+       Twenty-two tabs and seven links took four rows over the map. The tabs
+       themselves stay in #mode, which a phone still swipes as one row. -->
+  <nav id="groups" aria-label="Sections">
+    <button type="button" data-grp="markets" class="on">Markets</button>
+    <button type="button" data-grp="discover">Discover</button>
+    <button type="button" data-grp="smart">Smart money</button>
+    <button type="button" data-grp="macro">Perps &amp; macro</button>
+    <button type="button" data-grp="flows">Money flows</button>
+    <button type="button" data-grp="more" class="mo">More</button>
+    <div class="gmenu" id="grpMenu" hidden></div>
+    <!-- on a phone phoneDock() moves these into the View sheet -->
+    <div class="gmenu" id="moreMenu" hidden>
+      <a class="iconbtn sw" href="/swap" title="Swap any Solana token from your own wallet"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Swap</a>
+      <a class="iconbtn" href="https://t.me/pumpbubblebot?startgroup=setup&amp;admin=delete_messages+restrict_members+pin_messages+invite_users" target="_blank" rel="noopener"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg>Free buy bot<small>Buy alerts in your Telegram group</small></a>
+      <a class="iconbtn" href="/launch"><svg class="ic" aria-hidden="true"><use href="#i-rocket"/></svg>Launch a token<small>With its own page and Telegram group</small></a>
+      <!-- any pump.fun account, trading against callout rewards: opens the lookup panel -->
+      <a class="iconbtn" id="lookLink" href="/?trader="><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Trader lookup<small>What any pump.fun trader really earns</small></a>
+      <a class="iconbtn" href="/market"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Market overview<small>All of crypto in one table</small></a>
+      <!-- The embed is the distribution engine: every site that takes it sends traffic back. -->
+      <a class="iconbtn" href="/partners"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Partners<small>Put a live map on your site</small></a>
+      <!-- the other language, one tap (the loader above remembers the choice) -->
+      <a class="iconbtn" id="langBtn" href="?lang=zh" translate="no" lang="zh-CN"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>中文</a>
+    </div>
+  </nav>
+
   <div id="stats">
     <div class="s"><u>Tracked cap</u><b id="stCap">—</b></div>
     <div class="s"><u>Green / Red</u><b id="stGR">—</b></div>
@@ -1454,12 +1539,12 @@ body.embed #brandbadge.on{display:flex}
        a second reason to visit, not a replacement for the first. -->
   <!-- The tabs, in five groups (2026-12-06). Twenty-odd tabs in one row read as
        a wall; grouped, a first visitor can tell a market from a table of people.
-       Every tab is still one tap: on a desktop the groups wrap as whole pills,
-       on a phone they are one swipeable row, and the grid button at its left
-       opens all of them with a line each (tabSheet). -->
+       A computer shows the open group's tabs here and the groups in the top bar
+       (topNav); a phone swipes all of them as one row, and the grid button at
+       its left opens them with a line each (tabSheet). -->
   <button class="iconbtn" id="allTabs" type="button" aria-label="All tabs" title="All tabs"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg></button>
   <div id="mode">
-    <div class="seg tgrp" data-g="markets"><span class="tgl">Markets</span>
+    <div class="seg tgrp cur" data-g="markets"><span class="tgl">Markets</span>
     <button data-mode="pumpfun" class="on">pump.fun</button>
     <button data-mode="majors">Crypto</button>
     <button data-mode="stocks">Stocks</button>
@@ -1524,17 +1609,6 @@ body.embed #brandbadge.on{display:flex}
        what it hid is still disclosed next to the bubble count, and ?real=0
        still turns it off for debugging. -->
   <button class="iconbtn" id="openSheet"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg>Filters</button>
-  <!-- The embed is the distribution engine: every site that takes it sends
-       traffic back. Worth a permanent link, not a buried footer. -->
-  <a class="iconbtn sw" href="/swap" title="Swap any Solana token from your own wallet"><svg class="ic" aria-hidden="true"><use href="#i-swap"/></svg>Swap</a>
-  <!-- any pump.fun account, trading against callout rewards: opens the lookup panel -->
-  <a class="iconbtn" id="lookLink" href="/?trader=" title="Look up any pump.fun trader: what they banked trading against what pump.fun paid them for callouts"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Trader lookup</a>
-  <a class="iconbtn" href="/market" title="The whole crypto market, with prices and market caps"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Market overview</a>
-  <a class="iconbtn" href="/partners" title="Partner with us, or embed a live map on your site"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Partners</a>
-  <a class="iconbtn" href="/launch" title="Launch a pump.fun token with its page, a Telegram group and the buy bot"><svg class="ic" aria-hidden="true"><use href="#i-rocket"/></svg>Launch a token</a>
-  <a class="iconbtn" href="https://t.me/pumpbubblebot?startgroup=setup&amp;admin=delete_messages+restrict_members+pin_messages+invite_users" target="_blank" rel="noopener" title="Free buy alerts and a captcha for your Telegram group"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg>Free buy bot</a>
-  <!-- the other language, one tap (the loader above remembers the choice) -->
-  <a class="iconbtn" id="langBtn" href="?lang=zh" translate="no" lang="zh-CN"><svg class="ic" aria-hidden="true"><use href="#i-globe"/></svg>中文</a>
   <div class="spacer"></div>
   <div class="hidden-note" id="hiddenNote"></div>
 </div>
@@ -2065,8 +2139,11 @@ function subbar0(){
   const y1=document.querySelector('#tf [data-tf="y1"]');
   if(y1){y1.textContent=S.mode==='traders'?'All':'1Y';y1.title=S.mode==='traders'?'All time — pump.fun’s all-time profit board':''}
   const sg=S.mode==='signals'||S.mode==='etf'||S.mode==='charts'||S.mode==='research'||cl||ins||pp||cal;
-  document.getElementById('tf').style.display=cc||sg?'none':'';
-  document.getElementById('sz').style.display=cc||sg?'none':'';
+  /* what traders hold carries 1H and 24H as columns too, and Mcap / Gain / Vol
+     sizes bubbles: over a table or Compute's map neither changed anything */
+  document.getElementById('tf').style.display=cc||sg||mapOn()||S.mode==='smart'?'none':'';
+  document.getElementById('sz').style.display=cc||sg||mapOn()||TABLE_MODES.has(S.mode)?'none':'';
+  document.getElementById('chips').classList.toggle('nf',ownView()||S.mode==='etf'||S.mode==='liqmap');
   const pr=S.mode==='prediction';
   el.hidden=!(sm||cl||ins||cp||cc||pp||cal||pr);if(el.hidden)return;
   document.getElementById('prView').style.display=pr?'':'none';
@@ -5522,6 +5599,12 @@ function tlRender(r){
 document.getElementById('lookLink').addEventListener('click',e=>{e.preventDefault();closeAll();openLookup('')});
 document.getElementById('cWhy').onclick=()=>{const a=whyAsset(S.target);if(a)openWhy(a)};
 document.getElementById('cLook').onclick=()=>{const t=S.target;if(!t||!t.wallet)return;closeAll();openLookup('',t.wallet,t.sym||'')};
+/* a picture that will not load leaves its letter, not the browser's broken-image mark */
+document.getElementById('smTable').addEventListener('error',e=>{
+  const i=e.target;if(i.tagName!=='IMG')return;
+  const n=((i.closest('.tk')||i.parentNode).querySelector('b')||{}).textContent||'',l=(n.match(/[\p{L}\p{N}]/u)||['?'])[0];
+  const s=document.createElement('span');s.className='ph';s.textContent=l.toUpperCase();s.style.background='hsl('+hue(n.replace(/^\$/,''))+',40%,30%)';i.replaceWith(s);
+},true);
 document.getElementById('smTable').addEventListener('click',e=>{if(e.target.closest('.calOdds'))openOdds()});
 document.getElementById('smTable').addEventListener('click',e=>{if(e.target.closest('.tlook')){e.stopPropagation();openLookup('')}},true);
 const LOOK_BTN='<button type="button" class="tlook">'+ic('search')+'<span>Look up <b>any pump.fun trader</b> — trading vs callout rewards</span></button>';
@@ -5540,7 +5623,7 @@ document.getElementById('sheetDone').onclick=closeAll;
   const dock=$('dock'),row=$('dockRow'),chips=$('chips');
   if(!dock||!chips)return;
   const tf=$('tf'),sz=$('sz'),fb=$('openSheet'),hn=$('hiddenNote');
-  const links=[...chips.querySelectorAll('a.iconbtn')];
+  const links=[...$('moreMenu').querySelectorAll('a.iconbtn')];
   const els=[tf,sz,fb,hn,...links];
   const marks=new Map(els.map(el=>{const m=document.createComment('');el.before(m);return[el,m]}));
   function place(){
@@ -5556,6 +5639,59 @@ document.getElementById('sheetDone').onclick=closeAll;
   }
   place();
   (mq.addEventListener?mq.addEventListener('change',place):mq.addListener(place));
+})();
+/* The computer's top bar. #mode stays the one list of tabs: this reads which of
+   them is lit, shows that group's tabs in the row and lights its name up here,
+   so a deep link, a card's button or a tap on the strip all keep it right. */
+(function topNav(){
+  const $=id=>document.getElementById(id),nav=$('groups'),mode=$('mode'),menu=$('grpMenu'),more=$('moreMenu');
+  if(!nav||!mode)return;
+  const names=[...nav.querySelectorAll('[data-grp]')],grp=g=>mode.querySelector('.tgrp[data-g="'+g+'"]');
+  const last={};let open='',timer=0;
+  function sync(){
+    const t=mode.querySelector('[data-mode].on');if(!t)return;
+    const g=t.closest('.tgrp').dataset.g;last[g]=t.dataset.mode;
+    mode.querySelectorAll('.tgrp').forEach(x=>{const c=x.dataset.g===g;if(x.classList.contains('cur')!==c)x.classList.toggle('cur',c)});
+    names.forEach(b=>{const c=b.dataset.grp===g;b.classList.toggle('on',c);if(c)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});
+  }
+  new MutationObserver(sync).observe(mode,{subtree:true,attributes:true,attributeFilter:['class']});
+  sync();
+  function shut(){clearTimeout(timer);open='';menu.hidden=more.hidden=true;names.forEach(b=>b.setAttribute('aria-expanded','false'))}
+  function show(g){
+    clearTimeout(timer);if(open===g)return;shut();open=g;
+    const b=names.find(x=>x.dataset.grp===g),box=g==='more'?more:menu;
+    if(g!=='more'){
+      const tabs=[...grp(g).querySelectorAll('button[data-mode]')].filter(x=>!x.hidden),pics=tabs.every(x=>x.querySelector('svg'));
+      menu.innerHTML=tabs.map(x=>`<button type="button" class="gi${pics?'':' bare'}${x.classList.contains('on')?' on':''}" data-go="${esc(x.dataset.mode)}">${pics?x.querySelector('svg').outerHTML:''}<span>${esc(x.textContent.trim())}</span><small>${esc(TAB_DESC[x.dataset.mode]||'')}</small></button>`).join('');
+    }
+    box.hidden=false;b.setAttribute('aria-expanded','true');
+    box.style.left=Math.max(0,Math.min(b.offsetLeft,innerWidth-18-nav.getBoundingClientRect().left-box.offsetWidth))+'px';
+  }
+  const go=m=>{shut();const b=mode.querySelector('[data-mode="'+CSS.escape(m)+'"]');if(b&&!b.classList.contains('on'))b.click()};
+  names.forEach(b=>{
+    const g=b.dataset.grp;
+    b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');
+    /* a mouse opens it by pointing; a finger or a key goes there, or opens it on the group it is in */
+    b.addEventListener('pointerenter',e=>{if(e.pointerType!=='mouse')return;clearTimeout(timer);timer=setTimeout(()=>show(g),open?0:110)});
+    b.addEventListener('click',()=>{
+      if(g==='more'||b.classList.contains('on')){if(open===g&&b.dataset.k)shut();else show(g);b.dataset.k=open===g?'1':'';return}
+      const first=grp(g).querySelector('button[data-mode]:not([hidden])');go(last[g]||first.dataset.mode);
+    });
+    b.addEventListener('keydown',e=>{if(e.key!=='ArrowDown')return;e.preventDefault();show(g);const f=(g==='more'?more:menu).querySelector('.gi,a.iconbtn:not(.sw)');if(f)f.focus()});
+  });
+  nav.addEventListener('pointerleave',e=>{if(e.pointerType!=='mouse')return;clearTimeout(timer);timer=setTimeout(shut,180)});
+  [menu,more].forEach(m=>{
+    m.addEventListener('pointerenter',()=>clearTimeout(timer));
+    m.addEventListener('keydown',e=>{
+      const l=[...m.querySelectorAll('.gi,a.iconbtn:not(.sw)')],i=l.indexOf(document.activeElement),d=e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0;
+      if(d&&i>=0){e.preventDefault();l[(i+d+l.length)%l.length].focus()}
+    });
+  });
+  menu.addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(t)go(t.dataset.go)});
+  more.addEventListener('click',shut);
+  document.addEventListener('pointerdown',e=>{if(open&&!nav.contains(e.target))shut()});
+  document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!open)return;const b=names.find(x=>x.dataset.grp===open);shut();if(b)b.focus()});
+  nav.addEventListener('focusout',e=>{if(open&&e.relatedTarget&&!nav.contains(e.relatedTarget))shut()});
 })();
 /* A header figure that changes flashes once (CSS .bump). */
 (function statBump(){
