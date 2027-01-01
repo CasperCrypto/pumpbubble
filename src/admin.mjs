@@ -208,6 +208,7 @@ ${COMPOSER_CSS}</style></head><body>
   <div class="card" data-tab="home"><h2>Orders &amp; payments</h2><div id="orders"></div></div>
   <div class="card" data-tab="home"><h2>Traffic</h2><div class="grid" id="traffic"></div></div>
   <div class="card" data-tab="home"><h2>Tabs people open, 7 days</h2><div class="dim">Visits that opened each tab. The map a visit starts on is not counted.</div><div id="tabsUsed" style="margin-top:10px"></div></div>
+  <div class="card" data-tab="home"><h2>Share popup, 7 days</h2><div class="dim">It asks after a boost, an ad, a run of taps or a few minutes of use. Whether they then posted, X does not tell us.</div><div class="grid" id="askUsed" style="margin-top:10px"></div></div>
   <div class="card" data-tab="site"><h2>Feeds</h2><div id="feeds"></div>
     <h2 style="margin-top:16px">Which source each feed reads</h2>
     <div class="dim">Auto uses the main source and moves to the backup when it refuses. Pick one to pin it. A change reaches visitors in a minute or two.</div>
@@ -875,7 +876,8 @@ async function load(){
     stat('Visitors today',d.traffic.visitorsToday)+
     stat('Views 7d',d.traffic.views7d)+
     stat('Visitors 7d',d.traffic.visitors7d);
-  {const t=d.traffic.tabs||[],top=t.length?t[0].n:1;
+  {const all=d.traffic.tabs||[],t=all.filter(x=>!/^ask/.test(x.tab)),top=t.length?t[0].n:1,ask=k=>(all.find(x=>x.tab==='ask'+k)||{}).n||0;
+    $('askUsed').innerHTML=ask('shown')?stat('Shown',ask('shown'))+stat('Pressed Post on X',ask('post'))+stat('Pressed Follow us',ask('follow'))+stat('Closed',ask('close')):'<div class="dim">Not shown to anybody yet. Counted from 1 January.</div>';
     $('tabsUsed').innerHTML=t.length?t.map(x=>'<div style="display:grid;grid-template-columns:120px 1fr 44px;gap:10px;align-items:center;padding:3px 0"><span>'+esc(TAB_NAME[x.tab]||x.tab)+'</span><i style="display:block;height:10px;border-radius:3px;background:#7f93bd;width:'+Math.max(1,Math.round(100*x.n/top))+'%"></i><b style="text-align:right">'+x.n+'</b></div>').join(''):'<div class="dim">Counted from 31 December. Nothing yet.</div>'}
 
   const old=ms=>{const m=Math.round(ms/60000);return m<1?Math.round(ms/1000)+'s':m<90?m+'m':m<2880?Math.round(m/60)+'h':Math.round(m/1440)+'d'};

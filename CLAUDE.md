@@ -552,6 +552,14 @@ million requests a month) is, and it also lifts the CPU and KV-write limits desc
   the stage turns into a **QR code** (`public/qr.js`, our own encoder, loaded on the first order, read back by ZXing and OpenCV,
   pinned by `scripts/qr.test.mjs`) and the button checks for the payment. Check 1440×900, 390×664, 360×640 and Chinese:
   nothing in it may scroll at those sizes, the ad with no coin picked included.
+- **The share popup** (2027-01-01, asked as "maybe some popup … do u like us? share it on x … make it psychological, give dopamine";
+  `public/ask.js`, `askShare()` in index.html, `scripts/ask.test.mjs`). It asks **after something good**: a boost that landed, an ad that
+  is in, 40 taps and the tap screen closed, or two minutes of use and three things opened (`askLike()`). Never on arrival or in an
+  embed, and it waits while a window is open. The post is written already, with a real figure from the open tab (the sentence over a
+  table, or a map's biggest move without the coin's name). It lies in a corner; each close makes the next ask later, and somebody who
+  posted is left alone for 90 days. **No reward for posting**: a paid-for post has to say it is an advert. A finished swap has its
+  own *Post it on X* button, without the amount. Counted as `askshown` / `askpost` / `askfollow` / `askclose` in `/api/seen`; the
+  console's Money tab shows them. New kinds go through `askShare({kind,h,p,text,url,img,letter,gold})`.
 - **The top bar's BOOST is never cut** (2026-12-10, "the boost button is cut on my mobile
   browser"). The phone bar's widths were tuned in Chromium, and the row ran past the edge at 344px
   (Samsung) by 3px, and by ~57px with a phone's larger system text — the root clips sideways

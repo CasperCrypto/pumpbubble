@@ -143,7 +143,8 @@ Z = {
 "Could not check that address. You can still continue.": "无法核对该地址，你仍可继续。", "Not on this tab. Paste its contract address.": "当前标签没有它，请粘贴合约地址。", "That does not look like a contract address": "这看起来不像合约地址", "Pick one of these": "请从这些中选择",
 "Tap a bubble on the map, or paste a contract address": "点击地图上的泡泡，或粘贴合约地址", "Paid: your bubble is gold": "已支付：你的泡泡已变成金色", "Paid: your ad is live": "已支付：你的广告已上线", "Paid: your ad starts in {n}": "已支付：你的广告 {n} 后开始", "Paid: your ad starts in {n} {n}": "已支付：你的广告 {n} {n} 后开始", "Ad:": "广告：",
 # ---- share popup
-"bubble": "泡泡", "drawing card…": "正在生成卡片…", "Post on X": "发到 X", "Download": "下载", "Copy link": "复制链接", "Copy post": "复制文案",
+"bubble": "泡泡", "drawing card…": "正在生成卡片…", "Post on X": "发到 X", "Follow us": "关注我们", "Like pumpbubble?": "喜欢 pumpbubble 吗？", "Your post is ready. It helps more than you think.": "帖子已写好，你的转发对我们很重要。", "Thank you": "谢谢你", "That helps a lot.": "这对我们帮助很大。", "Show your community while it lasts.": "趁现在，告诉你的社区。", "Friends get 1,500 a day each. Bring some.": "每位朋友每天有 1,500 次点击，叫上他们吧。", "Your ad is in": "你的广告已就绪", "Tell your community where to look.": "告诉你的社区去哪里看。", "Post it on X": "发到 X",
+  "Download": "下载", "Copy link": "复制链接", "Copy post": "复制文案",
 "X reads the image straight off the link —": "X 会直接从链接读取图片 ——", ". No upload needed.": "。无需上传。",
 "post it and the card shows up in the tweet": "发出后卡片会显示在推文里", "Ready post text": "现成的推文",
 # ---- trader lookup
@@ -839,6 +840,8 @@ RX = [
   [r"^Tap wars is paused\. Back in (.{1,12})\.$", "点击大战已暂停，$1 后恢复。"],
   [r"^Back in (\d+h(?: \d+m)?|\d+m)$", "$1 后恢复"],
   [r"^Free buy alerts for (\$\S+) in your Telegram group →$", "在你的 Telegram 群免费接收 $1 的买单提醒 →"],
+  [r"^(\$?\S{1,14}) is gold$", "$1 变成金色了"],
+  [r"^([\d,]+) taps for (\$?\S{1,14})$", "为 $2 点击了 $1 次"],
   [r"^Boost (\$\S+)$", "助推 $1"],
   [r"^Advertise (\$\S+)$", "推广 $1"],
   [r"^Pay with (.{1,24})$", "用 $1 支付"],

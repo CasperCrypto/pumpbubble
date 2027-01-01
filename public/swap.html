@@ -293,6 +293,7 @@ a{color:inherit}
 .ghost{width:100%;height:50px;margin-top:9px;border-radius:999px;border:0;background:rgba(255,255,255,.10);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);
   font-weight:500;font-size:15px;cursor:pointer}
 .ghost:hover{background:rgba(255,255,255,.17)}
+a.ghost{display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}a.ghost .ic{width:15px;height:15px}
 
 .fine{margin:2px 6px 0;text-align:center;color:var(--faint);font-size:12.5px;line-height:1.55}
 
@@ -457,6 +458,7 @@ a{color:inherit}
     <p class="sub" id="dSub"></p>
     <a id="dTx" target="_blank" rel="noopener">View on Solscan ↗</a>
     <a id="dBoost" href="/"><svg class="ic f" aria-hidden="true"><use href="#i-bolt"/></svg> Boost it on the map</a>
+    <a id="dPost" class="ghost" target="_blank" rel="noopener"><svg class="ic f" aria-hidden="true"><use href="#i-x"/></svg> Post it on X</a>
     <button class="ghost" id="dAgain" type="button">Trade again</button>
   </section>
 
@@ -2068,6 +2070,10 @@ a{color:inherit}
   }
   /* the people who just bought a token are the people who boost it */
   function doneBoost(sell) {
+    /* the coin, never the amount: what somebody spent is theirs to tell */
+    var tag = /^[A-Za-z][A-Za-z0-9]{0,9}$/.test(sym()) ? '$' + sym() : sym(), po = $('dPost');
+    po.hidden = sell || !S.mint;
+    po.href = 'https://x.com/intent/post?text=' + encodeURIComponent('Just bought ' + tag + ' on @pumpbubblefun') + '&url=' + encodeURIComponent('https://pumpbubble.fun' + (/^0x/.test(S.mint || '') ? '/?pin=' : '/t/') + S.mint);
     var bo = $('dBoost');
     bo.hidden = sell;
     bo.href = '/?boost=' + encodeURIComponent(S.mint);

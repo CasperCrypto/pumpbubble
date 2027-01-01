@@ -4940,8 +4940,38 @@ function sparks(x,y,up){
       life:26+Math.random()*16,max:42,c:up?(Math.random()<.5?'#5ff7b4':'#d8ffe9'):(Math.random()<.5?'#ff5c76':'#ffd0d8')});
   }
 }
+/* ---- asking for a post on X ----
+   After something good, and rarely: public/ask.js holds the rules and the look,
+   and loads the first time there is anything to ask about. */
+function askShare(x){
+  if(EMBED||!x||(navigator.webdriver&&!/[?&]ask=1/.test(location.search)))return;
+  if(window.Ask){window.Ask.show(x);return}
+  if(askShare.on)return;askShare.on=true;
+  const sc=document.createElement('script');sc.src='/ask.js';sc.onload=()=>window.Ask&&window.Ask.show(x);sc.onerror=()=>{askShare.on=false};document.head.appendChild(sc);
+}
+const askTag=s=>/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(s||'')?'$'+s:String(s||'');
+/* a coin's own page, whose link brings its picture */
+function askLink(t){const u=shareUrls(t,'h24');return u?u.page:t.mint?location.origin+'/t/'+encodeURIComponent(t.mint):location.origin+'/?pin='+encodeURIComponent(t.addr||'')}
+/* A few minutes of real use: what they are looking at, as a post. The sentence
+   over a table is the finding. A map has its biggest move, without the name:
+   the question is why anybody presses a link, and a ticker can be a rude word. */
+const ASK_MAP={pumpfun:['pump.fun coin',25],trending:['coin',25],fresh:['coin under a day old',25],base:['coin on Base',15],robinhood:['coin on Robinhood Chain',15],majors:['coin',10],stocks:['US company',5],compute:['AI compute stock or coin',5]};
+function askLike(){
+  const h=document.querySelector('.tbar h2'),said=h&&h.offsetParent?h.textContent.replace(/\s+/g,' ').trim():'',en=!window.PB_LANG||window.PB_LANG==='en',map=ASK_MAP[S.mode];
+  const top=map&&S.tokens.filter(t=>t.solid!==false&&!(t.flags&&t.flags.length)&&!(t.boost>0)&&t.mcap>=1e5&&t.pc&&t.pc.h24>=map[1]&&t.pc.h24<=1500).sort((a,b)=>b.pc.h24-a.pc.h24)[0];
+  const tab=location.origin+'/'+(S.mode===DEFAULT_SOURCE?'':'?source='+encodeURIComponent(fundsOn()?'funds':SRC_OF[S.mode]||S.mode));
+  const board=/^(kols|callers|traders|smart)$/.test(S.mode);
+  const text=en&&said.length>20&&said.length<190?said:top?'A '+map[0]+' worth '+fmtUsd(top.mcap)+' is up '+Math.round(top.pc.h24)+'% in a day. See which one:':'The whole market as live bubbles: memecoins, crypto, stocks, and who is buying. Free.';
+  askShare({kind:'like',h:'Like pumpbubble?',p:'Your post is ready. It helps more than you think.',text,url:board||(top&&text!==said)?location.origin+'/s/top10?source='+encodeURIComponent(feedId())+(board?'':'&tf=h24'):tab});
+}
+/* two minutes with the page in front of them and a hand on it, and three things opened */
+const USE={s:0,n:0,at:Date.now()};
+['pointerdown','keydown','wheel','touchmove'].forEach(e=>addEventListener(e,()=>{USE.at=Date.now()},{passive:true}));
+const useTimer=setInterval(()=>{if(document.hidden||Date.now()-USE.at>6e4)return;USE.s+=10;if(USE.s>=120&&USE.n>=3&&S.live){clearInterval(useTimer);askLike()}},1e4);
+
 /* A paid boost landed: a gold shockwave, a fountain, and a buzz. */
 function celebrate(t){
+  if(t)setTimeout(()=>askShare({kind:'boost',gold:1,img:t.img,letter:initial(t),h:askTag(t.sym)+' is gold',p:'Show your community while it lasts.',text:askTag(t.sym)+' just turned gold on the live bubble map.',url:askLink(t)}),3200);
   if(!t||t.x==null)return;
   t.ping={at:T,gold:true,k:1};t.kick=1;
   burst(t.x,t.y,90);
@@ -5047,7 +5077,7 @@ function openCard(t){
      already does this; any other path must too, or the card printed a trade's
      size under "Market cap") */
   if(t&&t.ins){if(/^https:\/\//.test(t.ins.link||''))open(t.ins.link,'_blank','noopener');return}
-  S.target=t;
+  S.target=t;USE.n++;
   /* A Solana mint: the referral when set up, else our swap. An EVM contract on
      a chain Relay serves: our swap. Nothing else has a Buy. */
   document.getElementById('cBuy').style.display =
@@ -5919,7 +5949,7 @@ function goTab(m,o={}){
   const wasTraders=S.mode==='traders';
   if(o.funds){S.insWho='funds';S.insMode=o.funds==='people'?'people':'trades';S.insPerson='';IN_SORT='size'}
   else if(S.insWho==='funds'){S.insWho='vip';S.insMode='trades';S.insPerson='';S.insFund='';IN_SORT='filed'}
-  S.mode=m;
+  S.mode=m;USE.n++;
   if(!o.back)tabUrl(true);
   if(wasTraders&&S.mode!=='traders'&&S.tf!=='h24'){
     S.tf='h24';
@@ -6298,6 +6328,7 @@ function loadSaved(){
 }
 
 let checkNow=null;
+const askAd=o=>{const q=askTag(o.sym);setTimeout(()=>askShare({kind:'ad',gold:1,img:o.img,letter:(o.sym||'?')[0],h:'Your ad is in',p:'Tell your community where to look.',text:q+' is at the top of the live bubble map.',url:location.origin+'/?pin='+encodeURIComponent(o.mint||'')}),3600)};
 function startPoll(){
   clearInterval(poll);
   const started=Date.now();
@@ -6311,7 +6342,7 @@ function startPoll(){
         clearInterval(poll);clearSaved();
         const ad=orderAd(order),from=j.boost&&+j.boost.from;
         if(st)st.innerHTML='<b style="color:var(--gold);font-weight:600">'+ic('check')+' Paid: '+(ad?'your ad '+(from>Date.now()+6e4?'starts in '+hm(from-Date.now()):'is live'):'your bubble is gold')+'</b>';
-        if(ad){loadAds();setTimeout(closeVeil,3200);return}
+        if(ad){loadAds();setTimeout(closeVeil,3200);askAd(order);return}
         await refresh(false);
         const t=S.tokens.find(x=>(x.addr||x.mint)===order.mint);
         celebrate(t);
@@ -6462,7 +6493,7 @@ async function resumePendingOrder(){
     const j=await jget('/api/boost/status?t='+encodeURIComponent(orderToken),9000);
     if(j.status==='paid'){
       clearSaved();
-      if(order.kind==='ad'){loadAds();return}
+      if(order.kind==='ad'){loadAds();askAd(order);return}
       await refresh(false);
       const t=S.tokens.find(x=>(x.addr||x.mint)===order.mint);
       celebrate(t);
@@ -6926,7 +6957,7 @@ function tapHit(t,at){
   let gain=tapX2(t)?2:1,lucky=false;
   if(TAP.me&&TAP.me.luck>0&&--TAP.me.luck===0){gain+=9;lucky=true}
   const before=t.taps||0;
-  TAP.key=t.key;TAP.n++;TAP.gain+=gain;TAP.sel=t;
+  TAP.key=t.key;TAP.n++;TAP.gain+=gain;TAP.sel=t;TAP.run=(TAP.run||0)+1;
   t.taps=before+gain;t.today=(t.today||0)+gain;t.kick=1;
   /* every tap lands somewhere you can see and feel */
   if(t.x!=null&&!S.feedOpen)for(let i=0;i<(lucky?26:4);i++){const g=Math.random()*TAU,v=1.5+Math.random()*(lucky?6:2.5);
@@ -6988,12 +7019,18 @@ function tapRivals(){
 const evText=e=>{const a='<b>$'+esc(e.sym)+'</b>';return e.kind==='pass'?a+' passed <b>$'+esc(e.from)+'</b>':e.kind==='crown'?a+' won the round':e.kind==='gold'?a+' went gold':e.kind==='ad'?a+' won a free ad slot':e.kind==='rung'?a+' reached '+nf0(e.taps)+' taps':e.kind==='lost'?a+' lost its slot':a+' left'};
 /* the newest thing worth saying: nobody comes to read that a coin dropped out yesterday */
 const evNow=()=>(S.events||[]).find(e=>e.kind!=='lost'&&e.kind!=='expired'&&Date.now()-e.at<6*36e5);
-function tapShare(t){
-  const m=TAP.me,u='https://pumpbubble.fun/?source=taps&pin='+encodeURIComponent(t.key),tag=/^[A-Za-z][A-Za-z0-9]{0,9}$/.test(t.sym)?'$'+t.sym:t.sym;
-  const txt=(m&&m.today?'I gave '+tag+' '+nf0(m.today)+' taps today'+(m.streak>1?', '+m.streak+' rounds in a row':'')+'. ':'')+tag+' is #'+(rivalOf(t)||{rank:t.tapRank}).rank+' in Tap wars on @pumpbubblefun. Tap for it, it’s free:';
-  return'https://twitter.com/intent/tweet?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent(u);
+const tapLink=t=>'https://pumpbubble.fun/?source=taps&pin='+encodeURIComponent(t.key);
+function tapPost(t){
+  const m=TAP.me,tag=askTag(t.sym);
+  return(m&&m.today?'I gave '+tag+' '+nf0(m.today)+' taps today'+(m.streak>1?', '+m.streak+' rounds in a row':'')+'. ':'')+tag+' is #'+(rivalOf(t)||{rank:t.tapRank}).rank+' in Tap wars on @pumpbubblefun. Tap for it, it’s free:';
 }
+function tapShare(t){return'https://x.com/intent/post?text='+encodeURIComponent(tapPost(t))+'&url='+encodeURIComponent(tapLink(t))}
 function prizeGo(act,t){if(act==='bot')open(botUrl(t.key),'_blank','noopener');else openBoost(t)}
+/* they played, and are done: the coin wins by a crowd, so the ask is for theirs */
+function askTaps(){
+  const t=TAP.sel,m=TAP.me,n=m&&m.today||0;if(!t||(TAP.run||0)<40||n<40)return;TAP.run=0;
+  setTimeout(()=>askShare({kind:'taps',gold:t.award==='gold',img:t.img,letter:initial(t),h:nf0(n)+' taps for '+askTag(t.sym),p:'Friends get 1,500 a day each. Bring some.',text:tapPost(t),url:tapLink(t)}),700);
+}
 /* the full-screen view (public/tapwars.js): one token a screen, swipe for the next */
 function tapFeed(open){
   if(open&&!S.feedOpen){
@@ -7001,7 +7038,7 @@ function tapFeed(open){
     if(window.TapFeed){window.TapFeed.open();return}
     if(!tapFeed.loading){tapFeed.loading=true;const sc=document.createElement('script');sc.src='/tapwars.js';
       sc.onload=()=>{if(S.feedOpen)window.TapFeed.open()};sc.onerror=()=>{S.feedOpen=false;tapFeed.loading=false};document.head.appendChild(sc)}
-  }else if(!open&&S.feedOpen){S.feedOpen=false;if(window.TapFeed)window.TapFeed.close()}
+  }else if(!open&&S.feedOpen){S.feedOpen=false;if(window.TapFeed)window.TapFeed.close();askTaps()}
 }
 
 function tapbar(){
