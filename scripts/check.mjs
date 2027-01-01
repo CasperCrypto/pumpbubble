@@ -94,7 +94,7 @@ try {
 /* written out for search engines and assistants: one without its numbers answers 503 */
 await Promise.all(['insiders', 'bitcoin-etf-flows', 'fund-bets', 'perp-traders', 'big-tech-spending', 'oil-tankers', 'price-predictions', 'insider/donald-trump', 'data'].map(async p => {
   try {
-    const res = await get('/' + p, 25000), b = await res.text(), t = (b.match(/<title>([^<]*)/) || [])[1] || '';
+    const res = await get('/' + p, 25000), b = new TextDecoder().decode(await res.arrayBuffer()), t = (b.match(/<title>([^<]*)/) || [])[1] || '';
     res.status === 200 && !/undefined|NaN/.test(b) ? pass('page /' + p, t.slice(0, 70)) : fail('page /' + p, `HTTP ${res.status} ${t.slice(0, 60)}`);
   } catch (e) { fail('page /' + p, e.message); }
 }));
