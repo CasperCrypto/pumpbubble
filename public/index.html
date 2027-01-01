@@ -3487,7 +3487,7 @@ function insAmount(r){
 function insDay(d){
   const t=new Date(String(d||'')+'T00:00:00Z');
   if(!d||isNaN(t))return '\u2014';
-  return t.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})+(t.getUTCFullYear()!==new Date().getUTCFullYear()?' '+t.getUTCFullYear():'');
+  return t.toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'})+(Math.abs(Date.now()-t)>270*864e5?' '+t.getUTCFullYear():'');
 }
 function insLag(r){
   if(!r.traded||!r.filed)return null;
