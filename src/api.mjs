@@ -9,6 +9,7 @@ import { spent, DAY_REQS, DAY_GBS } from './dometer.mjs';
 import { once } from './once.mjs';
 import { ownTf } from './traders.mjs';
 import { tfetch } from './tfetch.mjs';
+import { artPack, PACK_MAX } from './artpack.mjs';
 import { tgPolling } from './tgpoll.mjs';
 import { sponsoredDm } from './audience.mjs';
 import { cleanMessage, fill as fillMessage, MEDIA_MAX } from './announce.mjs';
@@ -2617,6 +2618,28 @@ export async function handle(req, ctx) {
       /* `return await`, not `return`: a bare returned promise escapes the
          try/catch below and surfaces as a 500 instead of a handled 502. */
       return await ctx.fetchImage(target.toString(), IMG_TTL);
+    }
+
+    /* -------------------------------------------------------- /api/pack */
+    /* The pictures a page is missing, two dozen to a request instead of one
+       (src/artpack.mjs says why). Each line is a signed link's own query. */
+    if (path === '/api/pack' && req.method === 'POST') {
+      const limited = rateLimit(req, 'pack', 300, 60_000);
+      if (limited) return limited;
+      const raw = await req.text();
+      if (raw.length > 30_000) return json({ ok: false, error: 'too much at once' }, 413);
+      let list; try { list = JSON.parse(raw); } catch { list = null; }
+      if (!Array.isArray(list) || !list.length || list.length > PACK_MAX) return json({ ok: false, error: 'send 1 to ' + PACK_MAX + ' pictures' }, 400);
+      const want = [];
+      for (const q of list) {
+        const p = new URLSearchParams(String(q)), u = p.get('u') || '';
+        if (!/^https?:\/\//i.test(u) || !await verifyUrl(u, p.get('s') || '', ctx.env.IMG_SECRET)) return new Response('bad signature', { status: 403 });
+        want.push(u);
+      }
+      const f = ctx.fetchImage;
+      const { stream, done } = artPack(want, { look: f.look || null, get: (u, spend) => (f.get || f)(u, IMG_TTL, spend) });
+      ctx.waitUntil?.(done);
+      return new Response(stream, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
     }
 
     /* ------------------------------------------------------- /api/boosts */

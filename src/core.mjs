@@ -951,6 +951,28 @@ function scoreMemecoins(tokens, solPrice = 0) {
 /* `source` is an adapter from sources.mjs: it knows how to fetch its own feed,
    whether DexScreener can tell us anything useful about it, and which quality
    rules apply. Everything downstream of the fetch is shared. */
+/* **The pictures Jupiter hosts are refused to our Worker** (found 2027-01-01:
+   static.datapi.jup.ag answers a browser and a cloud machine, and 502ed for 19
+   of 23 coins through /api/img, Fartcoin and MOODENG among them, so 98 of the
+   264 coins on the first tab wore a letter). pump.fun keeps the same picture on
+   the coin's own record, so that one is used: a hundred coins to a request, each
+   coin asked about once, and Jupiter's link stays where pump.fun has none. */
+const JUP_ART = /^https:\/\/static\.datapi\.jup\.ag\//i, ART_MEM = new Map();
+export async function ownArt(tokens, { coins = pumpCoins, paused = pumpPaused } = {}) {
+  const need = tokens.filter(t => t && t.mint && JUP_ART.test(t.rawImg || ''));
+  const ask = [...new Set(need.map(t => t.mint))].filter(m => !ART_MEM.has(m)).slice(0, 200);
+  if (ask.length && !paused()) {
+    try {
+      const got = await coins(ask, 4000);
+      if (ART_MEM.size > 5000) ART_MEM.clear();
+      for (const m of ask) ART_MEM.set(m, fastImage(httpsLink((got.get(m) || {}).image_uri)));
+    } catch { /* asked again by the next build */ }
+  }
+  for (const t of need) { const u = ART_MEM.get(t.mint); if (u) t.rawImg = u; }
+  return need.length;
+}
+export function _resetArt() { ART_MEM.clear(); }
+
 export async function buildSnapshot({ source, hist, secret, store } = {}) {
   const now = Date.now();
   if (!source || typeof source.fetch !== 'function') throw new Error('no source');
@@ -995,6 +1017,8 @@ export async function buildSnapshot({ source, hist, secret, store } = {}) {
       }
     }
   }
+
+  if (source.chain === 'solana') await ownArt(tokens);
 
   /* Counted before signing so "no images" can be told apart from "no art in the
      upstream data" — the two have completely different causes. */

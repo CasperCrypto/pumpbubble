@@ -1133,27 +1133,30 @@ async function saveHist(env) {
 /* Edge-cached image proxy. Token art is immutable, so one fetch per image per
    colo serves everybody after that. */
 function imageFetcher(execCtx) {
-  return async (target, ttl) => {
-    const cacheKey = new Request(target, { method: 'GET' });
-    const cache = caches.default;
+  const keyOf = target => new Request(target, { method: 'GET' });
 
-    /* **A cached failure is worse than no cache.** `cacheEverything` caches by
-       status as well as by body, so one 429 from a rate-limited IPFS gateway
-       was stored under the image's URL and served back for the whole week-long
-       TTL — before any fallback could run, because the hit returns first. That
-       is why $JEANPHIL wore a letter avatar on the map for days while its art
-       sat one gateway away and answered in 300ms. Only an actual image is a
-       cache hit. */
-    const hit = await cache.match(cacheKey);
-    if (hit && hit.ok && /^image\//i.test(hit.headers.get('content-type') || '')) return hit;
+  /* **A cached failure is worse than no cache.** `cacheEverything` caches by
+     status as well as by body, so one 429 from a rate-limited IPFS gateway
+     was stored under the image's URL and served back for the whole week-long
+     TTL — before any fallback could run, because the hit returns first. That
+     is why $JEANPHIL wore a letter avatar on the map for days while its art
+     sat one gateway away and answered in 300ms. Only an actual image is a
+     cache hit. */
+  const look = async target => {
+    const hit = await caches.default.match(keyOf(target));
+    return hit && hit.ok && /^image\//i.test(hit.headers.get('content-type') || '') ? hit : null;
+  };
 
-    /* A rate-limited IPFS gateway is not a missing image — the same CID is on
-       every other gateway. Without this the proxy passed the 429 straight
-       through and the token wore a letter avatar on the map, which is what
-       $JEANPHIL and $Replicate were doing while their art sat one host away.
-       Tried in order, fastest known first, and only on failure. */
-    let upstream = null;
-    for (const href of [target, ...altGateways(target)]) {
+  /* A rate-limited IPFS gateway is not a missing image — the same CID is on
+     every other gateway. Without this the proxy passed the 429 straight
+     through and the token wore a letter avatar on the map, which is what
+     $JEANPHIL and $Replicate were doing while their art sat one host away.
+     Tried in order, fastest known first, and only on failure. `spend` is
+     the caller's count of outside calls still allowed (src/artpack.mjs). */
+  const get = async (target, ttl, spend = null) => {
+    let upstream = null, why = '';
+    for (const [n, href] of [target, ...altGateways(target)].entries()) {
+      if (n && spend && !spend()) break;
       try {
         const r = await tfetch(href, {
           headers: { 'user-agent': 'pumpbubble.fun/1.0' },
@@ -1161,9 +1164,12 @@ function imageFetcher(execCtx) {
           cf: { cacheTtlByStatus: { '200-299': ttl, '300-399': 0, '400-599': 0 } },
         }, 8000);
         if (r.ok && /^image\//i.test(r.headers.get('content-type') || '')) { upstream = r; break; }
-      } catch { /* try the next one */ }
+        why += ' ' + r.status;
+        r.letGo?.();
+      } catch { why += ' none'; }
     }
-    if (!upstream) return new Response('upstream unreachable', { status: 502 });
+    /* what each host said, so a refusal names itself */
+    if (!upstream) return new Response('upstream unreachable', { status: 502, headers: { 'x-pb-why': why.trim() } });
 
     const type = upstream.headers.get('content-type') || 'image/png';
 
@@ -1176,9 +1182,10 @@ function imageFetcher(execCtx) {
         'x-pb-cache': 'miss',
       },
     });
-    execCtx.waitUntil(cache.put(cacheKey, res.clone()));
+    execCtx.waitUntil(caches.default.put(keyOf(target), res.clone()));
     return res;
   };
+  return Object.assign(async (target, ttl) => await look(target) || get(target, ttl), { look, get });
 }
 
 /* The image proxy needs a signing secret that every isolate agrees on. If none

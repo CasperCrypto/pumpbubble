@@ -126,6 +126,15 @@ The proxy is **HMAC-signed**: `buildSnapshot` signs each URL, `/api/img` verifie
 it is an open relay for anyone on the internet. `scripts/check.mjs` asserts an unsigned URL is
 refused; treat a failure there as a live incident.
 
+**The page asks for pictures two dozen to a request** (2027-01-01, `src/artpack.mjs`, `POST /api/pack`, `img()` in index.html).
+Measured while preparing the Product Hunt launch: a first visit made about 120 Worker requests, 116 of them pictures, so some 700
+new visitors in a day would have spent the account's 100,000. It makes about a dozen now, and keeps the pictures in the browser's own
+cache (`pb-art-1`). One invocation may make 50 outside calls and the edge cache counts, so what does not fit is answered LATER and
+asked again. `/api/img` stays for tables, the strip and the cards. `x-pb-why` on its 502 says what each host answered.
+
+**Jupiter's picture host refuses our Worker** (found the same day: `static.datapi.jup.ag` answered a cloud machine and 502ed for 19 of 23
+coins through us, Fartcoin and MOODENG among them). `ownArt()` in core.mjs takes the same coin's picture from pump.fun's record.
+
 Note: `cf-ipfs.com` and `cloudflare-ipfs.com` are **dead** — Cloudflare shut its public gateway
 down, and pump.fun still serves those URLs for a slice of older tokens. Those are rewritten to
 `ipfs.io`, which measured ~0.3s. Nothing else is rewritten; second-guessing a token's own gateway
@@ -1522,6 +1531,13 @@ writes out the Smart money and Research tabs: `/insiders` (and `/insider/<name>`
   The key file in `public/` is public by design. Google takes part in none of it: the operator adds the site to Search Console himself.
 - `public/og.jpg` is the site's own preview (it was `og.png`, whose words were two redesigns old). The navigation shows the pages with `top`.
 - Credits stay: TFTC on ETF flows, World Monitor on tankers (both CC BY 4.0).
+
+### Product Hunt (2027-01-01)
+
+Product Hunt adds `?ref=producthunt` to its links: such a visit opens on Crypto at 24H with a card of three places to start
+(`public/hi.js`, loaded only for it). It is presented there as a market map that shows who is buying, not as a memecoin map: in a year
+the best crypto tool got 146 points, the best investing tools 200 to 415. Their rules: never ask anybody for an upvote, not in a post,
+a DM or a group; sharing the link and asking for feedback is fine.
 
 ## Outreach and /bot (2026-10-15)
 

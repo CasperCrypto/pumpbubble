@@ -4505,13 +4505,67 @@ function faceLabel(n,text,x,y,px,color,filled){
   }
   const a=ctx.textAlign;ctx.textAlign='left';ctx.fillStyle=color;ctx.fillText(text,x0+(p?s+gap:0),y);ctx.textAlign=a;
 }
-const cache=new Map();
+/* The bubbles' pictures: kept on this device, and what is missing asked for two
+   dozen to a request (src/artpack.mjs). One request a picture was 116 of the
+   120 a first visit made, and the whole site has 100,000 a day. They are drawn
+   in circles of forty pixels, so a small copy is kept in memory, not a 2,000
+   pixel original. */
+const cache=new Map(),ART_PX=256;
+let artQ=[],artT=0;
+const artBox=(async()=>{try{return 'caches' in window?await caches.open('pb-art-1'):null}catch{return null}})();
 function img(u){
   if(!u)return null;
   if(cache.has(u))return cache.get(u);
-  const im=new Image();im.crossOrigin='anonymous';im.decoding='async';
-  im.onerror=()=>cache.set(u,null);im.src=u;cache.set(u,im);return im;
+  if(!u.startsWith('/api/img?')||!self.createImageBitmap)return imgOne(u);
+  cache.set(u,null);artQ.push({u,n:0});artT=artT||setTimeout(artGo,30);
+  return null;
 }
+/* the old way, a request each: what a pack could not bring, or a browser could not shrink */
+function imgOne(u){
+  const im=new Image();im.decoding='async';
+  im.onload=()=>{im.ok=im.naturalWidth>0};im.onerror=()=>cache.set(u,null);
+  im.src=u;cache.set(u,im);return im;
+}
+async function artSet(u,blob){
+  try{const b=await createImageBitmap(blob,{resizeWidth:ART_PX,resizeHeight:ART_PX,resizeQuality:'medium'});b.ok=true;cache.set(u,b)}
+  catch{imgOne(u)}
+}
+async function artGo(){
+  artT=0;const q=artQ.splice(0),box=await artBox,miss=[];
+  await Promise.all(q.map(async x=>{
+    const r=box&&!x.n?await box.match(x.u).catch(()=>null):null;
+    if(r)await artSet(x.u,await r.blob());else miss.push(x);
+  }));
+  for(let i=0;i<miss.length;i+=24)artPack(miss.slice(i,i+24),box);
+}
+async function artPack(list,box){
+  const left=new Set(list);let no=0;
+  try{
+    const r=await fetch('/api/pack',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(list.map(x=>x.u.slice(9)))});
+    if(!r.ok){no=r.status;throw no}
+    const rd=r.body.getReader();let buf=new Uint8Array(0);
+    for(;;){
+      const {done,value}=await rd.read();if(done)break;
+      const b=new Uint8Array(buf.length+value.length);b.set(buf);b.set(value,buf.length);buf=b;
+      for(;;){
+        if(buf.length<7)break;
+        const tl=buf[2],len=new DataView(buf.buffer,buf.byteOffset+3,4).getUint32(0),end=7+tl+len;
+        if(buf.length<end)break;
+        const x=list[buf[0]],type=new TextDecoder().decode(buf.subarray(7,7+tl)),body=buf.slice(7+tl,end),code=buf[1];
+        buf=buf.subarray(end);
+        if(!x||code===3)continue;                       // not in time: asked for again below
+        left.delete(x);
+        if(code!==1||!body.length)continue;             // no picture anywhere: its letter stays
+        const blob=new Blob([body],{type});artSet(x.u,blob);
+        box?.put(x.u,new Response(blob,{headers:{'content-type':type}})).catch(()=>{});
+      }
+    }
+  }catch{}
+  /* asked for twice more, then one at a time, unless the server itself said it is full */
+  for(const x of left){if(++x.n<3){artQ.push(x);artT=artT||setTimeout(artGo,600*x.n)}else if(no!==429&&no<500)imgOne(x.u)}
+}
+/* the box holds the newest few hundred */
+setTimeout(async()=>{const box=await artBox,k=box?await box.keys().catch(()=>[]):[];if(k.length>900)for(const r of k.slice(0,k.length-600))box.delete(r)},20000);
 function resize(){
   DPR=Math.min(devicePixelRatio||1,2);
   const st=document.getElementById('stage');
@@ -4685,7 +4739,7 @@ function flowFace(t,r){
   if(wLogo){
     const ir=r*.27,iy=t.y-r*.52,im=img(t.img);
     ctx.save();ctx.beginPath();ctx.arc(t.x,iy,ir,0,TAU);ctx.clip();
-    if(im&&im.complete&&im.naturalWidth) ctx.drawImage(im,t.x-ir,iy-ir,ir*2,ir*2);
+    if(im&&im.ok) ctx.drawImage(im,t.x-ir,iy-ir,ir*2,ir*2);
     else{
       const h=hue(t.sym);
       ctx.fillStyle=`hsl(${h},38%,26%)`;ctx.fillRect(t.x-ir,iy-ir,ir*2,ir*2);
@@ -4842,7 +4896,7 @@ function draw(){
     if(wLogo){
       const ir=r*.40,iy=t.y-r*.31,im=img(t.img);
       ctx.save();ctx.beginPath();ctx.arc(t.x,iy,ir,0,TAU);ctx.clip();
-      if(im&&im.complete&&im.naturalWidth) ctx.drawImage(im,t.x-ir,iy-ir,ir*2,ir*2);
+      if(im&&im.ok) ctx.drawImage(im,t.x-ir,iy-ir,ir*2,ir*2);
       else{
         const h=hue(t.sym);
         const lg=ctx.createLinearGradient(t.x-ir,iy-ir,t.x+ir,iy+ir);
@@ -7238,6 +7292,8 @@ const EMBED=/^\/embed\/?$/.test(location.pathname)||new URLSearchParams(location
             minerals:'worldmap','rare-earths':'worldmap',rareearths:'worldmap','critical-minerals':'worldmap',
             cards:'cards',pokemon:'cards',gacha:'cards',packs:'packs',pulls:'pulls',hits:'hits'};
   if(OK[src])S.mode=OK[src];
+  /* from Product Hunt: the coins everybody knows, and a card with three places to start */
+  if(!src&&!EMBED&&/^producthunt$/i.test(q.get('ref')||'')){S.mode='majors';S.tf='h24';setTimeout(()=>{const s=document.createElement('script');s.src='/hi.js';document.head.appendChild(s)},2500)}
   /* ?source=etf&asset=eth opens one asset's funds; eth-etf says it by itself */
   const aq=(q.get('asset')||(src==='eth-etf'?'eth':'')).toUpperCase();
   if(S.mode==='etf'&&/^[A-Z]{2,5}$/.test(aq))S.etfAsset=aq;
