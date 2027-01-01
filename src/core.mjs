@@ -951,9 +951,9 @@ function scoreMemecoins(tokens, solPrice = 0) {
 /* `source` is an adapter from sources.mjs: it knows how to fetch its own feed,
    whether DexScreener can tell us anything useful about it, and which quality
    rules apply. Everything downstream of the fetch is shared. */
-/* **The pictures Jupiter hosts are refused to our Worker** (found 2027-01-01:
-   static.datapi.jup.ag answers a browser and a cloud machine, and 502ed for 19
-   of 23 coins through /api/img, Fartcoin and MOODENG among them, so 98 of the
+/* **The host of Jupiter's pictures rate-limits Cloudflare** (found 2027-01-01:
+   static.datapi.jup.ag answers a browser and a cloud machine, and said 429 for
+   19 of 23 coins through /api/img, Fartcoin and MOODENG among them, so 98 of the
    264 coins on the first tab wore a letter). pump.fun keeps the same picture on
    the coin's own record, so that one is used: a hundred coins to a request, each
    coin asked about once, and Jupiter's link stays where pump.fun has none. */

@@ -132,8 +132,9 @@ new visitors in a day would have spent the account's 100,000. It makes about a d
 cache (`pb-art-1`). One invocation may make 50 outside calls and the edge cache counts, so what does not fit is answered LATER and
 asked again. `/api/img` stays for tables, the strip and the cards. `x-pb-why` on its 502 says what each host answered.
 
-**Jupiter's picture host refuses our Worker** (found the same day: `static.datapi.jup.ag` answered a cloud machine and 502ed for 19 of 23
-coins through us, Fartcoin and MOODENG among them). `ownArt()` in core.mjs takes the same coin's picture from pump.fun's record.
+**Jupiter's picture host rate-limits Cloudflare** (found the same day: `static.datapi.jup.ag` answers a cloud machine and says 429 to our
+Worker, so 98 of the first tab's 264 coins wore a letter, Fartcoin and MOODENG among them). `ownArt()` in core.mjs takes the same coin's
+picture from pump.fun's record; one coin in 272 was left on it.
 
 Note: `cf-ipfs.com` and `cloudflare-ipfs.com` are **dead** — Cloudflare shut its public gateway
 down, and pump.fun still serves those URLs for a slice of older tokens. Those are rewritten to
@@ -1536,7 +1537,8 @@ writes out the Smart money and Research tabs: `/insiders` (and `/insider/<name>`
 
 Product Hunt adds `?ref=producthunt` to its links: such a visit opens on Crypto at 24H with a card of three places to start
 (`public/hi.js`, loaded only for it). It is presented there as a market map that shows who is buying, not as a memecoin map: in a year
-the best crypto tool got 146 points, the best investing tools 200 to 415. Their rules: never ask anybody for an upvote, not in a post,
+the best crypto tool got 146 points, the best investing tools 200 to 415. The launch is a private draft in the operator's account
+(id 1395142, six pictures, first comment); booking a day and anything public is his to approve. Its pictures carry 1 January's numbers. Their rules: never ask anybody for an upvote, not in a post,
 a DM or a group; sharing the link and asking for feedback is fine.
 
 ## Outreach and /bot (2026-10-15)
