@@ -33,8 +33,23 @@ const BOT = 'https://t.me/pumpbubblebot', SITE = 'https://pumpbubble.fun';
 const b = (text, url, style) => [{ text, url, ...(style ? { style } : {}) }];
 
 /* Ready messages. {sym} and {address} are each group's own coin. The prices are
-   the shop's, so a change there is a change here. */
+   the shop's, so a change there is a change here. `pic` is a file of ours in
+   public/ that comes with the message. New Year's goes once January is over:
+   its entry, NEWS and public/news-2027.jpg. */
+const view = (q, t) => `<a href="${SITE}/?source=${q}">${t}</a>`;
+const NEWS = `<b>New on pumpbubble</b>
+📈 ${view('charts', 'Charts')} with the news of each big day
+🏦 ${view('cot', 'Big funds')}: bullish or bearish?
+🐋 ${view('best-traders', 'Top perp traders')}: long or short?
+🕵️ ${view('insiders', 'Insiders')}: what Congress and CEOs trade
+💸 ${view('kols', 'Paid KOLs')}: did their followers profit?
+🛢 ${view('energy', 'Oil routes')}, ${view('bigtech', 'Big Tech')}, ${view('startups', 'startups')}`;
 export const READY = [
+  { name: '🎉 New Year', pic: '/news-2027.jpg',
+    people: { html: `🎉 <b>Happy New Year!</b>\nHealth, luck and a green 2027 to you.\n\n${NEWS}\n\n<b>And all the rest</b>\nMaps of memecoins, crypto and stocks, trending, Fed odds, liquidations, ETF flows, swap, token launch, Tap wars and a free buy bot.`,
+      buttons: [b('🫧 Open the map', SITE, 'success'), [...b('👆 Tap wars', SITE + '/?source=taps'), ...b('➕ Bot for my group', BOT + '?startgroup=setup')]] },
+    groups: { html: `🎉 <b>Happy New Year!</b>\nHealth, luck and a green 2027 to you all.\n\n${NEWS}\n\n<b>And all the rest</b>\nMaps of memecoins, crypto and stocks, trending, Fed odds, liquidations, ETF flows, swap, token launch and Tap wars.`,
+      buttons: [b('🫧 Open the map', SITE, 'success'), [...b('👆 Tap for {sym}', SITE + '/?source=taps&pin={address}'), ...b('⚡ Boost {sym}', BOT + '?start=boost_{address}')]] } },
   { name: 'Tap wars',
     people: { html: '👆 <b>Tap wars has a new round every day</b>\n\nPick a coin and tap. The one with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\n\nOnly coins whose group runs this bot can win. You get a level, a streak for every round you play, and a lucky tap worth ten now and then.', buttons: [b('👆 Play, it is free', SITE + '/?source=taps', 'success')] },
     groups: { html: `👆 <b>Tap for {sym}</b>\n\nTap wars has a new round every day and tapping is free. The coin with the most taps by 18:00 UTC gets a free ad slot on the map for a day.\n\nTo win it takes ${CROWN_TAPS} taps from ${CROWN_PEOPLE} people, in a group of ${MIN_MEMBERS} members or more.`, buttons: [b('👆 Tap for {sym}', SITE + '/?source=taps&pin={address}', 'success')] } },
@@ -369,15 +384,16 @@ async function shrink(f){
   if(big<=2560&&f.size<4e6&&/^image\/(jpeg|png)$/.test(f.type))return f;
   const k=Math.min(1,2560/big),c=el('canvas');c.width=Math.round(p.width*k);c.height=Math.round(p.height*k);const g=c.getContext('2d');g.fillStyle='#0b0f15';g.fillRect(0,0,c.width,c.height);g.drawImage(p,0,0,c.width,c.height);
   return new Promise(ok=>c.toBlob(ok,'image/jpeg',.9))}
+let UP=false;                                          // a picture on its way up: nothing is sent without it
 async function attach(file){
-  const say0=$('cFileBtn').textContent;$('cFileBtn').disabled=true;$('cFileBtn').textContent='Uploading…';hint('');
+  const say0=$('cFileBtn').textContent;UP=true;$('cFileBtn').disabled=true;$('cFileBtn').textContent='Uploading…';hint('');sync();
   try{
     const f=/^image\//.test(file.type)&&file.type!=='image/gif'||/\.hei[cf]$/i.test(file.name||'')?await shrink(file):file;
     const r=await fetch(BASE+'/media?name='+encodeURIComponent((file.name||'').slice(0,60)),{method:'POST',headers:{authorization:'Bearer '+PW,'content-type':'application/octet-stream'},body:f});
     const j=await r.json();if(!j.ok)throw new Error(j.error||'not uploaded');
     MD={id:j.id,kind:j.kind,src:URL.createObjectURL(f)};drawPic();sync();
   }catch(e){hint('Not added: '+e.message,true);say('Picture not added: '+e.message,true)}
-  finally{$('cFileBtn').disabled=false;$('cFileBtn').textContent=say0;$('cFile').value='';if(MD)$('cFileBtn').textContent='Change'}
+  finally{UP=false;$('cFileBtn').disabled=false;$('cFileBtn').textContent=say0;$('cFile').value='';if(MD)$('cFileBtn').textContent='Change';sync()}
 }
 const pic=(c)=>{if(!MD||!MD.src)return null;const e=el(MD.kind==='video'?'video':'img',c);e.src=MD.src;if(MD.kind==='video'){e.muted=true;e.loop=true;e.autoplay=true;e.playsInline=true}else e.alt='';return e};
 function drawPic(){$('cPic').replaceChildren(pic()||'');$('cPicX').hidden=!MD;$('cFileBtn').textContent=MD?'Change':'Choose a file';$('cShowPic').replaceChildren(pic('pic')||'');$('cAboveL').hidden=!MD;$('cPrevL').hidden=!!MD}
@@ -439,10 +455,15 @@ document.querySelectorAll('.cmp [data-to]').forEach(x=>x.onclick=()=>setTo(x.dat
 const words=()=>toHtml(ED);
 let FILLED='';                                         // what a ready message put there: replaced without asking
 function drawReady(){$('cReady').innerHTML=READY.map((t,i)=>t[TO]?'<button type="button" data-r="'+i+'">'+esc(t.name)+'</button>':'').join('')+'<button type="button" data-r="x">Empty</button>'}
+async function ready(p){hint('Adding the picture…');UP=true;sync();
+  try{const q=await fetch(p);if(!q.ok)throw new Error('the picture did not load, try again');const b=await q.blob();await attach(new File([b],p.slice(1),{type:b.type}));if(MD)MD.own=p}
+  catch(e){hint('Not added: '+e.message,true)}finally{UP=false;sync()}}
 function load(m){ED.replaceChildren(toNodes(m.html||''));BT=[];(m.buttons||[]).forEach(row=>row.forEach((b,i)=>BT.push({text:b.text||'',url:b.url||'',style:b.style||'',beside:i>0})));tidyBox();snap();drawBtns();sync()}
 $('cReady').onclick=e=>{const x=e.target.closest('[data-r]');if(!x)return;const t=READY[x.dataset.r],m=t?t[TO]:{html:'',buttons:[]},now=words();
   if(now&&now!==FILLED&&!confirm('Replace what is written?'))return;
-  load(m);FILLED=words();if(!t){MD=null;drawPic();sync()}
+  load(m);FILLED=words();
+  const p=t&&t.pic||'';if(!t||(MD&&MD.own&&MD.own!==p)){MD=null;drawPic();sync()}      // a ready message's picture goes with it, his own stays
+  if(p&&!MD)ready(p);
   if(t&&t.pick==='none'&&idle().filter(can).length){SEL=new Set(idle().filter(can).map(g=>String(g.id)));groups()}};
 
 /* ------------------------------------------------- the preview, the count, the draft */
@@ -465,7 +486,7 @@ function sync(){
   $('cCount').textContent=n.toLocaleString()+' of '+max.toLocaleString()+(MD?' with a picture':'');$('cCount').className=n>max?'bad':'';
   const k=TO==='groups'?chosen().length:SEGN;
   $('cSend').textContent=TO==='groups'?'Send to '+k+(k===1?' group':' groups'):'Send to '+(k||0).toLocaleString()+(k===1?' person':' people');
-  $('cSend').disabled=!k||(JOB&&JOB.status==='sending');
+  $('cSend').disabled=!k||UP||(JOB&&JOB.status==='sending');$('dmTest').disabled=UP;
   try{localStorage.setItem('pb_cmp',JSON.stringify({to:TO,...m,media:MD?{id:MD.id,kind:MD.kind}:null,bt:BT}))}catch(_){}
 }
 ['cAbove','cSilent','cPrev','cPin'].forEach(i=>$(i).onchange=sync);

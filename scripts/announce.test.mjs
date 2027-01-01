@@ -14,6 +14,9 @@ import { Audience, memoryStorage, audienceOp, sniffMedia, GROUP_BATCH, BACK_MS }
 import { READY, COMPOSER_JS, COMPOSER_HTML } from '../src/composer.mjs';
 import { groupList, handleUpdate } from '../src/tgbot.mjs';
 import { TIERS, AD_TIERS } from '../src/boosts.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+
+const PAGE = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8').split('\n').filter(l => /besttraders/.test(l) || /insiders:|taps:|charts:|kols:|energy:|startups:/.test(l)).join('\n');
 
 let pass = 0, fail = 0;
 const is = (n, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) { pass++; console.log('  PASS  ' + n); } else { fail++; console.log(`  FAIL  ${n}\n        got  ${a}\n        want ${b}`); } };
@@ -54,7 +57,10 @@ is('no coin: plain words, no button that needs one', [N.html, N.buttons.length],
 
 console.log('\nready messages');
 for (const t of READY) for (const to of ['people', 'groups']) if (t[to]) is(`${t.name}, to ${to}`, err(t[to], to), '');
-is('their prices are the shop’s', [READY[1].groups.html.includes('$' + TIERS.spark.usd), READY[2].people.html.includes('$' + AD_TIERS.rail.usd)], [true, true]);
+const ready = n => READY.find(t => t.name === n);
+is('their prices are the shop’s', [ready('Boost').groups.html.includes('$' + TIERS.spark.usd), ready('Map ad').people.html.includes('$' + AD_TIERS.rail.usd)], [true, true]);
+is('one with a picture fits under it, in every group, and its picture is ours', READY.filter(t => t.pic).map(t => [existsSync(new URL('../public' + t.pic, import.meta.url)), err({ ...t.people, media: { id: 'mabc12345' } }, 'people'), err({ ...t.groups, media: { id: 'mabc12345' } }, 'groups')]), READY.filter(t => t.pic).map(() => [true, '', '']));
+is('every tab it links to is there', READY.flatMap(t => ['people', 'groups'].flatMap(k => t[k] ? [...JSON.stringify(t[k]).matchAll(/[?&]source=([a-z-]+)/g)].map(m => m[1]) : [])).filter(x => !new RegExp(`['"{, ]${x.replace('-', '\\-')}['"]?:`).test(PAGE)), []);
 is('the page’s script is whole', [/__[A-Z]+__/.test(COMPOSER_JS), [...COMPOSER_JS.matchAll(/\$\('([a-zA-Z]+)'\)/g)].map(m => m[1]).filter(i => !COMPOSER_HTML.includes(`id="${i}"`))], [false, []]);
 
 /* ---------------------------------------------------- a pretend Telegram */

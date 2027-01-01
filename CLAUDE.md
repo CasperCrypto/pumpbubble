@@ -2880,6 +2880,8 @@ and posts it, `Audience` (audience.mjs) keeps the queue, the pictures and the la
 - **One message, two audiences**: the DM list (whole or a segment, Unsubscribe as before) or groups (running alerts by default,
   *not set up yet*, or picked one by one). `{sym}` and `{address}` are each group's own coin; a group with no coin reads "your
   coin" and loses a button that needs an address. Ready texts take prices from `TIERS` / `AD_TIERS`.
+  A ready text may bring a picture of ours (`pic`, a file in `public/`); it leaves with the text, his own stays, and nothing can be
+  sent while one is uploading. New Year's (`/news-2027.jpg`) goes at the end of January 2027.
 - **The groups' way out is the same switch as Tap wars & offers** (`g.news === false`, now "News, Tap wars & offers"), named in the
   last line of every post, which the operator cannot remove. In a group that never ran /setup it is `/stop` (`mute` on the
   AudienceDO's `g:` record); a confirmed /stop in a set-up group mutes it too, until /setup runs again.
