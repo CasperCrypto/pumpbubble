@@ -12,18 +12,21 @@
 <title>pumpbubble.fun — live crypto bubble map, and who is buying</title>
 <meta name="description" content="See what is moving in one look: pump.fun coins, crypto and stocks as live bubbles. Plus who is buying: insiders, big funds, top traders, KOL records. Free.">
 <link rel="canonical" href="https://pumpbubble.fun/">
-<link rel="alternate" hreflang="en" href="https://pumpbubble.fun/?lang=en">
+<link rel="alternate" hreflang="en" href="https://pumpbubble.fun/">
 <link rel="alternate" hreflang="zh-Hans" href="https://pumpbubble.fun/?lang=zh">
 <link rel="alternate" hreflang="x-default" href="https://pumpbubble.fun/">
+<link rel="alternate" type="text/markdown" href="https://pumpbubble.fun/llms.txt" title="What is here, with today's numbers">
 <!-- The page in Chinese (public/js/i18n.js + zh.js): ?lang=zh|en, then the saved choice,
      then the browser's language. Loaded only for a Chinese visit; the body waits up to 2.5 s
      for the first pass so nobody sees English flash into Chinese. -->
 <script>
 (function(){var L='en';try{var q=new URLSearchParams(location.search).get('lang');if(q==='zh'||q==='en'){localStorage.setItem('pb.lang',q);L=q}else{var s=localStorage.getItem('pb.lang');if(s==='zh'||s==='en')L=s;else if(/^zh/i.test((navigator.languages&&navigator.languages[0])||navigator.language||''))L='zh'}}catch(e){}
+if(location.protocol==='http:'&&/(^|\.)pumpbubble\.fun$/.test(location.hostname))location.replace('https://pumpbubble.fun'+location.pathname+location.search+location.hash);
+if(/[?&]lang=zh\b/.test(location.search)){var c=document.querySelector('link[rel=canonical]');if(c)c.href='https://pumpbubble.fun/?lang=zh'}
 window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.classList.add('i18n-wait');setTimeout(function(){h.classList.remove('i18n-wait')},2500);
 ['/js/zh.js','/js/i18n.js'].forEach(function(u){var a=document.createElement('script');a.src=u;a.async=false;document.head.appendChild(a)})}})();
 </script>
-<style>html.i18n-wait body{visibility:hidden}</style>
+<style>html.i18n-wait body{visibility:hidden}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}</style>
 
 <meta name="robots" content="index,follow,max-image-preview:large">
 
@@ -1593,6 +1596,7 @@ body.embed #brandbadge.on{display:flex}
       <a class="iconbtn" id="lookLink" href="/?trader="><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Trader lookup<small>What any pump.fun trader really earns</small></a>
       <a class="iconbtn" href="/market"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Market overview<small>All of crypto in one table</small></a>
       <a class="iconbtn" href="/data"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Data pages<small>Every number, easy to quote</small></a>
+      <a class="iconbtn" href="/ai"><svg class="ic" aria-hidden="true"><use href="#i-compass"/></svg>For ChatGPT &amp; Claude<small>Ask your assistant about the market</small></a>
       <!-- The embed is the distribution engine: every site that takes it sends traffic back. -->
       <a class="iconbtn" href="/partners"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Partners<small>Put a live map on your site</small></a>
       <!-- the other language, one tap (the loader above remembers the choice) -->
@@ -1831,7 +1835,9 @@ body.embed #brandbadge.on{display:flex}
 
 <!-- ================= stage ================= -->
 <div id="stage">
-  <canvas id="cv"></canvas>
+  <!-- the map is a drawing: this is its name for screen readers and search engines -->
+  <div class="vh"><h1>Live crypto bubble map, and who is buying</h1><p>Each bubble is a coin or a stock: its size is the market cap, its color is the price change. <a href="/data" tabindex="-1">The same data as pages</a></p></div>
+  <canvas id="cv" role="img" aria-label="Live bubble map of the market"></canvas>
   <div id="tip"></div>
   <div id="tapbar"></div>
   <div id="tapCombo" aria-hidden="true"></div><div id="tapSay" role="status"></div>
@@ -1894,7 +1900,7 @@ body.embed #brandbadge.on{display:flex}
   <div class="grab"></div>
   <div class="frow"><label>Search</label><input id="q" placeholder="Ticker or name" autocomplete="off"></div>
   <div class="frow w-map"><label>Minimum market cap <span class="rngv" id="mcv">any</span></label>
-    <input type="range" id="mc" min="0" value="0"></div>
+    <input type="range" id="mc" min="0" value="0" aria-label="Smallest market cap shown"></div>
   <div class="frow w-map"><label>Bubbles on screen</label>
     <div class="seg" id="cntSeg">
       <button data-n="25">25</button>
@@ -6624,9 +6630,14 @@ async function resumePendingOrder(){
 let ADS=[],AD_CONTACT='',OUR=null,FILL=[];
 /* the first read also says a person opened the map, and the site they came from */
 let opened=false;
+/* Google Analytics, only while the site has an id for it (public/ga.js asks first in Europe) */
+function ga(id){
+  if(!id||EMBED||ga.on||navigator.webdriver)return;ga.on=true;
+  const s=document.createElement('script');s.src='/ga.js';s.onload=()=>window.PBGA&&window.PBGA.start(id);document.head.appendChild(s);
+}
 async function loadAds(){
   let q='';if(!opened){opened=true;if(!EMBED&&!navigator.webdriver){let h='';try{h=document.referrer?new URL(document.referrer).host:''}catch(e){}q='?open=1'+(h?'&from='+encodeURIComponent(h):'')}}
-  try{const j=await jget('/api/ads'+q,8000);ADS=Array.isArray(j.ads)?j.ads:[];AD_CONTACT=j.contact||'';
+  try{const j=await jget('/api/ads'+q,8000);ga(j.ga);ADS=Array.isArray(j.ads)?j.ads:[];AD_CONTACT=j.contact||'';
     FILL=Array.isArray(j.fill)?j.fill:[];
     OUR=(j.token&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(j.token.mint||'')))?j.token:null;rail();official();
     /* an empty arena offers the trending list, which arrives with this */

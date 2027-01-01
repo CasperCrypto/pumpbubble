@@ -24,7 +24,7 @@ import { readAkashSites } from '../src/computemap.mjs';
 import { LiqBook } from '../src/liqmap.mjs';
 import { Desk } from '../src/desk.mjs';
 import { LaunchBook, launchOp } from '../src/launch.mjs';
-import { altGateways } from '../src/core.mjs';
+import { artSources } from '../src/smallart.mjs';
 import { etfTick } from '../src/etfflows.mjs';
 import { Audience, memoryStorage as audienceStorage, audienceOp, TICK_MS } from '../src/audience.mjs';
 import { audienceTick, previewTo } from '../src/announce.mjs';
@@ -69,6 +69,7 @@ const env = {
   COINGECKO_KEY: real(process.env.COINGECKO_KEY) || '',
   /* the Cards tab, as in wrangler.toml: CARDS_TAB=on to work on it locally */
   CARDS_TAB: real(process.env.CARDS_TAB) || '',
+  GA_ID: real(process.env.GA_ID) || '',
   /* the ETF flows tab: SoSoValue's API key, as the Worker's secret */
   SOSO_API_KEY: real(process.env.SOSO_API_KEY) || '',
   /* the console, at ADMIN_PATH with ADMIN_PASS — off unless both are set */
@@ -162,11 +163,11 @@ const ctx = {
      so most of the map wore letters locally that production never shows,
      and a screenshot from dev said nothing about the real page. */
   async fetchImage(target, ttl) {
-    for (const href of [target, ...altGateways(target)]) {
+    for (const { href, small } of artSources(target)) {
       let r;
       try {
         r = await fetch(href, {
-          headers: { 'user-agent': 'pumpbubble.fun/1.0' },
+          headers: { 'user-agent': 'pumpbubble.fun/1.0', ...(small ? { accept: 'image/webp,image/*' } : {}) },
           signal: AbortSignal.timeout(8000),
         });
       } catch { continue; }

@@ -1533,6 +1533,27 @@ writes out the Smart money and Research tabs: `/insiders` (and `/insider/<name>`
 - `public/og.jpg` is the site's own preview (it was `og.png`, whose words were two redesigns old). The navigation shows the pages with `top`.
 - Credits stay: TFTC on ETF flows, World Monitor on tankers (both CC BY 4.0).
 
+### Found by search engines and assistants (2027-01-01)
+
+Asked as "improve seo, geo, connect google analytics, fix sitemap (google console cant fetch since november), optimize speed, make us more
+accessible to chatgpt, claude and ai users and agents". `scripts/seo.test.mjs` pins all of it.
+
+- **`/sitemap.xml` is a file in `public/`** (`node scripts/sitemap.mjs --write` after adding a page; the test fails when it is old). The Worker
+  made it, so it answered HEAD with 404 always and error 1027 on any day the requests ran out. People and KOLs are in
+  `/sitemap-people.xml`, made by the Worker, 503 rather than empty. Which of the two stopped Google cannot be proven from outside: Google
+  prints "couldn't fetch" for its own reasons too.
+- **HEAD is answered as GET without the body**, for every route (`handle()` wraps `route()`). It was 404 everywhere.
+- **Every data page is also Markdown** (`src/markdown.mjs`): `.md` on its address, `Accept: text/markdown`. Made from the finished HTML, so the
+  two cannot differ; it reads only our `layout()` / `table()` markup. A stranger's name is escaped, or it could carry a link into an answer.
+- **`/mcp` is an MCP server** (`src/mcp.mjs`), no key, read only: `search`, `fetch` (the names ChatGPT needs), `todays_numbers`,
+  `market_movers`. It answers the 2026-07-28 protocol and the ones with `initialize`. `/ai` says how to add it. A boost never changes its order.
+- **The map's pictures are small** (`src/smallart.mjs`): a first visit was 16.9 MB, now about 1.5. The feed's picture address ends in
+  `#pb=<mint>`; our proxy asks pump.fun's picture host for 256 px WebP first and falls back to the original. Share cards ask for 600 px.
+- **Google Analytics is off until `GA_ID` is in wrangler.toml** (`public/ga.js`). Europe is asked first, Global Privacy Control is a no, never on
+  /swap, /launch or an embed. The page's CSP names Google's hosts for it and Cloudflare's visit counter, which the map had been blocking.
+- The map has a real H1 for readers that do not see the canvas (it was only inside `<noscript>`).
+- Search Console, GA4 and Bing are the operator's accounts: nothing here can sign in to them.
+
 ### Product Hunt (2027-01-01)
 
 Product Hunt adds `?ref=producthunt` to its links: such a visit opens on Crypto at 24H with a card of three places to start

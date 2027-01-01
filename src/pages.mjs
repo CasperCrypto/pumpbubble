@@ -71,10 +71,11 @@ export const PAGES = [
   { path: '/robinhood', nav: 'Robinhood Chain', src: 'robinhood', grp: 'Memecoins', say: 'The tokens of Robinhood Chain, clones removed.' },
   { path: '/wars', nav: 'Buy wars', src: null, grp: 'Memecoins', say: 'Communities ranked each day by how many people bought.' },
   { path: '/bot', nav: 'Buy bot', src: null, top: 1, grp: 'Free tools', say: 'Free buy alerts for a Telegram group.' },
+  { path: '/ai', nav: 'For ChatGPT & Claude', src: null, grp: 'Free tools', say: 'Ask ChatGPT, Claude or Cursor about any of this and get today’s numbers.' },
 ];
 /* one page a chart: /why/nvidia answers "why did Nvidia drop" with the days and what happened on them */
 export const WHY = { bitcoin: 'btc', ethereum: 'eth', solana: 'sol', 'sp-500': 'spx', nvidia: 'nvda', anthropic: 'ant', gold: 'gold', oil: 'oil', 'us-dollar': 'usd', 'us-10-year-rate': 'us10y' };
-export const isSeoPath = p => p === '/data' || PAGES.some(x => x.path === p) || /^\/insider\/[a-z0-9-]{2,40}$/.test(p) || (p.startsWith('/why/') && Object.hasOwn(WHY, p.slice(5))) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
+export const isSeoPath = p => p === '/data' || p === '/privacy' || PAGES.some(x => x.path === p) || /^\/insider\/[a-z0-9-]{2,40}$/.test(p) || (p.startsWith('/why/') && Object.hasOwn(WHY, p.slice(5))) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
 
 const STYLE = `:root{--bg:#070910;--ink:#eef2f8;--dim:#8a93a6;--line:rgba(255,255,255,.10);--mint:#28e08c;--mint2:#3df09b;--gold:#f5c542;--rose:#ff4d6d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -102,6 +103,12 @@ small.p{display:none}td.dl{white-space:normal;min-width:260px}
 .faq h3{margin-top:18px}.faq p{margin:4px 0 0;color:#c9d1de}
 footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}`;
 
+/* Google Analytics on these pages and the map (public/ga.js), off until GA_ID is set.
+   The id is checked: it goes into the page as it is. */
+let GA = '';
+export function setGa(id) { GA = /^G-[A-Z0-9]{4,16}$/.test(String(id || '')) ? String(id) : ''; return GA; }
+export const gaTag = () => (GA ? `<script src="/ga.js" data-id="${GA}" defer></script>` : '');
+
 export function layout({ path, title, desc, h1, lead, stats = [], body = '', method = '', faq = [], jsonld = [], live, ogImage, now, ctaText, dated = true, fresh = 'refreshed continuously on the live board' }) {
   const url = ORIGIN + path;
   const ld = [
@@ -124,6 +131,7 @@ export function layout({ path, title, desc, h1, lead, stats = [], body = '', met
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${url}">
+<link rel="alternate" type="text/markdown" href="${url}.md" title="This page as Markdown">
 <link rel="icon" href="/favicon.png">
 <meta property="og:type" content="website"><meta property="og:site_name" content="pumpbubble.fun">
 <meta property="og:url" content="${url}"><meta property="og:title" content="${esc(title)}">
@@ -132,7 +140,7 @@ export function layout({ path, title, desc, h1, lead, stats = [], body = '', met
 <meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(ogImage || ORIGIN + '/og.jpg')}">
 <style>${STYLE}</style>
 <link rel="stylesheet" href="/glass.css">
-${ldText}
+${ldText}${gaTag()}
 </head>
 <body><div class="wrap">
 <header><a href="/" aria-label="pumpbubble.fun"><img class="mark" src="/mark.png" alt="" width="26" height="26"></a><a class="wordmark" href="/">pumpbubble.fun</a><nav>${navHtml}</nav></header>
@@ -145,7 +153,7 @@ ${body}
 ${method ? `<h2>How this is measured</h2>${method}` : ''}
 ${faq.length ? `<h2>Questions</h2><div class="faq">${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</div>` : ''}
 <footer>pumpbubble.fun — live bubble maps and leaderboards for crypto: memecoins, crypto, stocks, and who is buying. Free to use; not financial advice.<br>
-${[...PAGES, { path: '/data', nav: 'All data' }].map(link).join(' · ').replace(/ class="on"/g, '')} · <a href="/market">Crypto market</a> · <a href="/partners">Partners &amp; API</a> · <a href="https://x.com/pumpbubblefun" rel="noopener">X</a> · <a href="https://t.me/pumpbubble" rel="noopener">Telegram</a> · <a href="/llms.txt">llms.txt</a></footer>
+${[...PAGES, { path: '/data', nav: 'All data' }].map(link).join(' · ').replace(/ class="on"/g, '')} · <a href="/market">Crypto market</a> · <a href="/partners">Partners &amp; API</a> · <a href="https://x.com/pumpbubblefun" rel="noopener">X</a> · <a href="https://t.me/pumpbubble" rel="noopener">Telegram</a> · <a href="/privacy">Privacy</a> · <a href="/llms.txt">llms.txt</a></footer>
 </div></body></html>`;
 }
 
@@ -441,6 +449,63 @@ ${mock}
   });
 }
 
+/* ------------------------------------------------ for ChatGPT and Claude */
+export function aiPage(now = Date.now()) {
+  const U = ORIGIN + '/mcp';
+  const ask = ['What did Nancy Pelosi buy lately, and how late was it reported?', 'How much money went into Bitcoin ETFs this week?', 'What are the odds of a Fed rate raise at the next meeting?', 'Are hedge funds bullish or bearish on gold?', 'Why did Nvidia move so much in November?', 'Which pump.fun KOLs made money for their followers?'];
+  return layout({
+    path: '/ai', now, live: '/data', ctaText: 'See what it can read', dated: false,
+    title: 'Live market data for ChatGPT, Claude and Cursor: free MCP server',
+    desc: 'Give ChatGPT, Claude or Cursor live numbers: insider trades, Bitcoin ETF flows, Fed odds, hedge fund bets, pump.fun KOLs. Free, no key, one address to add.',
+    h1: 'Ask ChatGPT or Claude about the market',
+    lead: `Add one address, and your assistant can look up everything on pumpbubble.fun and link the page it read: <b><code>${U}</code></b>. Free, no key, read only.`,
+    body: `<h2>Add it</h2>
+${table([['Where', 'n'], ['How', 'n']], [
+      ['Claude', 'Settings → Connectors → Add custom connector. Paste the address and choose “No sign-in”.'],
+      ['ChatGPT', 'Open <a href="https://chatgpt.com/plugins" rel="noopener">chatgpt.com/plugins</a>, press +, then Add custom MCP server, and paste the address.'],
+      ['Claude Code', `<code>claude mcp add --transport http pumpbubble ${U}</code>`],
+      ['Cursor, VS Code and others', 'Add an MCP server of the type HTTP with the address.'],
+    ].map(([a, b]) => `<tr><td class="n"><b>${a}</b></td><td class="n dl">${b}</td></tr>`))}
+<h2>Then ask</h2>
+<ul>${ask.map(q => `<li>${esc(q)}</li>`).join('')}</ul>
+<h2>Without adding anything</h2>
+<p>Every data page is also plain Markdown: put <code>.md</code> after its address, for example <a href="/insiders.md">/insiders.md</a>. <a href="/llms.txt">llms.txt</a> lists them all with today’s numbers.</p>`,
+    method: '<p>The server has four tools: search, fetch (one page in full), today’s numbers, and the biggest movers. It reads the same pages people do, so each answer carries its date and how it was measured. Nothing about you or your question is stored.</p>',
+    faq: [
+      ['Is it free?', 'Yes, and there is no key or account. Quote any number with its date and a link to its page.'],
+      ['How fresh are the numbers?', 'As fresh as the page: trending coins within a minute, ETF flows once a day, insider trades as they are filed. Each answer says its own date.'],
+      ['Can an assistant trade with it?', 'No. It can only read public data: it has no wallet and no account of yours.'],
+    ],
+    jsonld: [{ '@context': 'https://schema.org', '@type': 'WebAPI', name: 'pumpbubble.fun MCP server', url: U, documentation: ORIGIN + '/ai', description: 'Live market data for AI assistants over the Model Context Protocol.', provider: { '@type': 'Organization', name: 'pumpbubble.fun', url: ORIGIN }, isAccessibleForFree: true }],
+  });
+}
+
+/* ------------------------------------------------------------- privacy */
+/* What the code does, in plain words. Change it when the code changes: what is
+   counted is in stats.mjs, what the bot keeps in audience.mjs, analytics in ga.js. */
+export function privacyPage(now = Date.now()) {
+  return layout({
+    path: '/privacy', now, live: '/', ctaText: 'Open the map →', dated: false,
+    title: 'Privacy on pumpbubble.fun: what we keep, and what we do not',
+    desc: 'No account, no sign-up, no selling of data. What pumpbubble.fun counts, what the Telegram bot keeps, and how to have it removed.',
+    h1: 'Privacy',
+    lead: 'You can use pumpbubble.fun without an account, and we do not sell data about anybody. This is what is kept, and why.',
+    body: `<h2>On the website</h2>
+<ul><li>We count visits ourselves: how many people came, which tabs they opened and which site sent them. To count a person once a day we keep a short code made from the IP address and the date. The address itself is not kept, and the code changes every day.</li>
+<li>Your browser remembers small things for you, such as your language and the last wallet you used. They stay in your browser.</li>
+<li>Tap wars gives your browser a random number, so your level and streak are still there tomorrow.</li>${GA ? `
+<li>Google Analytics tells us which pages are useful. In Europe it starts only if you agree. It is not on the swap or launch pages. <a href="/privacy?ga=ask">Change your choice</a>.</li>` : ''}</ul>
+<h2>When you swap, boost or launch</h2>
+<p>Your own wallet signs. We never see your keys. Your wallet address and every payment are public on the blockchain, as with any wallet. We keep a record of boosts and ads that were paid for.</p>
+<h2>In the Telegram bot</h2>
+<p>If you press Start, the bot keeps your Telegram id, name and username, so it can send you what you asked for and our updates. Send <code>/stop</code> and you are off the list. In a group it keeps the group’s settings and who added it.</p>
+<h2>Who else is involved</h2>
+<p>Cloudflare hosts the site and protects it. Swaps use Jupiter and Relay, and the swap page talks to them directly.</p>
+<h2>Ask, or have it removed</h2>
+<p>Write to us in <a href="https://t.me/pumpbubble" rel="noopener">our Telegram group</a> or on <a href="https://x.com/pumpbubblefun" rel="noopener">X</a>, and we delete what we hold about you.</p>`,
+  });
+}
+
 /* -------------------------------------------------------- sitemap, llms */
 /* Buy wars: the communities that run the bot, by how many wallets bought. */
 export function warsPage(w, now = Date.now()) {
@@ -465,23 +530,19 @@ export function warsPage(w, now = Date.now()) {
 }
 
 /* every address worth finding. `insiders` are the slugs of people with trades on record. */
-export const sitePaths = (kols = [], insiders = []) => ['/', '/data', ...PAGES.map(p => p.path), '/market', '/board', '/partners', '/swap', '/launch',
+export const sitePaths = (kols = [], insiders = []) => ['/', '/data', ...PAGES.map(p => p.path), '/market', '/board', '/partners', '/swap', '/launch', '/privacy',
   ...Object.keys(WHY).filter(s => s !== 'bitcoin').map(s => '/why/' + s), ...insiders.map(s => '/insider/' + s), ...kols.map(s => '/kol/' + s)];
-export function sitemapXml(kols = [], now = Date.now(), insiders = []) {
-  /* the day, not the second: a date that says "just now" on every read is one
-     a search engine learns to ignore */
-  const lm = new Date(now).toISOString().slice(0, 10);
-  const urls = [
-    ['/', 'hourly', '1.0'], ['/data', 'daily', '0.8'], ...PAGES.map(p => [p.path, 'hourly', '0.9']), ['/market', 'hourly', '0.8'], ['/board', 'hourly', '0.6'],
-    ['/partners', 'weekly', '0.5'], ['/swap', 'weekly', '0.4'], ['/launch', 'weekly', '0.7'],
-    ...Object.keys(WHY).filter(s => s !== 'bitcoin').map(s => ['/why/' + s, 'daily', '0.8']),
-    ...insiders.map(s => ['/insider/' + s, 'daily', '0.7']),
-    ...kols.map(s => ['/kol/' + s, 'daily', '0.5']),
-  ];
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
-    + urls.map(([u, f, p]) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lm}</lastmod><changefreq>${f}</changefreq><priority>${p}</priority></url>`).join('\n')
-    + '\n</urlset>\n';
-}
+const urlset = rows => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
+  + rows.map(([u, day]) => `  <url><loc>${ORIGIN}${u}</loc>${/^\d{4}-\d\d-\d\d$/.test(day || '') ? `<lastmod>${day}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
+/* /sitemap.xml is a FILE (public/sitemap.xml, written by scripts/sitemap.mjs): it
+   was made by the Worker until 2027-01-01, so on a day the free requests ran out
+   Google was handed an error, and Search Console said "couldn't fetch" for two
+   months. It holds the pages that are always there. No dates in it: a file cannot
+   know them, and one that says "today" on every read is one Google ignores. */
+export const sitemapFile = () => urlset(sitePaths().map(p => [p]));
+/* /sitemap-people.xml is the part that changes: a page a person, with the day of
+   their newest filing where there is one. */
+export const sitemapPeople = ({ insiders = [], kols = [] } = {}) => urlset([...insiders.map(p => ['/insider/' + p.slug, p.day]), ...kols.map(s => ['/kol/' + s])]);
 
 /* llms.txt (llmstxt.org): what the site is, in a form a language model can
    quote, with today's headline numbers so an answer can carry them. */
@@ -505,6 +566,12 @@ ${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${
 - [Price predictions](${ORIGIN}/price-predictions): banks' forecasts for the end of 2027 (Bitcoin, S&P 500, gold, oil, the Fed rate) and how their forecasts for 2026 compared with what happened.
 - [Oil tankers](${ORIGIN}/oil-tankers): tanker traffic through Hormuz, Suez, Malacca and other straits against a year ago.
 - [All data pages](${ORIGIN}/data)
+
+## For assistants and agents
+
+- [MCP server](${ORIGIN}/mcp): add this address to ChatGPT, Claude, Cursor or any MCP client to search and read everything here with today's numbers. Streamable HTTP, no key, read only. How: ${ORIGIN}/ai
+- Every page below is also Markdown: put .md after its address (${ORIGIN}/insiders.md), or send "Accept: text/markdown".
+- Quote any figure with its date and a link to its page.
 
 ## Leaderboards (server-rendered, updated continuously)
 

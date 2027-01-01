@@ -155,7 +155,7 @@ try {
     ? pass('/swap', 'own scripts only, Jupiter API, never framed')
     : fail('/swap', `HTTP ${res.status}, csp: ${csp.slice(0, 120)}`);
   const home = (await get('/', 20000)).headers.get('content-security-policy') || '';
-  /connect-src 'self';/.test(home) && !home.includes('jup.ag')
+  /connect-src 'self' https:\/\/\*\.google-analytics\.com https:\/\/\*\.analytics\.google\.com https:\/\/www\.googletagmanager\.com;/.test(home) && !home.includes('jup.ag')
     ? pass('map CSP still strict')
     : fail('map CSP', 'loosened: ' + home.slice(0, 120));
   const cfg = await (await get('/api/swap-config', 15000)).json();

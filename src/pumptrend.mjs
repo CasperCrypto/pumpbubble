@@ -39,6 +39,7 @@ import { clean, fastImage, signUrl, isMint, isEvmAddr,
          ONEWAY_SELL_SHARE, ONEWAY_MIN_TXNS, MAX_COPIES } from './core.mjs';
 import { fetchActivity } from './activity.mjs';
 import { pumpFetch } from './pumpgate.mjs';
+import { noteCoin } from './smallart.mjs';
 
 export const GREAT = 'https://frontend-api-v3.pump.fun/coins/great-coins?topK=50';
 export const BOARD = 'https://advanced-indexer.pump.fun/boards/movers?tier=web&surface=WEB&platform=WEB&limit=150';
@@ -244,7 +245,8 @@ export async function pumpTrending({ secret, known = new Map() } = {}) {
     }
     if (!t.img && t.rawImg && secret) {
       try {
-        t.img = '/api/img?u=' + encodeURIComponent(t.rawImg) + '&s=' + await signUrl(t.rawImg, secret);
+        const u = noteCoin(t.rawImg, t.mint);
+        t.img = '/api/img?u=' + encodeURIComponent(u) + '&s=' + await signUrl(u, secret);
       } catch { t.img = ''; }
     }
     delete t.rawImg;

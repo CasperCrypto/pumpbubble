@@ -27,7 +27,9 @@ import { allPaths, handle } from '../src/api.mjs';
 import { tgPolling, pollUpdates, nextDelay } from '../src/tgpoll.mjs';
 import { tg as tgCall, webhookSecret as tgSecret } from '../src/tgbot.mjs';
 import { SWAP_CSP } from '../src/refs.mjs';
-import { histToJSON, histFromJSON, pruneHistory, altGateways, fetchSolPrice } from '../src/core.mjs';
+import { histToJSON, histFromJSON, pruneHistory, fetchSolPrice } from '../src/core.mjs';
+import { artSources, artKey, smallSaid } from '../src/smallart.mjs';
+import { gaTag } from '../src/pages.mjs';
 import { flush as flushStats } from '../src/stats.mjs';
 import { tick as xbotTick } from '../src/xbot.mjs';
 import { Arena, arenaOp } from '../src/taps.mjs';
@@ -1133,7 +1135,7 @@ async function saveHist(env) {
 /* Edge-cached image proxy. Token art is immutable, so one fetch per image per
    colo serves everybody after that. */
 function imageFetcher(execCtx) {
-  const keyOf = target => new Request(target, { method: 'GET' });
+  const keyOf = target => new Request(artKey(target), { method: 'GET' });
 
   /* **A cached failure is worse than no cache.** `cacheEverything` caches by
      status as well as by body, so one 429 from a rate-limited IPFS gateway
@@ -1155,18 +1157,19 @@ function imageFetcher(execCtx) {
      the caller's count of outside calls still allowed (src/artpack.mjs). */
   const get = async (target, ttl, spend = null) => {
     let upstream = null, why = '';
-    for (const [n, href] of [target, ...altGateways(target)].entries()) {
+    for (const [n, { href, small }] of artSources(target).entries()) {
       if (n && spend && !spend()) break;
       try {
         const r = await tfetch(href, {
-          headers: { 'user-agent': 'pumpbubble.fun/1.0' },
+          headers: { 'user-agent': 'pumpbubble.fun/1.0', ...(small ? { accept: 'image/webp,image/*' } : {}) },
           /* by status, so a 429 or a 502 is never what the edge remembers */
           cf: { cacheTtlByStatus: { '200-299': ttl, '300-399': 0, '400-599': 0 } },
-        }, 8000);
+        }, small ? 4000 : 8000);
+        if (small) smallSaid(r.status);
         if (r.ok && /^image\//i.test(r.headers.get('content-type') || '')) { upstream = r; break; }
         why += ' ' + r.status;
         r.letGo?.();
-      } catch { why += ' none'; }
+      } catch { why += ' none'; if (small) smallSaid(0); }
     }
     /* what each host said, so a refusal names itself */
     if (!upstream) return new Response('upstream unreachable', { status: 502, headers: { 'x-pb-why': why.trim() } });
@@ -1456,6 +1459,12 @@ async function doBusy(env) {
 
 export default {
   async fetch(request, env, execCtx) {
+    /* one address for a page: http would be a second copy of it */
+    const here = new URL(request.url);
+    if (here.protocol === 'http:' && /(^|\.)pumpbubble\.fun$/.test(here.hostname)) {
+      here.protocol = 'https:';
+      return Response.redirect(here.href, 301);
+    }
     const ctx = await makeCtx(env, execCtx);
 
     const res = await handle(request, ctx);
@@ -1496,6 +1505,7 @@ export default {
         const j = data ? await data.json() : null;
         const body = j?.ok
           ? html
+              .replace('</head>', () => gaTag() + '</head>')
               .replace('<!--MARKET_SUMMARY-->', j.summary)
               .replace('<!--MARKET_TABLE-->', j.table)
               .replace('<!--MARKET_JSONLD-->', j.jsonld || '')

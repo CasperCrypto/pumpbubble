@@ -25,4 +25,9 @@ Allow: /
 Disallow: /api/
 Allow: /api/card
 
+# The pages that are always there, and one page per person (those change).
 Sitemap: https://pumpbubble.fun/sitemap.xml
+Sitemap: https://pumpbubble.fun/sitemap-people.xml
+
+# For assistants: what is here with today's numbers is at /llms.txt, every data
+# page is also Markdown at its address + .md, and /mcp answers MCP clients.

@@ -23,7 +23,7 @@ It is a payment-theft vector, not a defacement.
 2. **Stripped at the source.** `clean()` in `src/core.mjs` removes angle brackets, control
    characters, zero-width joiners and bidi marks before the data ever leaves the server. So a
    forgotten escape in some future template is not automatically an incident.
-3. **Content-Security-Policy** (`public/_headers`). `connect-src 'self'` and `img-src 'self'` mean
+3. **Content-Security-Policy** (`public/_headers`). `connect-src` (this site and Google Analytics' hosts, since 2027-01-01: injected script could send something to somebody else's Analytics property, which is the price of having it) and `img-src 'self'` mean
    injected script could not phone home or beacon out even if it did run.
 
 **`/swap` talks to one more host: Jupiter's API.** The swap page is our own code — no widget, no
@@ -45,7 +45,7 @@ icons alone) and refuses quotes and angle brackets. The page shows no payment ad
 the visitor's own wallet signs a transaction Jupiter built, after the page has checked it is for
 the mints, amount and wallet that were asked for. If the page ever grows a treasury address or a
 boost box, it inherits the map's threat model in full. `scripts/check.mjs` checks both policies
-after every deploy — the map's must still say `connect-src 'self';` and never mention `jup.ag`.
+after every deploy — the map's `connect-src` must name only this site and Google Analytics, and never mention `jup.ag`.
 
 **Known weakness.** The CSP still needs `script-src 'unsafe-inline'`, because the whole front end
 is deliberately one self-contained file. Moving the script into its own file and dropping

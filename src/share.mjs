@@ -1,5 +1,6 @@
 import { tfetch } from './tfetch.mjs';
 import { altGateways } from './core.mjs';
+import { coinOf, plainArt, smallUrl } from './smallart.mjs';
 /* ==========================================================================
    pumpbubble.fun — share pages and the plumbing behind the card
 
@@ -139,7 +140,7 @@ const MAX_ART = 3_000_000;
 
    Any step may fail and the result is simply no logo, exactly as before. */
 export async function logoDataUri(t, via = null) {
-  const raw = upstreamImg(t);
+  const up = upstreamImg(t), raw = plainArt(up), coin = coinOf(up);
   if (!/^https?:\/\//i.test(raw)) return null;
 
   /* **The map's own image proxy first.** It has usually served this exact
@@ -148,7 +149,10 @@ export async function logoDataUri(t, via = null) {
      money table card: six of ten logos were ipfs.io art that ipfs.io
      answered 429 to the card's direct fetch, while /api/img served every one
      of them in ~0.1s from the cache. */
-  let got = via ? await grabVia(via, raw) : null;
+  /* A coin's own picture, cut to size by pump.fun and already PNG or JPEG: no
+     gateway to wait for and nothing to decode (src/smallart.mjs). */
+  let got = coin ? await grab(smallUrl(coin, 600), 4000) : null;
+  if (!got && via) got = await grabVia(via, raw);
   if (!got) got = await grab(preferReadable(raw));
   for (const alt of (got ? [] : altGateways(raw))) {
     got = await grab(alt, 9000);

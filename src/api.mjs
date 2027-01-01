@@ -55,7 +55,14 @@ async function insiderRecord(ctx, slug) {
   if (ctx.notes && more.length) await ctx.notes.put('person-' + slug, { t: Date.now(), rows: rows.slice(0, 200) }, 3600);
   return { ...p, rows };
 }
-/* every address on the sitemap, for IndexNow */
+/* one dated sentence a data page, for llms.txt and the assistants */
+async function todaysFacts(ctx) {
+  const now = Date.now();
+  const all = await Promise.all(Object.entries(DATA_PAGES).map(([p, P]) =>
+    within(pageData(ctx, p).then(d => { const f = d && P.fact(d, now); return f ? { path: p, text: f.text, as: f.as } : null; }).catch(() => null), 5000, null)));
+  return all.filter(Boolean);
+}
+/* every address on the sitemaps, for IndexNow */
 export async function allPaths(ctx) {
   const [k, i] = await Promise.all([snapshot(ctx, sourceOf('kols-all')).catch(() => null), pageData(ctx, '/insiders').catch(() => null)]);
   return sitePaths([...new Set(((k && k.tokens) || []).map(t => kolSlug(t.sym)).filter(Boolean))], insiderPeople(i && i.rows).map(p => p.slug));
@@ -156,7 +163,9 @@ import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
 import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
 import { calendarData } from './calendar.mjs';
-import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, fedOddsPage, botPage, warsPage, sitemapXml, sitePaths, llmsTxt, slug as kolSlug } from './pages.mjs';
+import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, fedOddsPage, botPage, aiPage, privacyPage, warsPage, sitemapPeople, sitePaths, llmsTxt, setGa, slug as kolSlug } from './pages.mjs';
+import { pageMarkdown } from './markdown.mjs';
+import { mcpRoute } from './mcp.mjs';
 import { DATA as DATA_PAGES, people as insiderPeople, insiderPage, dataPage } from './datapages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
@@ -1379,7 +1388,19 @@ function mapRank(key) {
   return i >= 0 ? { rank: i + 1 } : null;
 }
 
+/* **HEAD is answered like GET, without the body.** Every route here asks for
+   `req.method === 'GET'`, so until 2027-01-01 a HEAD on the sitemap or on any data
+   page said 404: link checkers, previews and some crawlers ask that way first and
+   were told the page did not exist. */
 export async function handle(req, ctx) {
+  if (req.method !== 'HEAD') return route(req, ctx);
+  const r = await route(new Request(req.url, { method: 'GET', headers: req.headers }), ctx);
+  if (r && r.body) r.body.cancel().catch(() => {});
+  return r && new Response(null, { status: r.status, headers: r.headers });
+}
+
+async function route(req, ctx) {
+  setGa(ctx.env.GA_ID);
   setCoingeckoKey(ctx.env.COINGECKO_KEY);
   /* optional: Jupiter's keyed host, a quota of our own (src/jupfeed.mjs) */
   setJupKey(ctx.env.JUP_API_KEY);
@@ -2431,24 +2452,60 @@ export async function handle(req, ctx) {
     /* The boards as server-rendered pages (src/pages.mjs), one page per KOL,
        the sitemap that lists them all, and llms.txt. A crawler that runs no
        JavaScript gets the numbers as text; people get a way to the live map. */
-    if (req.method === 'GET' && (isSeoPath(path) || path === '/sitemap.xml' || path === '/llms.txt')) {
+    if (path === '/mcp') {
+      const limited = rateLimit(req, 'mcp', 240, 60_000);
+      if (limited) return limited;
+      /* a person who opens the address is shown how to use it */
+      if (req.method === 'GET' && /text\/html/.test(req.headers.get('accept') || '')) return Response.redirect(url.origin + '/ai', 302);
+      const read = async id => {
+        if (!isSeoPath(id)) return null;
+        const r = await route(new Request(url.origin + id), ctx);
+        return r && r.status === 200 ? pageMarkdown(await r.text()) : null;
+      };
+      return await mcpRoute(req, {
+        read,
+        people: async () => {
+          const [kols, ins] = await Promise.all([within(snapshot(ctx, sourceOf('kols-all')), 5000, null).catch(() => null), within(pageData(ctx, '/insiders'), 5000, null).catch(() => null)]);
+          return { insiders: insiderPeople(ins && ins.rows), kols: ((kols && kols.tokens) || []).filter(t => t.kol && kolSlug(t.sym)).map(t => ({ name: t.sym, slug: kolSlug(t.sym) })) };
+        },
+        facts: () => todaysFacts(ctx),
+        feed: async id => {
+          const [s, hid] = await Promise.all([snapshot(ctx, sourceOf(id)), hiddenSet(ctx).catch(() => null)]);
+          return { ts: s.ts, tokens: (s.tokens || []).filter(t => !(hid && isHidden(hid, t)) && !offensive(t.sym) && !offensive(t.name)) };
+        },
+      });
+    }
+    /* A data page as Markdown (src/markdown.mjs): its address with .md, or its
+       address asked for as text/markdown, which is how coding agents ask. */
+    const asMd = path.endsWith('.md') ? path.slice(0, -3) : /text\/markdown/.test(req.headers.get('accept') || '') ? path : '';
+    if (req.method === 'GET' && asMd && isSeoPath(asMd)) {
+      const r = await route(new Request(url.origin + asMd), ctx);
+      if (!r || r.status !== 200) return new Response('Not here right now. All pages: ' + url.origin + '/data', { status: r ? r.status : 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      const d = pageMarkdown(await r.text());
+      return new Response(d.text, { headers: { 'content-type': 'text/markdown; charset=utf-8', 'cache-control': 'public, max-age=300', vary: 'accept',
+        link: `<${d.url}>; rel="canonical"`, 'access-control-allow-origin': '*', 'x-content-type-options': 'nosniff' } });
+    }
+    if (req.method === 'GET' && (isSeoPath(path) || path === '/sitemap-people.xml' || path === '/llms.txt')) {
       const now = Date.now();
       const html = (body, status = 200) => new Response(body, { status, headers: {
-        'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff' } });
+        'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', vary: 'accept' } });
       const feed = async id => { try { return ((await snapshot(ctx, sourceOf(id))) || {}).tokens || []; } catch { return []; } };
       const hid = await hiddenSet(ctx).catch(() => null);
       const shown = list => hid ? list.filter(t => !isHidden(hid, t)) : list;
-      if (path === '/sitemap.xml' || path === '/llms.txt') {
-        const ins = () => pageData(ctx, '/insiders').then(d => insiderPeople(d && d.rows)).catch(() => []);
-        if (path === '/llms.txt') {
-          const [kols, ...facts] = await Promise.all([feed('kols-all'), ...Object.entries(DATA_PAGES).map(([p, P]) =>
-            within(pageData(ctx, p).then(d => { const f = d && P.fact(d, now); return f ? { path: p, text: f.text, as: f.as } : null; }).catch(() => null), 5000, null))]);
-          return new Response(llmsTxt({ kols, now, facts: facts.filter(Boolean) }), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=600' } });
-        }
-        const [kols, who] = await Promise.all([feed('kols-all'), ins()]);
-        const slugs = [...new Set(kols.map(t => kolSlug(t.sym)).filter(Boolean))];
-        return new Response(sitemapXml(slugs, now, who.map(p => p.slug)), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' } });
+      if (path === '/llms.txt') {
+        const [kols, facts] = await Promise.all([feed('kols-all'), todaysFacts(ctx)]);
+        return new Response(llmsTxt({ kols, now, facts }), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=600' } });
       }
+      if (path === '/sitemap-people.xml') {
+        const [kols, who] = await Promise.all([feed('kols-all'), pageData(ctx, '/insiders').then(d => insiderPeople(d && d.rows)).catch(() => [])]);
+        /* a KOL with no record yet has an empty page: not one to send anybody to */
+        const slugs = [...new Set(kols.filter(t => t.kol && t.kol.n).map(t => kolSlug(t.sym)).filter(Boolean))];
+        const xml = sitemapPeople({ insiders: who.map(p => ({ slug: p.slug, day: p.rows[0] && p.rows[0].filed })), kols: slugs });
+        /* an empty list is an outage, and saying so keeps the last one */
+        return new Response(xml, { status: who.length || slugs.length ? 200 : 503, headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+      }
+      if (path === '/ai') return html(aiPage(now));
+      if (path === '/privacy') return html(privacyPage(now));
       if (path.startsWith('/kol/')) {
         const all = await feed('kols-all');
         const t = all.find(x => kolSlug(x.sym) === path.slice(5));
@@ -3883,7 +3940,8 @@ export async function handle(req, ctx) {
           if (dueForFlush()) { const p = flushStats(ctx.store); if (ctx.waitUntil) ctx.waitUntil(p); else await p; }
         } catch { /* best effort */ }
       }
-      return json({ ok: true, ads, contact: ctx.env.AD_CONTACT || '', token, fill: await railFill(ctx) });
+      const ga = setGa(ctx.env.GA_ID);
+      return json({ ok: true, ads, contact: ctx.env.AD_CONTACT || '', token, fill: await railFill(ctx), ...(ga ? { ga } : {}) });
     }
 
     /* ------------------------------------------------------- /api/health */

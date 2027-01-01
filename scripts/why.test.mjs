@@ -5,7 +5,7 @@ import * as W from '../src/why.mjs';
 import * as C from '../public/js/whycalc.mjs';
 import { EVENTS } from '../src/whyevents.mjs';
 import * as AUTO from '../src/whyauto.mjs';
-import { whyPage, WHY, isSeoPath, sitemapXml } from '../src/pages.mjs';
+import { whyPage, WHY, isSeoPath, sitemapFile } from '../src/pages.mjs';
 
 let pass = 0, fail = 0;
 const ok = (c, name, got) => { if (c) pass++; else { fail++; console.log('FAIL', name, got === undefined ? '' : JSON.stringify(got)); } };
@@ -141,6 +141,6 @@ ok(!/[<>]/.test(W.cleanEvent({ d: '2026-02-03', t: '<img src=x>', u: 'https://a.
 /* ---- the pages a search engine reads ---- */
 for (const s of Object.keys(WHY)) { const h = whyPage(p, s, now); ok(h && h.includes('<h1') && !/undefined|NaN|null%/.test(h) && isSeoPath('/why/' + s), '/why/' + s); }
 ok(whyPage(p, 'nope') === null && !isSeoPath('/why/nope') && !isSeoPath('/why/constructor'), 'no other page exists');
-ok((sitemapXml([], now).match(/\/why\//g) || []).length === Object.keys(WHY).length, 'all in the sitemap, once');
+ok((sitemapFile().match(/\/why\//g) || []).length === Object.keys(WHY).length, 'all in the sitemap, once');
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

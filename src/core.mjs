@@ -13,6 +13,7 @@ import { fetchActivity } from './activity.mjs';
 import { pumpFetch, pumpPaused, pumpStatus } from './pumpgate.mjs';
 import { jupRows, jupByMint, jupSolPrice, jupStatus } from './jupfeed.mjs';
 import { PUMP_SEED } from './pumpseed.mjs';
+import { noteCoin } from './smallart.mjs';
 export { pumpStatus, jupStatus };
 
 export const PUMP = 'https://frontend-api-v3.pump.fun';
@@ -1027,8 +1028,8 @@ export async function buildSnapshot({ source, hist, secret, store } = {}) {
   if (secret) {
     await Promise.all(tokens.map(async t => {
       if (!t.rawImg) return;
-      t.img = '/api/img?u=' + encodeURIComponent(t.rawImg) +
-              '&s=' + await signUrl(t.rawImg, secret);
+      const u = noteCoin(t.rawImg, t.mint);
+      t.img = '/api/img?u=' + encodeURIComponent(u) + '&s=' + await signUrl(u, secret);
     }));
   }
   const sampleArt = tokens.find(t => t.rawImg)?.rawImg || '';

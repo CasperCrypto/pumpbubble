@@ -6,7 +6,7 @@
    strangers wrote is escaped; a page with no data says so; no Bitcoin short is
    called a bet on a fall when half of it is a hedge. */
 import { DATA, people, personSlug, trade, what, insiderPage, dataPage } from '../src/datapages.mjs';
-import { PAGES, isSeoPath, sitemapXml, sitePaths, llmsTxt, WHY } from '../src/pages.mjs';
+import { PAGES, isSeoPath, sitemapFile, sitemapPeople, sitePaths, llmsTxt, WHY } from '../src/pages.mjs';
 import { buildFactSvg } from '../src/factcard.mjs';
 import { indexNowTick, INDEXNOW_KEY, daily } from '../src/indexnow.mjs';
 import { readFileSync } from 'node:fs';
@@ -55,8 +55,8 @@ ok('a person’s page says whose trades they are', one.includes('These are the t
 is('slugs', [personSlug('Robert F. Kennedy Jr.'), personSlug('<img>'), personSlug('')], ['robert-f-kennedy-jr', 'img', '']);
 ok('routes', ['/data', '/insiders', '/insider/nancy-pelosi', '/price-predictions'].every(isSeoPath) && !isSeoPath('/insider/<x>') && !isSeoPath('/insider/'));
 ok('the hub links every page', PAGES.every(p => dataPage(NOW).includes(`href="${p.path}"`) && p.say && p.grp));
-const sm = sitemapXml(['cupsey'], NOW, ['nancy-pelosi']);
-ok('the sitemap has them all, dated by the day', sitePaths(['cupsey'], ['nancy-pelosi']).every(p => sm.includes(`<loc>https://pumpbubble.fun${p}</loc>`)) && sm.includes('<lastmod>2027-01-01</lastmod>'));
+const sm = sitemapFile() + sitemapPeople({ insiders: [{ slug: 'nancy-pelosi', day: '2026-11-06' }], kols: ['cupsey'] });
+ok('the two sitemaps have them all', sitePaths(['cupsey'], ['nancy-pelosi']).every(p => sm.includes(`<loc>https://pumpbubble.fun${p}</loc>`)) && sm.includes('<lastmod>2026-11-06</lastmod>'));
 ok('llms.txt carries the numbers with their date and address', llmsTxt({ now: NOW, facts: [{ path: '/insiders', text: 'X sold', as: 'filed on 1 January 2027' }] }).includes('- X sold (filed on 1 January 2027, https://pumpbubble.fun/insiders)'));
 const robots = readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8');
 ok('crawlers may fetch the share pictures and nothing else of the API', robots.split('Allow: /api/card').length === 3 && robots.split('Disallow: /api/').length === 3);

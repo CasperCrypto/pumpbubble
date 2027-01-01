@@ -7,16 +7,19 @@
 # headers keep the damage from turning into stolen payments.
 
 /*
-  Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com/gtag/js https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
   Permissions-Policy: geolocation=(), microphone=(), camera=(), payment=()
   Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
 
-# `connect-src 'self'` is the load-bearing one: injected script could not phone
-# home even if it ran. `img-src 'self'` blocks pixel-beacon exfiltration — every
-# token image is same-origin because it goes through /api/img.
+# `connect-src` is the load-bearing one: injected script could not phone home
+# even if it ran, save to Google Analytics (public/ga.js, off without GA_ID);
+# Cloudflare's own visit counter reports to /cdn-cgi on this host.
+# `img-src 'self'` blocks pixel-beacon exfiltration — every token image is
+# same-origin because it goes through /api/img.
 #
 # `script-src` still needs 'unsafe-inline' because the whole front end is one
 # self-contained file by design (CLAUDE.md → Conventions). Moving the script to
