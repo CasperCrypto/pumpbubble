@@ -21,7 +21,7 @@
      for the first pass so nobody sees English flash into Chinese. -->
 <script>
 (function(){var L='en';try{var q=new URLSearchParams(location.search).get('lang');if(q==='zh'||q==='en'){localStorage.setItem('pb.lang',q);L=q}else{var s=localStorage.getItem('pb.lang');if(s==='zh'||s==='en')L=s;else if(/^zh/i.test((navigator.languages&&navigator.languages[0])||navigator.language||''))L='zh'}}catch(e){}
-if(location.protocol==='http:'&&/(^|\.)pumpbubble\.fun$/.test(location.hostname))location.replace('https://pumpbubble.fun'+location.pathname+location.search+location.hash);
+if(/(^|\.)pumpbubble\.fun$/.test(location.hostname)&&(location.protocol==='http:'||location.hostname==='www.pumpbubble.fun'))location.replace('https://pumpbubble.fun'+location.pathname+location.search+location.hash);
 if(/[?&]lang=zh\b/.test(location.search)){var c=document.querySelector('link[rel=canonical]');if(c)c.href='https://pumpbubble.fun/?lang=zh'}
 window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.classList.add('i18n-wait');setTimeout(function(){h.classList.remove('i18n-wait')},2500);
 ['/js/zh.js','/js/i18n.js'].forEach(function(u){var a=document.createElement('script');a.src=u;a.async=false;document.head.appendChild(a)})}})();
