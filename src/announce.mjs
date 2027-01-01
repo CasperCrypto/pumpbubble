@@ -113,7 +113,7 @@ export function cleanMessage(raw, { to = 'people' } = {}) {
     if (out.length) buttons.push(out);
   }
   const all = html + ' ' + buttons.flat().map(b => b.text + ' ' + b.url).join(' ');
-  if (!groups && /\{(sym|address)\}/.test(all)) return { error: '{sym} and {address} only work in a message to groups: a person on the DM list has no coin of their own.' };
+  if (!groups && /\{(sym|address)\}/.test(all)) return { error: '{sym} and {address} only work in a message to groups: a person on the DM list has no coin of their own. Press the ready message again for its version for people, or take them out.' };
 
   const max = media ? CAPTION_MAX : TEXT_MAX;
   const long = groups ? plain(fill({ html, buttons: [] }, { sym: '$' + 'W'.repeat(12), address: 'x' }).html).length : plain(html).length;

@@ -385,6 +385,7 @@ async function shrink(f){
   const k=Math.min(1,2560/big),c=el('canvas');c.width=Math.round(p.width*k);c.height=Math.round(p.height*k);const g=c.getContext('2d');g.fillStyle='#0b0f15';g.fillRect(0,0,c.width,c.height);g.drawImage(p,0,0,c.width,c.height);
   return new Promise(ok=>c.toBlob(ok,'image/jpeg',.9))}
 let UP=false;                                          // a picture on its way up: nothing is sent without it
+let LOST='';                                           // what the line says about a coin in a message to people
 async function attach(file){
   const say0=$('cFileBtn').textContent;UP=true;$('cFileBtn').disabled=true;$('cFileBtn').textContent='Uploading…';hint('');sync();
   try{
@@ -448,7 +449,16 @@ $('cListBtn').onclick=()=>{const h=$('cList').hidden=!$('cList').hidden;$('cList
 $('cFind').oninput=groups;
 $('cRows').onchange=e=>{const v=e.target.value;if(!v)return;e.target.checked?SEL.add(v):SEL.delete(v);const y=$('cRows').scrollTop;groups();$('cRows').scrollTop=y};
 function setTo(t){TO=t==='people'?'people':'groups';document.querySelectorAll('.cmp [data-to]').forEach(x=>x.setAttribute('aria-selected',x.dataset.to===TO));
-  $('cGroups').hidden=TO!=='groups';$('cPeople').hidden=TO!=='people';$('cPinL').hidden=$('cSyms').hidden=TO!=='groups';drawReady();sync()}
+  $('cGroups').hidden=TO!=='groups';$('cPeople').hidden=TO!=='people';$('cPinL').hidden=$('cSyms').hidden=TO!=='groups';drawReady();follow();sync()}
+/* A ready message left as it came turns into the other audience's own: the groups' names their coin, and a person has none.
+   Words he changed stay his, and sync says what to take out. */
+const asRead=h=>{const d=el('div');d.append(toNodes(h));return toHtml(d)};
+function follow(){const h=words(),from=TO==='people'?'groups':'people';if(!h)return;
+  const t=READY.find(t=>t[from]&&t[TO]&&asRead(t[from].html)===h&&JSON.stringify(t[from].buttons)===JSON.stringify(rows()));
+  if(t){load(t[TO]);FILLED=words()}}
+/* what only a group can read, in words he can act on */
+function coinOnly(m){if(TO!=='people')return '';const has=s=>/\{(sym|address)\}/.test(s),b=m.buttons.flat().find(b=>has(b.text+b.url));
+  return has(m.html)?'People on the DM list have no coin: take {sym} out of the text, or press a ready message again.':b?'People on the DM list have no coin: remove the button “'+b.text+'”, or press a ready message again.':''}
 document.querySelectorAll('.cmp [data-to]').forEach(x=>x.onclick=()=>setTo(x.dataset.to));
 
 /* -------------------------------------------------------------- ready messages */
@@ -484,9 +494,10 @@ function sync(){
   $('cTime').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
   const max=MD?CAP_MAX:TEXT_MAX,n=plainLen(m.html.split('{sym}').join(TO==='groups'?'$WWWWWWWWWWWW':'{sym}'))+(foot?FOOT.setup.length+(m.html?2:0):0);
   $('cCount').textContent=n.toLocaleString()+' of '+max.toLocaleString()+(MD?' with a picture':'');$('cCount').className=n>max?'bad':'';
+  const lost=coinOnly(m);if(lost)hint(lost,true);else if(LOST)hint('');LOST=lost;
   const k=TO==='groups'?chosen().length:SEGN;
   $('cSend').textContent=TO==='groups'?'Send to '+k+(k===1?' group':' groups'):'Send to '+(k||0).toLocaleString()+(k===1?' person':' people');
-  $('cSend').disabled=!k||UP||(JOB&&JOB.status==='sending');$('dmTest').disabled=UP;
+  $('cSend').disabled=!k||UP||!!lost||(JOB&&JOB.status==='sending');$('dmTest').disabled=UP;
   try{localStorage.setItem('pb_cmp',JSON.stringify({to:TO,...m,media:MD?{id:MD.id,kind:MD.kind}:null,bt:BT}))}catch(_){}
 }
 ['cAbove','cSilent','cPrev','cPin'].forEach(i=>$(i).onchange=sync);
@@ -544,7 +555,7 @@ function use(m){MD=m.media&&(m.media.mid||m.media.id)?{id:m.media.mid||m.media.i
 
 /* the draft of last time, once somebody has signed in */
 function start(){let d=null;try{d=JSON.parse(localStorage.getItem('pb_cmp')||'null')}catch(_){}
-  setTo(d&&d.to||'groups');if(d)use(d);else{drawPic();drawBtns()}UN=[{h:ED.innerHTML,c:null}];UI=0;marks()}
+  setTo(d&&d.to||'groups');if(d){use(d);follow()}else{drawPic();drawBtns()}UN=[{h:ED.innerHTML,c:null}];UI=0;marks()}
 const show=()=>{showTab('dm');$('cmp').scrollIntoView({block:'start'})};
 return {start,groups,status,sync,html:words,
   toGroups:list=>{SEL=new Set(list.map(String));picked=true;setTo('groups');groups();show()},

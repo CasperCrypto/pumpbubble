@@ -2882,6 +2882,8 @@ and posts it, `Audience` (audience.mjs) keeps the queue, the pictures and the la
   coin" and loses a button that needs an address. Ready texts take prices from `TIERS` / `AD_TIERS`.
   A ready text may bring a picture of ours (`pic`, a file in `public/`); it leaves with the text, his own stays, and nothing can be
   sent while one is uploading. New Year's (`/news-2027.jpg`) goes at the end of January 2027.
+  An untouched ready text turns into the other audience's own when he switches (`follow()`): it kept the groups' `{sym}`, and his New
+  Year message to the DM list was refused (2027-01-01). In words of his own the line under the text says what to take out.
 - **The groups' way out is the same switch as Tap wars & offers** (`g.news === false`, now "News, Tap wars & offers"), named in the
   last line of every post, which the operator cannot remove. In a group that never ran /setup it is `/stop` (`mute` on the
   AudienceDO's `g:` record); a confirmed /stop in a set-up group mutes it too, until /setup runs again.
