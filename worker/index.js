@@ -67,7 +67,7 @@ export class GroupGuard {
   }
   async schedule() {
     const due = this.g.nextDue();
-    if (due) await this.state.storage.setAlarm(due + 1000);
+    if (due) await this.state.storage.setAlarm(Math.max(due, Date.now()) + 1000);
   }
   async fetch(req) {
     await this.load();
@@ -80,9 +80,10 @@ export class GroupGuard {
   }
   async alarm() {
     await this.load();
-    const list = this.g.expired(Date.now());
+    /* one or the other a run: each person is a request or two, of fifty */
+    const list = this.g.expired(Date.now()), free = list.length ? [] : this.g.freed();
     await this.state.storage.put('g', this.g.toJSON());
-    if (list.length && this.g.chatId && this.env.TG_BOT_TOKEN) await guardExpire(this.env, this.g.chatId, list);
+    if ((list.length || free.length) && this.g.chatId && this.env.TG_BOT_TOKEN) await guardExpire(this.env, this.g.chatId, list, free);
     await this.schedule();
   }
 }

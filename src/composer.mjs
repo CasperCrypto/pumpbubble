@@ -28,6 +28,7 @@
 import { TIERS, AD_TIERS } from './boosts.mjs';
 import { CROWN_TAPS, CROWN_PEOPLE, MIN_MEMBERS } from './taps.mjs';
 import { TEXT_MAX, CAPTION_MAX, BTN_MAX, FOOT } from './announce.mjs';
+import { CAP_URL, CAP_TEXT, CAP_ON } from './captcha.mjs';
 
 const BOT = 'https://t.me/pumpbubblebot', SITE = 'https://pumpbubble.fun';
 const b = (text, url, style) => [{ text, url, ...(style ? { style } : {}) }];
@@ -59,6 +60,8 @@ export const READY = [
   { name: 'Map ad',
     people: { html: `📣 <b>Your coin at the top of the map</b>\n\nA map ad shows it to every visitor of pumpbubble.fun for ${AD_TIERS.rail.hours} hours. $${AD_TIERS.rail.usd}, paid in SOL, set up inside the bot.`, buttons: [b('📣 Get a map ad', BOT + '?start=ads', 'primary')] },
     groups: { html: `📣 <b>Put {sym} at the top of the map</b>\n\nA map ad shows it to every visitor of pumpbubble.fun for ${AD_TIERS.rail.hours} hours. $${AD_TIERS.rail.usd}, paid in SOL, set up inside the bot.`, buttons: [b('📣 Get a map ad', BOT + '?start=ads', 'primary')] } },
+  { name: '🛡 Captcha', pick: 'nocap',
+    groups: { html: CAP_TEXT, buttons: [b(CAP_ON.text, CAP_URL, 'success')] } },
   { name: 'Finish setup', pick: 'none',
     groups: { html: '🫧 <b>One step left</b>\n\nThis bot is in your group but it is not watching a coin yet. An admin can paste your coin’s contract address here, and every buy will post in this chat. It is free.', buttons: [b('See what it does', SITE + '/bot', 'primary')] } },
 ];
@@ -66,7 +69,7 @@ const LINKS = [
   ['Own link', '', ''], ['Open the map', '🫧 Open the map', SITE], ['Tap wars', '👆 Tap wars', SITE + '/?source=taps'], ['Buy wars ranking', '⚔️ Full ranking', SITE + '/wars'],
   ['Boost', '⚡ Boost a coin', BOT + '?start=boost'], ['Map ad', '📣 Get a map ad', BOT + '?start=ads'],
   ['Tap for their coin (groups)', '👆 Tap for {sym}', SITE + '/?source=taps&pin={address}'], ['Boost their coin (groups)', '⚡ Make {sym} gold', BOT + '?start=boost_{address}'],
-  ['Add the bot to a group', '➕ Add to your group', BOT + '?startgroup=setup'], ['Our Telegram', '💬 Join us', 'https://t.me/pumpbubble'], ['Our X', '𝕏 Follow us', 'https://x.com/pumpbubblefun'],
+  ['Turn on the captcha (groups)', CAP_ON.text, CAP_URL], ['Add the bot to a group', '➕ Add to your group', BOT + '?startgroup=setup'], ['Our Telegram', '💬 Join us', 'https://t.me/pumpbubble'], ['Our X', '𝕏 Follow us', 'https://x.com/pumpbubblefun'],
 ];
 /* pictures the site already draws, as they are right now */
 const LIVE = [['Trending now', 'kind=bubbles&source=trending&tf=h24'], ['Top movers', 'kind=board&source=pumpfun&tf=h24'], ['Buy wars', 'kind=wars'], ['Top traders this week', 'kind=table&source=traders-weekly&tf=d7'], ['Paid KOLs', 'kind=table&source=kols-all&tf=h24']];
@@ -141,7 +144,7 @@ export const COMPOSER_HTML = `
     <h2>Write a message</h2>
     <div class="to" role="tablist"><button type="button" data-to="groups" role="tab">To groups</button><button type="button" data-to="people" role="tab">To the DM list</button></div>
     <div id="cGroups">
-      <div class="chips"><button type="button" data-set="run"></button><button type="button" data-set="none"></button><button type="button" id="cListBtn" aria-expanded="false">Choose groups</button></div>
+      <div class="chips"><button type="button" data-set="run"></button><button type="button" data-set="none"></button><button type="button" data-set="nocap"></button><button type="button" id="cListBtn" aria-expanded="false">Choose groups</button></div>
       <div id="cList" hidden><input id="cFind" placeholder="find a group or a coin" autocomplete="off" style="width:100%;margin-top:8px"><div class="gl" id="cRows"></div></div>
       <div class="dim" id="cGsum" style="margin-top:8px">reading the groups…</div>
     </div>
@@ -431,10 +434,12 @@ $('cAdd').onchange=()=>{const l=LINKS[$('cAdd').value];$('cAdd').value='';if(!l)
 /* ------------------------------------------------------------- who gets it */
 const can=g=>g.status!=='removed'&&g.status!=='paused'&&g.news!==false;
 const runs=()=>GR.groups.filter(g=>g.status==='tracking'),idle=()=>GR.groups.filter(g=>g.status==='not set up');
+/* running without a captcha, and nobody there has said no to it */
+const nocap=()=>runs().filter(g=>g.captcha==='off'||g.captcha==='waits'),SETS={run:runs,none:idle,nocap};
 const chosen=()=>GR.groups.filter(g=>SEL.has(String(g.id))&&can(g));
 function groups(){
   if(!picked&&GR.groups.length){picked=true;runs().filter(can).forEach(g=>SEL.add(String(g.id)))}
-  for(const [k,l,list] of [['run','Running alerts',runs()],['none','Not set up yet',idle()]]){const x=document.querySelector('[data-set='+k+']'),on=list.filter(can);
+  for(const [k,l,list] of [['run','Running alerts',runs()],['none','Not set up yet',idle()],['nocap','No captcha',nocap()]]){const x=document.querySelector('[data-set='+k+']'),on=list.filter(can);
     x.textContent=l+' ('+on.length+')';x.disabled=!on.length;x.setAttribute('aria-pressed',on.length>0&&on.every(g=>SEL.has(String(g.id))))}
   const f=$('cFind').value.trim().toLowerCase().replace(/^[@$]/,'');
   $('cRows').innerHTML=GR.groups.filter(g=>g.status!=='removed'&&(!f||[g.title,g.username,g.token&&g.token.sym].some(v=>String(v||'').toLowerCase().includes(f)))).map(g=>
@@ -444,7 +449,7 @@ function groups(){
   $('cGsum').innerHTML='<b class="'+(c.length?'up':'dn')+'">'+c.length+(c.length===1?' group':' groups')+' chosen</b>'+(known.length?' · '+known.reduce((n,g)=>n+g.members,0).toLocaleString()+' members'+(known.length<c.length?' in the '+known.length+' counted so far':''):'')+(off?' · '+off+' turned our posts off and '+(off===1?'is':'are')+' left out':'');
   sync();
 }
-document.querySelectorAll('.cmp [data-set]').forEach(x=>x.onclick=()=>{const list=(x.dataset.set==='run'?runs():idle()).filter(can),on=list.every(g=>SEL.has(String(g.id)));list.forEach(g=>on?SEL.delete(String(g.id)):SEL.add(String(g.id)));groups()});
+document.querySelectorAll('.cmp [data-set]').forEach(x=>x.onclick=()=>{const list=SETS[x.dataset.set]().filter(can),on=list.every(g=>SEL.has(String(g.id)));list.forEach(g=>on?SEL.delete(String(g.id)):SEL.add(String(g.id)));groups()});
 $('cListBtn').onclick=()=>{const h=$('cList').hidden=!$('cList').hidden;$('cListBtn').setAttribute('aria-expanded',!h)};
 $('cFind').oninput=groups;
 $('cRows').onchange=e=>{const v=e.target.value;if(!v)return;e.target.checked?SEL.add(v):SEL.delete(v);const y=$('cRows').scrollTop;groups();$('cRows').scrollTop=y};
@@ -469,12 +474,13 @@ async function ready(p){hint('Adding the picture…');UP=true;sync();
   try{const q=await fetch(p);if(!q.ok)throw new Error('the picture did not load, try again');const b=await q.blob();await attach(new File([b],p.slice(1),{type:b.type}));if(MD)MD.own=p}
   catch(e){hint('Not added: '+e.message,true)}finally{UP=false;sync()}}
 function load(m){ED.replaceChildren(toNodes(m.html||''));BT=[];(m.buttons||[]).forEach(row=>row.forEach((b,i)=>BT.push({text:b.text||'',url:b.url||'',style:b.style||'',beside:i>0})));tidyBox();snap();drawBtns();sync()}
-$('cReady').onclick=e=>{const x=e.target.closest('[data-r]');if(!x)return;const t=READY[x.dataset.r],m=t?t[TO]:{html:'',buttons:[]},now=words();
+$('cReady').onclick=e=>{const x=e.target.closest('[data-r]');if(x)take(READY[x.dataset.r])};
+function take(t){const m=t?t[TO]:{html:'',buttons:[]},now=words();
   if(now&&now!==FILLED&&!confirm('Replace what is written?'))return;
   load(m);FILLED=words();
   const p=t&&t.pic||'';if(!t||(MD&&MD.own&&MD.own!==p)){MD=null;drawPic();sync()}      // a ready message's picture goes with it, his own stays
   if(p&&!MD)ready(p);
-  if(t&&t.pick==='none'&&idle().filter(can).length){SEL=new Set(idle().filter(can).map(g=>String(g.id)));groups()}};
+  const who=t&&t.pick?SETS[t.pick]().filter(can):[];if(who.length){SEL=new Set(who.map(g=>String(g.id)));picked=true;groups()}}
 
 /* ------------------------------------------------- the preview, the count, the draft */
 const msg=()=>({html:words(),buttons:rows(),media:MD?{id:MD.id}:null,above:$('cAbove').checked,silent:$('cSilent').checked,preview:$('cPrev').checked,pin:$('cPin').checked});
@@ -560,6 +566,7 @@ const show=()=>{showTab('dm');$('cmp').scrollIntoView({block:'start'})};
 return {start,groups,status,sync,html:words,
   toGroups:list=>{SEL=new Set(list.map(String));picked=true;setTo('groups');groups();show()},
   toPeople:()=>{setTo('people');show()},
+  offer:name=>{setTo('groups');take(READY.find(t=>t.name===name));show()},
   testTo:v=>{$('dmTestId').value=v;oStore('pb_dm_test',v);show();$('dmTestId').scrollIntoView({block:'center'})}};
 })();
 `;

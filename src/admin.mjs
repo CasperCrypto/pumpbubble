@@ -357,6 +357,7 @@ ${COMPOSER_CSS}</style></head><body>
       <div class="dim" id="gMinSay" style="font-size:12px;margin-top:6px"></div>
       <div id="gBlocks"></div>
     </div>
+    <div class="stat" id="gCap" style="margin-bottom:10px" hidden></div>
     <div class="row" style="margin-top:0">
       <button id="gRefresh">Refresh</button>
       <select id="gStatus"><option value="">every group</option><option value="tracking">tracking</option><option value="paused">paused</option><option value="small">small groups</option><option value="not set up">not set up</option><option value="removed">removed</option></select>
@@ -508,8 +509,17 @@ function limRender(){
   const b=GL.groups.map(x=>['group',x.id,x.title||'group '+x.id,x.at]).concat(GL.users.map(x=>['person',x.id,x.user?'@'+x.user:x.name||'id '+x.id,x.at]));
   $('gBlocks').innerHTML=b.length?'<div class="sub" style="margin-top:9px">Blocked</div>'+b.map(x=>'<div class="row" style="margin-top:4px"><span>'+esc(x[2])+' <span class="dim">'+x[0]+' · '+esc(ago(x[3]))+'</span></span><button class="mini" data-gunblock="'+esc(x[1])+'">Unblock</button></div>').join(''):'';
 }
+/* the captcha is how a group's new members reach the DM list: who has it, and who could be asked */
+function capRender(){
+  const run=GR.groups.filter(x=>x.status==='tracking'),c=s=>run.filter(x=>s.includes(x.captcha)),on=c(['private','in group']),ask=c(['off','waits']),say=(n,w)=>n?n+w:'';
+  $('gCap').hidden=!run.length;
+  const rest=[say(c(['in group']).length,' check inside the group, which adds nobody to your list'),say(c(['other']).length,' use another bot for it'),say(c(['no']).length,' turned it off')].filter(Boolean).join(' · ');
+  $('gCap').innerHTML='<div class="row" style="margin-top:0"><b style="font-size:14px">Captcha: on in '+on.length+' of '+run.length+' groups</b>'+(ask.length?'<button class="go" id="gCapGo">Offer it to the other '+ask.length+'</button>':'')+'</div>'
+    +'<div class="dim" style="font-size:12px;margin-top:6px">New groups get it by themselves. '+(ask.length?'The others can turn it on with one tap: the button opens the message, and you send it.':'')+(rest?'<br>'+rest+'.':'')+'</div>';
+  if($('gCapGo'))$('gCapGo').onclick=()=>cmp.offer('🛡 Captcha');
+}
 function grpRender(){
-  limRender();
+  limRender();capRender();
   const g=GR.groups,n=s=>g.filter(x=>x.status===s).length,rows=grpRows();
   const members=g.filter(x=>x.status!=='removed').reduce((t,x)=>t+(x.members||0),0);
   const brought=g.reduce((t,x)=>t+(x.brought||0),0);
@@ -526,7 +536,7 @@ function grpRender(){
       :x.status==='paused'?'<span class="pill">paused</span><div class="sub">'+(x.off==='small'?'too small':'by you')+(x.offAt?' · '+esc(ago(x.offAt)):'')+'</div>'
       :x.status==='not set up'?'<span class="pill gold">not set up</span>':'<span class="pill">removed</span>'+(x.leftAt?'<div class="sub">'+esc(when(x.leftAt))+'</div>':'');
     const tok=x.token?'$'+esc(x.token.sym||'?')+'<div class="sub">'+esc(x.token.chain)+(x.reads>=.005?' · '+Math.round(x.reads*100)+'% of reading':'')+'</div>':'<span class="dim">—</span>';
-    const cap=x.captcha==='private'?'<span class="up">private chat</span>':x.captcha==='in group'?'<span style="color:var(--gold)">in group</span><div class="sub">brings nobody</div>':'<span class="dim">off</span>';
+    const cap=x.captcha==='private'?'<span class="up">private chat</span>':x.captcha==='in group'?'<span style="color:var(--gold)">in group</span><div class="sub">brings nobody</div>':'<span class="dim">'+(x.captcha==='other'?'another bot</span><div class="sub">'+(/^\\w{4,32}$/.test(x.aside)?'@'+esc(x.aside):'')+'</div>':x.captcha==='waits'?'waits for rights</span>':x.captcha==='no'?'turned off</span>':'off</span>');
     return '<tr><td>'+name+'</td><td>'+st+'</td><td>'+tok+'</td><td>'+(x.members!=null?x.members.toLocaleString():'<span class="dim">—</span>')+'</td><td>'+cap+(x.welcome?'<div class="sub">welcome on</div>':'')+'</td>'
       +'<td>'+(x.brought?'<b>'+x.brought.toLocaleString()+'</b> <button data-segvia="'+esc(x.id)+'" style="padding:1px 6px;font-size:10px">DM them</button>':'<span class="dim">0</span>')+'</td>'
       +'<td>'+whenCell(first(x.addedAt,x.setupAt))+'</td><td>'+byCell(x.by)+'</td></tr>'}).join('')

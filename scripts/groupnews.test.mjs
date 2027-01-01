@@ -109,9 +109,14 @@ console.log('\n  the sender');
   is('each group once; not the one that said no, nor one set up today', [log.length, new Set(log.map(x => x.chat)).size, log.some(x => [-101, -102].includes(x.chat))], [18, 18, false]);
   is('Base and the rest too, in the topic they chose', [log.some(x => x.chat === -103), log.find(x => x.chat === -104).thread], [true, 9]);
   is('in words: never their own GIF', [...new Set(log.map(x => x.method))], ['sendMessage']);
+  ok('a group with no captcha hears about that first, with the button that turns it on', /captcha/.test(log[0].text) && log[0].kb.inline_keyboard[0][0].callback_data === 'cfg:gset:1');
+  { const c = store(3, { 1: { guard: { captcha: true } }, 2: { guard: { captcha: false } } }, { [POSTS_KEY]: { on: true, homeAt: NOW, seen: NOW } }); log.length = 0; await go(c, a);
+    is('not one that has it, nor one whose admin turned it off', log.map(x => [x.chat, /captcha/.test(x.text)]).sort(), [[-100, true], [-101, false], [-102, false]]); }
   const day = async i => { log.length = 0; for (let k = 0; k < 3; k++) await go(s, a, NOW + i * D); return log.length; };
   is('the next two evenings nobody but the group two days old by then, then the next kind', [await day(1), await day(2), await day(REMIND_DAYS)], [0, 1, 18]);
-  ok('…which is a boost', /gold on the map/.test(log[0].text) && log[0].kb.inline_keyboard[0][0].url.includes('start=boost_'));
+  ok('…which is Tap wars', /Tap wars round/.test(log[0].text));
+  is('and after that', await day(2 * REMIND_DAYS), 19);
+  ok('…a boost', /gold on the map/.test(log[0].text) && log[0].kb.inline_keyboard[0][0].url.includes('start=boost_'));
 }
 {
   const ranked = { on: true, day: '2026-12-23', groups: 2, queue: [], rows: [{ mint: M(1), rank: 1 }, { mint: M(2), rank: 2 }] };
@@ -134,8 +139,8 @@ console.log('\n  the sender');
 }
 {
   log.length = 0; const p = await quiet(() => postsPreview(env, store(3), fake(ST()), 555));
-  is('the preview is every kind, to one chat', [p.sent, [...new Set(log.map(x => x.chat))]], [4, [555]]);
-  ok('…and the example says it is one', /Example, with made-up numbers/.test(log[3].text) && log[3].text.includes('\n'));
+  is('the preview is every kind, to one chat', [p.sent, [...new Set(log.map(x => x.chat))]], [5, [555]]);
+  ok('…and the example says it is one', /Example, with made-up numbers/.test(log[4].text) && log[4].text.includes('\n'));
 }
 {
   const arena = memoryArena(); await arena('add', { tok: { mint: M(1), sym: 'C1' }, ip: 'a' });

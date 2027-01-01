@@ -392,7 +392,7 @@ export function botPage(now = Date.now()) {
     ['📣 when a top KOL buys', 'The same for the week\'s best callers, ranked by how often their calls reach 2×.'],
     ['⚔️ Buy wars, every day', 'Your community against every other one on the bot, ranked by how many wallets bought. Your place, the gap to the next one and a picture to share, once a day.'],
     ['Whale buys that land', 'Big buys get a whale headline, your second GIF, and Telegram\'s full-screen animated reaction for everyone in the chat.'],
-    ['Captcha, welcome, clean joins', 'New members are muted until they tap the right emoji; raids bounce. Welcome message and join-line cleanup included — no second bot needed.'],
+    ['Captcha, welcome, clean joins', 'On from the start: new members verify before they can write, and nobody gets removed. It stays off where Rose or Safeguard already does this. Welcome message and join-line cleanup included.'],
     ['Solana, Base, Ethereum, Robinhood Chain', 'pump.fun coins on the curve and after graduation, and tokens on Base, Ethereum and Robinhood Chain.'],
   ];
   const mock = `<div class="tg"><div class="tgh">Example alert</div><div class="tgm"><b>🟢 $EXAMPLE Buy!</b><br>🟢🟢🟢🟢🟢🟢🟢🟢<br><br>💵 2.50 SOL ($412)<br>🪙 1,234,567 EXAMPLE<br>👤 7xKX…a91f | Txn<br>🧠 <b>SMART BUY</b> — #3 on pump.fun this week by profit banked<br>📊 MCap $1.24M<br><br><span class="tgb">Chart</span><span class="tgb">Bubble</span><span class="tgb">Buy</span><span class="tgb">Boost</span></div></div>`;

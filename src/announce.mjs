@@ -12,6 +12,9 @@
    - A group's post can say {sym} and link to {address}: each group reads its
      own coin. A group with no coin reads "your coin", and a button that needs
      an address is left out there.
+   - A button whose link is `captcha:on` is not a link: an admin's tap turns the
+     group's captcha on (src/captcha.mjs). A group with no coin has no settings
+     to turn on, so it is left out there.
    - The last line of every group post says how its admins turn these off, and
      the ones who did are not sent anything. The DM list has its Unsubscribe
      button for the same reason.
@@ -23,6 +26,7 @@
 
 import { tg, dmResult, sendMsg, fileOf, refusal, getGroup, putGroup, moveGroup, removeGroup, K, tgEsc, NO_MEDIA, NO_TOPIC, LEFT_GROUP } from './tgbot.mjs';
 import { said } from './groupnews.mjs';
+import { CAP_URL, CAP_ON } from './captcha.mjs';
 
 export const TEXT_MAX = 4096;         // Telegram counts after the tags are read
 export const CAPTION_MAX = 1024;      // the words under a picture
@@ -104,7 +108,8 @@ export function cleanMessage(raw, { to = 'people' } = {}) {
       const text = String((b && b.text) || '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, 60), typed = String((b && b.url) || '').trim();
       if (!text && !typed) continue;
       if (!text) return { error: 'A button has a link and no words on it.' };
-      const url = cleanUrl(typed);
+      if (typed === CAP_URL && !groups) return { error: `The button “${text}” turns a group's captcha on, so it only works in a message to groups.` };
+      const url = typed === CAP_URL ? typed : cleanUrl(typed);
       if (!url) return { error: `The button “${text}” needs a full link, like https://pumpbubble.fun` };
       if (++n > BTN_MAX) return { error: `At most ${BTN_MAX} buttons.` };
       if (out.length >= 3) return { error: 'At most three buttons side by side.' };
@@ -128,7 +133,7 @@ export function fill(m, coin) {
   const words = s => String(s).split('{sym}').join(S);
   let html = String(m.html || '').replace(/<a href="([^"]*)">([\s\S]*?)<\/a>/g, (whole, u, t) => (u.includes('{address}') && !addr ? t : `<a href="${u.split('{address}').join(addr)}">${t}</a>`));
   html = words(html).split('{address}').join(addr || NO_COIN);
-  const buttons = (m.buttons || []).map(row => row.filter(b => addr || !b.url.includes('{address}')).map(b => ({ ...b, text: words(b.text).slice(0, 64), url: b.url.split('{address}').join(addr) }))).filter(row => row.length);
+  const buttons = (m.buttons || []).map(row => row.filter(b => (b.url === CAP_URL ? !!coin : addr || !b.url.includes('{address}'))).map(({ url, ...b }) => ({ ...b, text: words(b.text).slice(0, 64), ...(url === CAP_URL ? { callback_data: CAP_ON.callback_data } : { url: url.split('{address}').join(addr) }) }))).filter(row => row.length);
   return { ...m, html: (html ? html + '\n\n' : '') + '<i>' + (coin ? FOOT.setup : FOOT.none) + '</i>', buttons, bare: !html };
 }
 export const coinOf = g => (g && (g.token || g.mint) ? { sym: g.sym || '', address: g.token || g.mint } : null);

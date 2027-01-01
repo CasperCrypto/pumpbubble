@@ -124,12 +124,16 @@ console.log('\nwelcome text');
 
 console.log('\nsettings');
 {
+  const row = (v, d) => v.kb.flat().find(b => b.callback_data === d);
   const g = { sym: 'X', guard: { captcha: true, ttl: 10 } };
   const v = settingsView(g, 'guard');
-  is('the guard page shows the captcha on', v.kb[0][0].text.startsWith('✅'), true);
-  is('private-chat verification off by default', v.kb[1][0].text.startsWith('⬜') && v.kb[1][0].callback_data === 'cfg:gdm', true);
-  is('and the welcome off', v.kb[2][0].text.startsWith('⬜'), true);
-  is('ten minutes is ticked', v.kb[4].find(b => b.text.startsWith('✅')).text, '✅ 10 min');
+  is('the guard page shows the captcha on', row(v, 'cfg:gcap').text.startsWith('✅'), true);
+  is('a captcha from before shows private chat off', row(v, 'cfg:gdm').text.startsWith('⬜'), true);
+  is('and the welcome off', row(v, 'cfg:gwel').text.startsWith('⬜'), true);
+  is('ten minutes is ticked', v.kb.flat().filter(b => b.text.startsWith('✅') && b.text.endsWith('min')).map(b => b.text).join(), '✅ 10 min');
+  const k = settingsView({ sym: 'X', guard: { captcha: true, dm: true, kick: false } }, 'guard');
+  is('nobody removed: no minutes to pick, and the switch for it is off', !k.kb.flat().some(b => /min$/.test(b.text)) && row(k, 'cfg:gkick').text.startsWith('⬜'), true);
+  is('one from before, in private chat, still removes', row(settingsView({ sym: 'X', guard: { captcha: true, dm: true } }, 'guard'), 'cfg:gkick').text.startsWith('✅'), true);
   is('the main page has a Guard button', settingsView(g).kb.flat().some(b => b.callback_data === 'cfg:guard'), true);
 }
 

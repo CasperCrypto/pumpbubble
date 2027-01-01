@@ -2858,7 +2858,8 @@ while the object held everyone. Now `tgStatusFull()` (api.mjs) reads the object'
   the list. Disclosure at Start and Unsubscribe on every DM are unchanged.
 - **A captcha switched on for the first time verifies in private chat** unless the admins turn that
   off (`gd.dm === undefined` → true): an in-group captcha brings nobody onto the list, because
-  Telegram lets a bot DM only people who pressed Start. Existing groups keep what they chose.
+  Telegram lets a bot DM only people who pressed Start. Existing groups keep what they chose. On by default for new
+  groups since 2027-01-01, see *The guard*.
 - `audienceOp()` is the one dispatcher (the DO and the dev server); `npm run dev` with `ADMIN_PATH`
   and `ADMIN_PASS` set serves the console locally with an in-memory list.
 
@@ -3424,6 +3425,23 @@ clean joins deletes the "joined"/"left" lines. Joins arrive twice — the servic
 `chat_member` update, the only signal in groups that hide join messages — so the DO ignores a
 repeat inside 90 seconds; `ensureWebhook` re-registers the webhook when `chat_member` is missing
 from its `allowed_updates`, because Telegram only delivers it when asked for by name.
+
+**The captcha is on by default** (2027-01-01, asked as "admins don't turn on captcha … we losing a lot of users on DM list …
+turn it on automatically, so they can just turn off"; `src/captcha.mjs`, `scripts/captcha.test.mjs`).
+- **From a group's first `/setup`**, said in the reply with *Turn captcha off* under it, and that people who verify get our news.
+  No rights yet: `guard.auto = 'wait'`, and it turns on when the bot is made an admin. Telegram allows it only in supergroups.
+- **Nobody is removed by it** (`kick: false` with `dm`, `keeps()`): they read, and write once they verify. A captcha from before
+  2027 has no `kick` and still removes. Every *Verify* button is one link, so old messages come down and a raid gets five, not
+  hundreds. **Every mute ends by itself after 7 days** (`until_date`), so taking the bot out leaves nobody muted for good; switching it
+  off lets everybody go (`release()`, the rest by the object's clock).
+- **It gives way to Rose, Safeguard…**: seen among the admins (`getChatAdministrators` with `return_bots`, `otherGuard()`), or when
+  another bot mutes a newcomer (`secondGuard()`). Never when an admin switched ours on by hand (`guard.auto` absent).
+- **Not asked**: whom an admin added, and by default whom another bot let in. Somebody already muted when they walk in is left muted:
+  leaving and coming back used to be a way out of an admin's mute.
+- **Groups from before are offered it, never switched**: console → Bot & groups → *Offer it to the other N* (the ready message
+  *🛡 Captcha*; its button's link is `captcha:on`, which `fill()` turns into a tap only an admin may make), a line in `/setup`, and the
+  first reminder of `postsTick`. Muting people in somebody else's group unasked is how a bot gets thrown out. A group whose admin
+  turned it off is not asked again (`capState()` → `no`).
 
 **Why a Durable Object, again:** a pending captcha needs a clock (the alarm removes whoever let it
 expire) and a raid is a hundred joins a minute, which KV's free writes cannot take. One DO per group

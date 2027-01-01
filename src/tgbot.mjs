@@ -41,7 +41,8 @@ import { buyOrSwap, pumpJoin, swapPath } from './refs.mjs';
 import { buysFromPayload, walletSwapsFromPayload } from './solbuy.mjs';
 import { syncWebhook, webhookInfo, addrHash, KEY as HELIUS_KEY } from './helius.mjs';
 import { solPolling } from './solwatch.mjs';
-import { TTLS, KICK_S } from './guard.mjs';
+import { TTLS, KICK_S, KEEP_MS } from './guard.mjs';
+import { otherGuard, capState, capOpen, switchOn, switchOff, stoodAside, askedFor, at as atBot, keeps, flipped, CAP_ON, CAP_OFF, SAY } from './captcha.mjs';
 import { TIERS as BOOST_TIERS, AD_TIERS, paidKeys, paidNow } from './boosts.mjs';
 import { UNSUB, MAX_FOLLOWS } from './audience.mjs';
 import { smartWallets, topSmart, smartSignal, SMART_WATCH } from './smartset.mjs';
@@ -652,6 +653,7 @@ export async function resumeGroup(ctx, id, { keep = false } = {}) {
 export async function leaveGroup(ctx, id, { block = false, title = '', by = null } = {}) {
   const { env, store } = ctx;
   if (block) await putLimits(store, withBlock(await limits(store), { id, title, by }));
+  await release(ctx, id, { take: 15 });                     // its captcha goes with it; who is left is unmuted by Telegram within the week
   try { await tg(env, 'leaveChat', { chat_id: id }); }
   catch (e) {
     const why = String((e && (e.description || e.message)) || '').replace(/bot\d+:[\w-]+/g, 'bot…').slice(0, 160);
@@ -854,7 +856,7 @@ const HELP = [
   '',
   '<b>Admins</b>',
   '/setup <code>&lt;contract address&gt;</code> — post every buy of a token: Solana, Base, Ethereum or Robinhood Chain (in a new group, pasting the address is enough)',
-  '/settings — buttons for the picture or GIF on buys, emoji, minimum buy, links, and 🛡 Guard: join captcha, welcome, clean joins',
+  '/settings — buttons for the picture or GIF on buys, emoji, minimum buy, links, and 🛡 Guard: the join captcha (on by default), welcome, clean joins',
   '/test — post a sample alert',
   '/welcome <code>text</code> — the welcome message; {name}, {group}, {sym} fill in',
   '/stop — stop posting here (asks first)',
@@ -972,6 +974,10 @@ async function onMembership(ctx, m) {
     const p = await ctx.launch('pending', { chat: chat.id }).catch(() => null);
     if (p && p.ok) await bindGroup(ctx, chat.id, p.mint).catch(() => null);
   }
+  if (status === 'administrator') {
+    const g = await getGroup(store, chat.id);
+    if (g && g.guard && g.guard.auto === 'wait') await captchaNow(ctx, chat, g).catch(() => null);
+  }
   if (status === 'member' || status === 'administrator') {
     const old = m.old_chat_member && m.old_chat_member.status;
     if (old === 'left' || old === 'kicked' || !old) {
@@ -979,7 +985,7 @@ async function onMembership(ctx, m) {
         '🫧 <b>Thanks for adding me!</b>\n\n'
         + '<b>Admins: paste your token\u2019s contract address here</b> — that is the whole setup '
         + '(or <code>/setup &lt;address&gt;</code>). Solana, Base, Ethereum or Robinhood Chain; I post every buy from then on.\n\n'
-        + `Your token also gets ${BOT_BONUS.toLocaleString('en-US')} free taps in Tap wars, and /settings has the picture on buys, emoji, minimum buy and the 🛡 join captcha.\n\n`
+        + `Your token also gets ${BOT_BONUS.toLocaleString('en-US')} free taps in Tap wars, and the group a 🛡 captcha for new members. /settings changes or turns off any of it.\n\n`
         + 'Type / to see all my commands.');
     }
   }
@@ -1199,12 +1205,13 @@ async function setupToken(ctx, msg, addr, wantChain) {
        its links and its picture — or the new token's buys would link to the
        old one's X account. Re-running /setup on the same token keeps it all. */
     const same = !!(prev && prev.mint === addr);
+    const cap = await captchaAtSetup(ctx, msg.chat, prev);
     const cfg = {
       chatId, mint: addr, pool, chain: 'solana', token: '',
       sym: clean(t.sym, 12), name: clean(t.name, 48),
       /* a link the admins set themselves wins over the token's own */
       socials: { ...socials, ...(same && prev.socials || {}) },
-      ...keptChoices(prev, same),
+      ...keptChoices(prev, same), ...(cap.guard ? { guard: cap.guard } : {}),
       ...(topicOf(msg) ? { thread: topicOf(msg) } : {}),
       by: msg.from && msg.from.id, at: Date.now(), ...sinceSet(prev),
     };
@@ -1226,8 +1233,9 @@ async function setupToken(ctx, msg, addr, wantChain) {
       + `MCap ${fmtUsd(t.mcap)} · ${t.grad === false ? 'bonding curve' : 'graduated'}\n\n`
       + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
       + `⚔️ Once a day at ${WAR_HOUR}:00 UTC I also post its place in Buy wars, and now and then our news. The settings turn both off.\n`
+      + cap.line
       + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + await sizeNote(ctx, chatId) + warn,
-      settingsMarkup());
+      settingsMarkup(cap.row));
     if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
     return out;
   }
@@ -1378,12 +1386,13 @@ async function setupEvm(ctx, msg, addr, want) {
   }
   const prev = await getGroup(store, chatId);
   const same = !!(prev && prev.chain === chain && prev.token === addr);
+  const cap = await captchaAtSetup(ctx, msg.chat, prev);
   await untrackOld(ctx, chatId, prev, chain + ':' + addr);
   const cfg = {
     chatId, chain, token: addr, mint: '', pool: '',
     sym: clean(me_ && me_.symbol, 12) || '?', name: clean(me_ && (me_.name || me_.symbol), 48) || 'unknown',
     socials: { ...socials, ...(same && prev.socials || {}) },
-    ...keptChoices(prev, same),
+    ...keptChoices(prev, same), ...(cap.guard ? { guard: cap.guard } : {}),
     ...(topicOf(msg) ? { thread: topicOf(msg) } : {}),
     by: msg.from && msg.from.id, at: Date.now(), ...sinceSet(prev),
   };
@@ -1399,8 +1408,9 @@ async function setupEvm(ctx, msg, addr, want) {
     + `MCap ${fmtUsd(num(top.marketCap) || num(top.fdv))} · watching ${pools.length} pool${pools.length > 1 ? 's' : ''}${dexes ? ' (' + tgEsc(dexes) + ')' : ''}\n\n`
     + 'Every buy will post here. Set the picture, emoji and minimum buy with the buttons below.\n'
     + 'Now and then I also post our news. The settings turn that off.\n'
+    + cap.line
     + `Questions or ideas: <a href="${community(env)}">our Telegram group</a> · news on <a href="${xProfile(env)}">X</a>.` + await sizeNote(ctx, chatId) + warn,
-    settingsMarkup());
+    settingsMarkup(cap.row));
   if (gift) await tapInvite(ctx, chatId, tapTok, gift).catch(() => null);
   return out;
 }
@@ -1874,7 +1884,7 @@ async function setMinBuy(env, store, chatId, g, v) {
   return say(env, chatId, v ? `Hiding buys under ${dol(v)}.` : 'Showing every buy.');
 }
 
-const settingsMarkup = () => ({ reply_markup: { inline_keyboard: [[{ text: '⚙️ Settings', callback_data: 'cfg:main' }]] } });
+const settingsMarkup = (row = null) => ({ reply_markup: { inline_keyboard: [[{ text: '⚙️ Settings', callback_data: 'cfg:main' }], ...(row ? [row] : [])] } });
 
 function mediaOf(msg) {
   /* Photos come as a size ladder; the last is the largest. */
@@ -1915,23 +1925,25 @@ export function settingsView(g, page = 'main', here = null) {
     kb: [back],
   };
   if (page === 'guard') {
-    const gd = g.guard || {}, ttl = TTLS.includes(+gd.ttl) ? +gd.ttl : 5;
+    const gd = g.guard || {}, ttl = TTLS.includes(+gd.ttl) ? +gd.ttl : 5, stay = keeps(gd), st = capState(gd);
     const on = v => v ? '✅ on' : '⬜ off';
     return {
       text: `🛡 <b>Guard</b> for this group\n\n`
-        + `<b>Join captcha</b> ${on(gd.captcha)} — new members are muted until they tap the emoji I name; `
-        + `${ttl} min to answer, then they are removed and can rejoin\n`
-        + `<b>Verify in private chat</b> ${on(gd.dm)} — the captcha opens in a chat with me; everyone who verifies can get pumpbubble DMs\n`
-        + `<b>Welcome message</b> ${on(gd.welcome)} — the previous one is deleted when someone new arrives\n`
-        + `<b>Clean joins</b> ${on(gd.clean)} — deletes the "joined" and "left" lines\n\n`
+        + `<b>Join captcha</b> ${on(gd.captcha)}: new members can read, and write once they verify`
+        + (st === 'waits' ? '. Turns on by itself once I have the rights below' : st === 'other' ? `. Off because ${atBot(gd.aside)} is here` : '') + '\n'
+        + `<b>Verify in private chat</b> ${on(gd.dm)}: the captcha opens in a chat with me, and who verifies can get pumpbubble news\n`
+        + (gd.dm ? `<b>Remove who does not verify</b> ${on(!stay)}${stay ? ': everybody stays, muted for 7 days at most' : `: after ${ttl} min, free to rejoin`}\n` : `They have ${ttl} min, then they are removed and can rejoin\n`)
+        + `<b>Welcome message</b> ${on(gd.welcome)}: the newest replaces the one before\n`
+        + `<b>Clean joins</b> ${on(gd.clean)}: deletes the "joined" and "left" lines\n\n`
         + 'Your own welcome: <code>/welcome Hi {name}, welcome to {group}!</code>\n\n'
         + 'I need to be an admin with <b>Ban users</b> and <b>Delete messages</b>.',
       kb: [
         [{ text: (gd.captcha ? '✅' : '⬜') + ' Join captcha', callback_data: 'cfg:gcap' }],
         [{ text: (gd.dm ? '✅' : '⬜') + ' Verify in private chat', callback_data: 'cfg:gdm' }],
+        ...(gd.dm ? [[{ text: (stay ? '⬜' : '✅') + ' Remove who does not verify', callback_data: 'cfg:gkick' }]] : []),
+        ...(stay ? [] : [TTLS.map((m, i) => ({ text: (m === ttl ? '✅ ' : '') + m + ' min', callback_data: 'cfg:gttl:' + i }))]),
         [{ text: (gd.welcome ? '✅' : '⬜') + ' Welcome message', callback_data: 'cfg:gwel' }],
         [{ text: (gd.clean ? '✅' : '⬜') + ' Clean joins', callback_data: 'cfg:gcln' }],
-        TTLS.map((m, i) => ({ text: (m === ttl ? '✅ ' : '') + m + ' min', callback_data: 'cfg:gttl:' + i })),
         back,
       ],
     };
@@ -2000,7 +2012,7 @@ async function onSettings(ctx0, q, act) {
   const ack = (text, alert = false) => tg(env, 'answerCallbackQuery',
     { callback_query_id: q.id, ...(text ? { text, show_alert: alert } : {}) }).catch(() => {});
   const chat = q.message && q.message.chat;
-  if (!chat || chat.type === 'private') return ack();
+  if (!chat || chat.type === 'private') return ack('This button works in your group.');
   if (!await isAdmin(env, { chat, from: q.from })) return ack('Only group admins can change these.', true);
   let g = await getGroup(store, chat.id);
   if (!g) return ack('Run /setup <contract address> first.', true);
@@ -2018,30 +2030,50 @@ async function onSettings(ctx0, q, act) {
 
   const [what, val] = act.split(':');
   const i = Math.floor(num(val));
-  const GKEY = { gcap: 'captcha', gwel: 'welcome', gcln: 'clean', gdm: 'dm' };
+  /* the captcha from a button of its own: the setup's reply, or a message of
+     ours, which must stay as it is but for the button */
+  if (what === 'gset') {
+    const on = val === '1';
+    if (on) {
+      const why = await missingRights(ctx, chat.id, chat.type);
+      if (why) {
+        const later = /^(Make|I need)/.test(why);
+        if (later) await putGroup(store, chat.id, { ...g, guard: askedFor(g.guard) });
+        return ack(why + (later ? ' Then it turns on by itself.' : ''), true);
+      }
+    }
+    await putGroup(store, chat.id, { ...g, guard: on ? switchOn(g.guard) : switchOff(g.guard) });
+    await ack(on ? '🛡 Captcha on. New members verify in a private chat with me before they can write. Nobody gets removed.' : 'Captcha off.', on);
+    if (!on) await release(ctx, chat.id);
+    const kb = q.message.reply_markup && q.message.reply_markup.inline_keyboard;
+    return kb ? tg(env, 'editMessageReplyMarkup', { chat_id: chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: flipped(kb, on) } }).catch(() => null) : null;
+  }
+  const GKEY = { gcap: 'captcha', gwel: 'welcome', gcln: 'clean', gdm: 'dm', gkick: 'kick' };
   if (GKEY[what] || (what === 'gttl' && TTLS[i])) {
-    const gd = { ttl: 5, ...(g.guard || {}) };
+    let gd = { ttl: 5, ...(g.guard || {}) };
     let note;
     if (what === 'gttl') { gd.ttl = TTLS[i]; note = TTLS[i] + ' minutes to answer'; }
     else {
-      const key = GKEY[what], turnOn = !gd[key];
+      /* `kick` was not written down before 2027, when removing was the only way */
+      const key = GKEY[what], turnOn = key === 'kick' ? gd.kick === false : !gd[key];
       /* Say so now, not on the first join: a captcha the bot cannot enforce
          mutes nobody and deletes nothing. */
-      if (turnOn && key !== 'welcome' && key !== 'dm') {
-        const why = await missingRights(ctx, chat.id);
+      if (turnOn && (key === 'captcha' || key === 'clean')) {
+        const why = await missingRights(ctx, chat.id, key === 'captcha' ? chat.type : '');
         if (why) return ack(why, true);
       }
-      gd[key] = turnOn;
       /* a captcha switched on for the first time verifies in private chat
          unless the admins say otherwise: that Start is what makes a member
          reachable at all, and the toggle sits right under it */
-      if (key === 'captcha' && turnOn && gd.dm === undefined) gd.dm = true;
-      note = { captcha: 'Join captcha', welcome: 'Welcome message', clean: 'Clean joins', dm: 'Verify in private chat' }[key] + (turnOn ? ' on' : ' off')
+      if (key === 'captcha') gd = turnOn ? switchOn(gd) : switchOff(gd);
+      else gd[key] = turnOn;
+      note = { captcha: 'Join captcha', welcome: 'Welcome message', clean: 'Clean joins', dm: 'Verify in private chat', kick: 'Removing' }[key] + (turnOn ? ' on' : ' off')
         + (key === 'dm' && turnOn && !gd.captcha ? ' — switch the join captcha on too' : '');
     }
     g = { ...g, guard: gd };
     await putGroup(store, chat.id, g);
     await ack(note);
+    if (what === 'gcap' && !gd.captcha) await release(ctx, chat.id);
     return show(settingsView(g, 'guard'));
   }
   if (what === 'wars') return save({ wars: g.wars === false }, g.wars === false ? 'Buy wars on: your place, once a day at ' + WAR_HOUR + ':00 UTC' : 'Buy wars off');
@@ -2105,6 +2137,7 @@ async function onSettings(ctx0, q, act) {
   if (what === 'test') { await ack('Sending a test alert'); return sendTest(ctx, chat.id, g); }
   if (what === 'stop' && val === 'yes') {
     await untrackOld(ctx, chat.id, g, '');
+    if (g.guard && g.guard.captcha) await release(ctx, chat.id);
     await removeGroup(store, chat.id);
     if (ctx.audience) await ctx.audience('mute', { id: chat.id }).catch(() => null);      // stopped is stopped: no news either
     await resync(ctx);
@@ -2127,7 +2160,8 @@ const perms = v => Object.fromEntries(PERMS.map(k => [k, v]));
 const mention = u => `<a href="tg://user?id=${num(u && u.id)}">${tgEsc(String((u && (u.first_name || u.username)) || 'there').slice(0, 32))}</a>`;
 const del = (env, chatId, id) => id ? tg(env, 'deleteMessage', { chat_id: chatId, message_id: id }).catch(() => null) : null;
 
-async function missingRights(ctx, chatId) {
+async function missingRights(ctx, chatId, type = '') {
+  if (type === 'group') return 'Telegram allows a captcha only in supergroups. In the group\u2019s settings make “Chat history for new members” visible, then try again.';
   const bot = await me(ctx.env, ctx.store).catch(() => null);
   if (!bot || !bot.id) return 'Could not check my admin rights — try again.';
   let m = null;
@@ -2138,6 +2172,43 @@ async function missingRights(ctx, chatId) {
   return '';
 }
 
+const unmute = (env, chatId, uid) => tg(env, 'restrictChatMember', { chat_id: chatId, user_id: uid, permissions: perms(true) }).catch(() => null);
+
+/* The captcha went off: whoever was still waiting may write again, ten now and
+   the rest by the object's clock, and the "tap to verify" messages go. */
+async function release(ctx, chatId, opts = {}) {
+  const r = ctx.guard ? await ctx.guard(chatId, 'open', { take: 10, ...opts }).catch(() => null) : null;
+  if (r) await Promise.all([...(r.drop || []).slice(0, 8).map(id => del(ctx.env, chatId, id)), ...(r.ids || []).map(u => unmute(ctx.env, chatId, u))]);
+}
+
+/* ---- on by default (src/captcha.mjs has the why) */
+const guardBot = async (ctx, chatId) => {
+  const bot = await me(ctx.env, ctx.store).catch(() => null);
+  return otherGuard(await tg(ctx.env, 'getChatAdministrators', { chat_id: chatId, return_bots: true }).catch(() => []), bot && bot.id);
+};
+/* What a /setup does about the captcha: { guard, line, row }. On for a group
+   set up for the first time; one that ran without it is offered it, once a
+   setup, unless its admin turned it off. */
+async function captchaAtSetup(ctx, chat, prev) {
+  const gd = (prev && prev.guard) || null, none = { guard: null, line: '', row: null };
+  if (!ctx.guard || !capOpen(gd)) return none;
+  const why = await missingRights(ctx, chat.id, chat.type);
+  if (prev && !(gd && gd.auto === 'wait')) return why ? none : { guard: null, line: SAY.offer + '\n', row: [CAP_ON] };
+  if (why) return { guard: { ttl: 5, ...(gd || {}), auto: 'wait' }, line: SAY.wait + '\n', row: null };
+  const who = await guardBot(ctx, chat.id);
+  if (who) return { guard: stoodAside(gd, who), line: SAY.aside(who) + '\n', row: [CAP_ON] };
+  return { guard: switchOn(gd, true), line: SAY.on + '\n', row: [CAP_OFF] };
+}
+/* It waited for the rights and may have them now. True when it is on. */
+async function captchaNow(ctx, chat, g) {
+  if (!ctx.guard || await missingRights(ctx, chat.id, chat.type)) return false;
+  const asked = !!g.guard.asked, who = asked ? '' : await guardBot(ctx, chat.id), on = !who;
+  await putGroup(ctx.store, chat.id, { ...g, guard: on ? switchOn(g.guard, !asked) : stoodAside(g.guard, who) });
+  await say(ctx.env, chat.id, on ? SAY.on : SAY.aside(who), { reply_markup: { inline_keyboard: [[on ? CAP_OFF : CAP_ON]] } });
+  return on;
+}
+const waitMem = new Map();        // group → when its rights were last asked about, on a join
+
 async function onJoinLeave(ctx, msg) {
   const { env, store } = ctx;
   const chat = msg.chat;
@@ -2145,8 +2216,11 @@ async function onJoinLeave(ctx, msg) {
   const gd = g && g.guard;
   if (!gd) return;
   if (gd.clean) await del(env, chat.id, msg.message_id);
+  /* on by default it reads the member update alone: only that says who let
+     them in, and it always comes to a bot that may mute */
+  if (gd.captcha && gd.auto) return;
   /* bots are added by admins, not by spammers joining a link */
-  for (const u of msg.new_chat_members || []) if (u && !u.is_bot) await onJoin(ctx, chat, u, g);
+  for (const u of msg.new_chat_members || []) if (u && !u.is_bot) await onJoin(ctx, chat, u, g, { by: msg.from });
 }
 
 /* A join seen as a member update: the only signal in a group that hides its
@@ -2158,33 +2232,84 @@ async function onChatMember(ctx, cm) {
   const now = cm.new_chat_member && cm.new_chat_member.status;
   const u = cm.new_chat_member && cm.new_chat_member.user;
   if (!u || u.is_bot) return;
-  const joined = (was === 'left' || was === 'kicked' || !was) && (now === 'member' || (now === 'restricted' && cm.new_chat_member.is_member));
-  if (!joined) return;
-  const g = await getGroup(ctx.store, chat.id);
-  if (g && g.guard) await onJoin(ctx, chat, u, g);
+  const out = was === 'left' || was === 'kicked' || !was || (was === 'restricted' && cm.old_chat_member.is_member === false);
+  const joined = out && (now === 'member' || (now === 'restricted' && cm.new_chat_member.is_member));
+  if (!joined) {
+    /* another bot muted a newcomer: if ours is only on by default, it goes */
+    if (now === 'restricted' && cm.new_chat_member.can_send_messages === false && cm.from && cm.from.is_bot) await secondGuard(ctx, chat, u, cm.from);
+    return;
+  }
+  let g = await getGroup(ctx.store, chat.id);
+  if (g && g.guard && g.guard.auto === 'wait' && Date.now() - (waitMem.get(chat.id) || 0) > 600_000) {
+    waitMem.set(chat.id, Date.now());
+    if (waitMem.size > 2000) waitMem.delete(waitMem.keys().next().value);
+    if (await captchaNow(ctx, chat, g).catch(() => false)) g = await getGroup(ctx.store, chat.id);
+  }
+  if (g && g.guard) await onJoin(ctx, chat, u, g, { cm, by: cm.from });
 }
 
-async function onJoin(ctx, chat, u, g) {
+async function secondGuard(ctx, chat, u, from) {
+  const g = await getGroup(ctx.store, chat.id);
+  if (!g || !g.guard || !g.guard.captcha || !g.guard.auto || !ctx.guard) return;
+  const bot = await me(ctx.env, ctx.store).catch(() => null);
+  if (!bot || from.id === bot.id) return;
+  const r = await ctx.guard(chat.id, 'other', { uid: u.id }).catch(() => null);
+  if (r && r.ok) await standAside(ctx, chat, g, from, u, r.drop);
+}
+/* `u` stays muted: that is the other bot's check, and its to end */
+async function standAside(ctx, chat, g, from, u, drop = []) {
+  const who = (from && from.username) || '';
+  await putGroup(ctx.store, chat.id, { ...g, guard: stoodAside(g.guard, who) });
+  for (const id of drop || []) await del(ctx.env, chat.id, id);
+  await release(ctx, chat.id, { skip: u.id });
+  await say(ctx.env, chat.id, SAY.stepped(who), { reply_markup: { inline_keyboard: [[CAP_ON]] } });
+}
+
+/* Somebody already vouched for them: an admin added them by hand, or let them
+   in. A captcha on by default also takes another bot's word, a portal's invite
+   link or its approval; one an admin switched on asks everyone who came alone. */
+async function vouched(ctx, chat, u, gd, cm, by) {
+  const link = (cm && cm.invite_link) || null, auto = !!gd.auto;
+  if (auto && link && link.creator && link.creator.is_bot) {
+    const bot = await me(ctx.env, ctx.store).catch(() => null);
+    if (bot && link.creator.id !== bot.id) return true;
+  }
+  if (!by || by.id === u.id || ((cm && cm.via_join_request) || (link && link.creates_join_request) ? !auto : false)) return false;
+  return !!by.is_bot || isAdmin(ctx.env, { chat, from: by });
+}
+
+async function onJoin(ctx, chat, u, g, { cm = null, by = null } = {}) {
   const { env } = ctx;
   const gd = g.guard || {};
   if ((!gd.captcha && !gd.welcome) || !ctx.guard) return;
-  const j = await ctx.guard(chat.id, 'join', { uid: u.id, captcha: !!gd.captcha, ttlMin: gd.ttl }).catch(() => null);
+  const ask = !!gd.captcha && !await vouched(ctx, chat, u, gd, cm, by);
+  /* already muted when they walked in: an admin's doing. Passing our captcha
+     used to unmute them, so leaving and coming back was a way out of a mute. */
+  const m = !ask ? null : cm ? cm.new_chat_member : await tg(env, 'getChatMember', { chat_id: chat.id, user_id: u.id }).catch(() => null);
+  const mute = !!m && m.status === 'restricted' && m.can_send_messages === false;
+  const j = await ctx.guard(chat.id, 'join', { uid: u.id, captcha: ask, ttlMin: gd.ttl, keep: keeps(gd), muted: mute }).catch(() => null);
   if (!j || j.dup) return;
+  if (j.leave) return j.other && gd.auto ? standAside(ctx, chat, g, null, u) : undefined;
   if (j.captcha) {
     const muted = await tg(env, 'restrictChatMember', {
       chat_id: chat.id, user_id: u.id, permissions: perms(false), use_independent_chat_permissions: true,
+      until_date: Math.floor((Date.now() + KEEP_MS) / 1000),          // if this bot is taken out, nobody is left muted for good
     }).then(() => true).catch(() => false);
     if (muted && gd.dm) {
       /* verify in private: the button opens a chat with the bot, and that
          Start is what puts the member on the list */
       const bot = await me(env, ctx.store).catch(() => null);
       if (bot && bot.username) {
-        const code = 'v_' + (chat.id < 0 ? 'm' + (-chat.id) : String(chat.id));
+        if (j.keep && !j.post) return;
         const m = await say(env, chat.id,
           `👋 ${mention(u)}, welcome to <b>${tgEsc(chat.title || 'the group')}</b>!\n\n`
-          + `Tap below to verify — it opens a private chat with me. You have ${j.ttl} min.`,
-          { reply_markup: { inline_keyboard: [[{ text: '✅ Verify', url: 'https://t.me/' + bot.username + '?start=' + code }]] } });
-        if (m) await ctx.guard(chat.id, 'msg', { uid: u.id, msg: m.message_id }).catch(() => null);
+          + (j.keep ? 'New here? Verify to write in this chat. It opens a private chat with me.'
+            : `Tap below to verify — it opens a private chat with me. You have ${j.ttl} min.`),
+          { reply_markup: { inline_keyboard: [[{ text: '✅ Verify', url: 'https://t.me/' + bot.username + '?start=' + codeOf(chat.id) }]] } });
+        if (m && j.keep) {
+          const r = await ctx.guard(chat.id, 'ask', { uid: u.id, msg: m.message_id }).catch(() => null);
+          for (const id of (r && r.drop) || []) await del(env, chat.id, id);
+        } else if (m) await ctx.guard(chat.id, 'msg', { uid: u.id, msg: m.message_id }).catch(() => null);
         return;
       }
     }
@@ -2259,6 +2384,7 @@ async function onCaptcha(ctx, q, rest) {
   if (g && g.guard && g.guard.welcome) await postWelcome(ctx, chat, q.from, g);
 }
 
+const codeOf = id => 'v_' + (id < 0 ? 'm' + (-id) : String(id));
 const chatFromCode = code => { const s = String(code || ''); return s.startsWith('m') ? -Number(s.slice(1)) : Number(s); };
 
 async function verifyStart(ctx, msg, arg) {
@@ -2267,6 +2393,7 @@ async function verifyStart(ctx, msg, arg) {
   const chatId = chatFromCode(code);
   const uid = msg.from.id;
   const p = ctx.guard ? await ctx.guard(chatId, 'peek', { uid }).catch(() => null) : null;
+  if (p && p.wait) return say(env, msg.chat.id, `Wait ${p.wait} seconds, then try again.`, await againKb(ctx, chatId));
   if (!p || !p.ok) return say(env, msg.chat.id, 'Nothing to verify right now. If you just joined a group, tap its ✅ Verify button again — or rejoin if the time ran out.');
   let title = 'the group';
   try { const ch = await tg(env, 'getChat', { chat_id: chatId }); if (ch && ch.title) title = ch.title; } catch {}
@@ -2277,6 +2404,11 @@ async function verifyStart(ctx, msg, arg) {
     { reply_markup: { inline_keyboard: kb } });
 }
 
+const againKb = async (ctx, chatId) => {
+  const bot = await me(ctx.env, ctx.store).catch(() => null);
+  return bot && bot.username ? { reply_markup: { inline_keyboard: [[{ text: 'Try again', url: 'https://t.me/' + bot.username + '?start=' + codeOf(chatId) }]] } } : {};
+};
+
 async function onVerifyAnswer(ctx, q, rest) {
   const { env, store } = ctx;
   const ack = (text, alert = false) => tg(env, 'answerCallbackQuery',
@@ -2285,21 +2417,23 @@ async function onVerifyAnswer(ctx, q, rest) {
   const chatId = chatFromCode(code);
   const uid = q.from.id;
   const dm = q.message && q.message.chat && q.message.chat.id;
-  const edit = text => tg(env, 'editMessageText', { chat_id: dm, message_id: q.message.message_id, text, parse_mode: 'HTML' }).catch(() => null);
+  const edit = (text, kb = {}) => tg(env, 'editMessageText', { chat_id: dm, message_id: q.message.message_id, text, parse_mode: 'HTML', ...kb }).catch(() => null);
   if (!ctx.guard || !chatId) return ack();
   const r = await ctx.guard(chatId, 'answer', { uid, i: Math.floor(num(iS)) }).catch(() => null);
   if (!r || r.result === 'none' || r.result === 'expired') { await ack(); return edit('This check has expired — rejoin the group to get a new one.'); }
   if (r.result === 'wrong') return ack(`❌ Not that one — ${r.left} ${r.left === 1 ? 'try' : 'tries'} left.`, true);
+  if (r.result === 'again') { await ack(); return edit('❌ Not that one. Wait a minute, then try again.', await againKb(ctx, chatId)); }
   if (r.result === 'fail') {
     await ack();
     await kick(env, chatId, uid);
     await del(env, chatId, r.msg);
     return edit('❌ Wrong. You can rejoin the group in a minute and try again.');
   }
-  await tg(env, 'restrictChatMember', { chat_id: chatId, user_id: uid, permissions: perms(true) }).catch(() => null);
+  await unmute(env, chatId, uid);
   await ack('✅ Verified');
-  await del(env, chatId, r.msg);
-  await edit('✅ Verified — you can chat in the group now.');
+  for (const id of r.drop || [r.msg]) await del(env, chatId, id);
+  /* they came for the group, not for us: the way off the list is right here */
+  await edit('✅ <b>Verified.</b> You can write in the group now.\n\n<i>You also get pumpbubble updates here. 🔕 turns them off.</i>', { reply_markup: { inline_keyboard: [[MENU_BTN, UNSUB]] } });
   const g = await getGroup(store, chatId);
   if (g && g.guard && g.guard.welcome) {
     let chat = { id: chatId, title: '' };
@@ -2392,7 +2526,7 @@ export async function groupList(ctx, { fresh = false, live: ask = true } = {}) {
       ...(c && c.off ? { off: c.off, offAt: c.offAt || 0 } : c && c.keep ? { keep: true } : {}),
       token: c ? { sym: c.sym || '', chain: c.chain || 'solana', addr: c.mint || c.token || '' } : null,
       guard: !!(c && c.guard && (c.guard.captcha || c.guard.welcome || c.guard.clean)),
-      captcha: c && c.guard && c.guard.captcha ? (c.guard.dm ? 'private' : 'in group') : 'off',
+      captcha: capState(c && c.guard), ...(c && c.guard && c.guard.aside ? { aside: c.guard.aside } : {}),
       welcome: !!(c && c.guard && c.guard.welcome),
       news: c ? c.news !== false : !s.mute,                       // whether it takes our posts
       setupAt: (c && c.at) || 0, addedAt: s.addedAt || 0, leftAt: s.leftAt || 0,
@@ -2408,8 +2542,10 @@ const kick = (env, chatId, uid) => tg(env, 'banChatMember', {
   chat_id: chatId, user_id: uid, until_date: Math.floor(Date.now() / 1000) + KICK_S,
 }).catch(() => null);
 
-/* Called by the GroupGuard alarm with whoever let their captcha run out. */
-export async function guardExpire(env, chatId, list) {
+/* Called by the GroupGuard alarm with whoever let their captcha run out, and
+   whoever waited in a group that has switched it off (`free`). */
+export async function guardExpire(env, chatId, list, free = []) {
+  for (const uid of free) await unmute(env, chatId, uid);
   for (const p of list || []) {
     await kick(env, chatId, p.uid);
     await del(env, chatId, p.msg);
@@ -3009,7 +3145,7 @@ const newsKb = (env, botName, kind, sym, key, evm) => {
   const S = '$' + clean(String(sym || '').replace(/^\$+/, ''), 12), bot = p => (botName ? 'https://t.me/' + botName + '?start=' + p : site(env) + '/');
   const tap = { text: `👆 Tap for ${S} — free`, url: tapUrl(env, evm ? { addr: key } : { mint: key }) };
   const gold = { text: `⚡ Make ${S} gold — from $${BOOST_TIERS.spark.usd}`, url: bot('boost_' + key) };
-  return { inline_keyboard: kind === 'boost' ? [[gold], [tap]] : kind === 'ad' ? [[{ text: '📣 Get a map ad', url: bot('ads') }], [tap]]
+  return { inline_keyboard: kind === 'captcha' ? [[CAP_ON]] : kind === 'boost' ? [[gold], [tap]] : kind === 'ad' ? [[{ text: '📣 Get a map ad', url: bot('ads') }], [tap]]
     : kind === 'pass' ? [[tap], [{ text: `⚡ Boost ${S}: every tap counts double`, url: bot('boost_' + key) }]]
       : kind === 'taps' ? [[tap], [gold]]
         : [...(kind === 'gold' ? [[{ text: `⚡ Keep ${S} gold — ${BOOST_TIERS.spark.hours} hours from $${BOOST_TIERS.spark.usd}`, url: bot('boost_' + key) }]] : []), [tap], [{ text: '𝕏 Share it', url: tapTweet(clean(sym, 12), key, site(env), kind === 'gold' ? 'went gold' : kind === 'crown' ? 'won the round' : 'won a free ad slot') }]] };
@@ -3157,9 +3293,11 @@ export async function postsTick(env, store, arena, { now = Date.now(), resolve =
   if (!(p.queue || []).length) return { ok: true, done: true };
   const batch = p.queue.slice(0, NEWS_BATCH), list = [], last = { ...(p.last || {}) };
   for (const id of batch) {
-    const g = (await read()).find(x => x.id === id), l = last[id] || {}, kind = ROTA[num(l.i) % ROTA.length];
+    const g = (await read()).find(x => x.id === id), l = last[id] || {};
+    /* a group with no captcha hears about that first, and again after a month */
+    const cap = !!g && capOpen(g.g.guard) && dn - num(l.c) > 30, kind = cap ? 'captcha' : ROTA[num(l.i) % ROTA.length];
     const text = g && g.news !== false ? remindText(kind, g.sym, st, g.key) : '';
-    if (text) { list.push({ id, kind, text }); last[id] = { ...l, d: dn, i: num(l.i) + 1 }; }
+    if (text) { list.push({ id, kind, text }); last[id] = { ...l, d: dn, ...(cap ? { c: dn } : { i: num(l.i) + 1 }) }; }
   }
   p = { ...p, queue: p.queue.slice(NEWS_BATCH), last };
   await store.put(POSTS_KEY, p);
@@ -3177,7 +3315,7 @@ export async function postsPreview(env, store, arena, chatId) {
   const g = all.sort((a, b) => ((((st || {}).tokens || []).find(r => r.key === of(b)) || {}).taps || 0) - ((((st || {}).tokens || []).find(r => r.key === of(a)) || {}).taps || 0))[0];
   if (!g) return { ok: false, error: 'no group follows a token yet' };
   const key = of(g), bot = await me(env, store).catch(() => null), other = all.find(x => of(x) !== key), out = [];
-  const list = ['taps', 'boost', 'ad'].map(k => [k, remindText(k, g.sym, st, key)]);
+  const list = ['captcha', 'taps', 'boost', 'ad'].map(k => [k, remindText(k, g.sym, st, key)]);
   if (other) list.push(['pass', '<i>Example, with made-up numbers:</i>\n' + alertText({ kind: 'pass', sym: other.sym, key: of(other), from: g.sym, fromKey: key, taps: 140, than: 126 }, key, st)]);
   const note = {};
   for (const [kind, text] of list) if (text && await sendAlert(env, { get: async () => null, put: async () => {} }, chatId, {}, text, newsKb(env, bot && bot.username, kind, g.sym, key, !!g.token), { photo: '', note })) out.push(kind);

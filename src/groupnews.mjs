@@ -5,7 +5,8 @@
 
    - **the daily post's line** about the tap round, under Buy wars;
    - **a reminder** for a group that gets no daily post, one every three days
-     at most, taking turns: Tap wars, a boost, Tap wars, an ad;
+     at most, taking turns: Tap wars, a boost, Tap wars, an ad. A group with no
+     captcha hears about that first, once a month at most (captcha.mjs);
    - **an alert** when something happened to the group's own token: it was
      passed, or it won. One a day at most, and "you were passed" only to a
      group whose members are playing.
@@ -17,6 +18,7 @@
    ========================================================================== */
 
 import { offensive } from './decent.mjs';
+import { CAP_TEXT } from './captcha.mjs';
 import { TIERS, AD_TIERS } from './boosts.mjs';
 import { ROUND_HOUR, CROWN_TAPS, CROWN_PEOPLE, GOLD_MIN, PRIZE_MS } from './taps.mjs';
 
@@ -52,6 +54,7 @@ export function tapLine(st, key) {
 export function remindText(kind, sym, st = null, key = '') {
   const S = said(sym);
   if (!S) return '';
+  if (kind === 'captcha') return CAP_TEXT + OFF;
   if (kind === 'boost') return `⚡ <b>Make ${S} gold on the map</b>\n\nA boost turns ${S}'s bubble gold and bigger on pumpbubble.fun for ${TIERS.spark.hours} hours, from $${TIERS.spark.usd}. While it lasts, every tap for ${S} in Tap wars counts double.` + OFF;
   if (kind === 'ad') return `📣 <b>Put ${S} at the top of the map</b>\n\nA map ad shows ${S} to every visitor of pumpbubble.fun for ${AD_TIERS.rail.hours} hours. $${AD_TIERS.rail.usd}, paid in SOL, set up inside the bot.\n\nOr win a slot free: tap for ${S} in Tap wars.` + OFF;
   const r = rowOf(st, key), up = above(st, r);
