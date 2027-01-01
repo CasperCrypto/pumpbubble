@@ -1549,7 +1549,8 @@ accessible to chatgpt, claude and ai users and agents". `scripts/seo.test.mjs` p
   `market_movers`. It answers the 2026-07-28 protocol and the ones with `initialize`. `/ai` says how to add it. A boost never changes its order.
 - **The map's pictures are small** (`src/smallart.mjs`): a first visit was 16.9 MB, now about 1.5. The feed's picture address ends in
   `#pb=<mint>`; our proxy asks pump.fun's picture host for 256 px WebP first and falls back to the original. Share cards ask for 600 px.
-- **Google Analytics is off until `GA_ID` is in wrangler.toml** (`public/ga.js`). Europe is asked first, Global Privacy Control is a no, never on
+- **Google Analytics is on while `GA_ID` is in wrangler.toml** (`public/ga.js`, `G-9491M1Y9KH` since 2027-01-01). Never the Tag Manager
+  container (`GTM-`): it can put any script on a page with a payment address. Europe is asked first, Global Privacy Control is a no, never on
   /swap, /launch or an embed. The page's CSP names Google's hosts for it and Cloudflare's visit counter, which the map had been blocking.
 - The map has a real H1 for readers that do not see the canvas (it was only inside `<noscript>`).
 - Search Console, GA4 and Bing are the operator's accounts: nothing here can sign in to them.
