@@ -286,6 +286,11 @@ id = "769139d9eb6d428bbe95b7341bb0f09f"
 pattern = "pumpbubble.fun"
 custom_domain = true
 
+# It had no address at all until 2027-01-01; api.mjs sends it to the main one.
+[[routes]]
+pattern = "www.pumpbubble.fun"
+custom_domain = true
+
 # Every launched token's own site, <slug>.pumpbubble.fun (src/launch.mjs).
 # Custom domains take no wildcard, so this is a plain route — and it needs one
 # DNS record made by hand in the dashboard: type AAAA, name *, 100::, proxied.
