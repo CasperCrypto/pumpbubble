@@ -55,7 +55,7 @@ export function tokenPage({ origin, t, raw = {}, launched = null, bot = 'pumpbub
   const tweet = 'https://twitter.com/intent/tweet?text=' + encodeURIComponent('$' + sym + ' — ' + name) + '&url=' + encodeURIComponent(url) + '&via=pumpbubblefun';
   const title = '$' + sym + ' — ' + name + ' | pumpbubble.fun';
   const descMeta = (desc || name + ' ($' + sym + ') on pump.fun') + ' · Market cap ' + money(t.mcap) + (pc ? ' · 24h ' + pc : '');
-  const og = cardUrl || (img ? origin + img : origin + '/og.png');
+  const og = cardUrl || (img ? origin + img : origin + '/og.jpg');
   /* pictures stay relative: the subdomain serves /api/img and the icons
      itself, and its CSP allows images only from itself */
   const art = img;

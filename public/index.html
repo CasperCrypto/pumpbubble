@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#05070a">
 <meta name="color-scheme" content="dark">
 
-<title>pumpbubble.fun — live pump.fun bubble map</title>
-<meta name="description" content="Live bubble map of pump.fun tokens. Every bubble is a token: size is market cap, colour is price change. Spot movers, filter out unbacked market caps, and watch bonding curves in real time.">
+<title>pumpbubble.fun — live crypto bubble map, and who is buying</title>
+<meta name="description" content="See what is moving in one look: pump.fun coins, crypto and stocks as live bubbles. Plus who is buying: insiders, big funds, top traders, KOL records. Free.">
 <link rel="canonical" href="https://pumpbubble.fun/">
 <link rel="alternate" hreflang="en" href="https://pumpbubble.fun/?lang=en">
 <link rel="alternate" hreflang="zh-Hans" href="https://pumpbubble.fun/?lang=zh">
@@ -32,17 +32,17 @@ window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.cl
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="pumpbubble.fun">
 <meta property="og:url" content="https://pumpbubble.fun/">
-<meta property="og:title" content="pumpbubble.fun — live pump.fun bubble map">
-<meta property="og:description" content="Every pump.fun token as a liquid bubble. Size is market cap, colour is price change, gold means someone paid. Live data, unbacked caps filtered out.">
-<meta property="og:image" content="https://pumpbubble.fun/og.png">
+<meta property="og:title" content="See what’s moving, and who’s buying">
+<meta property="og:description" content="Memecoins, crypto and stocks as live bubbles. Insiders, big funds, top traders and KOL records beside them. Free, no sign-up.">
+<meta property="og:image" content="https://pumpbubble.fun/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="pumpbubble.fun — the green P bubble logo over a field of coloured token bubbles">
+<meta property="og:image:alt" content="Glass bubbles of Bitcoin, Nvidia, Ether and other coins and stocks: see what is moving, and who is buying">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@pumpbubblefun">
-<meta name="twitter:title" content="pumpbubble.fun — live pump.fun bubble map">
-<meta name="twitter:description" content="Every pump.fun token as a liquid bubble. Size is market cap, colour is price change, gold means someone paid.">
-<meta name="twitter:image" content="https://pumpbubble.fun/og.png">
+<meta name="twitter:title" content="See what’s moving, and who’s buying">
+<meta name="twitter:description" content="Memecoins, crypto and stocks as live bubbles. Insiders, big funds, top traders and KOL records beside them. Free.">
+<meta name="twitter:image" content="https://pumpbubble.fun/og.jpg">
 
 <link rel="icon" href="/favicon.png" type="image/png" sizes="64x64">
 <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
@@ -60,14 +60,68 @@ window.PB_LANG=L;if(L!=='en'){var h=document.documentElement;h.lang='zh-CN';h.cl
 
 <script type="application/ld+json">
 {
-  "@context": "https://schema.org",
-  "@type": "WebApplication",
-  "name": "pumpbubble.fun",
-  "url": "https://pumpbubble.fun/",
-  "applicationCategory": "FinanceApplication",
-  "operatingSystem": "Any",
-  "description": "Live bubble map of pump.fun tokens, sized by market cap and coloured by price change.",
-  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Organization",
+   "@id": "https://pumpbubble.fun/#org",
+   "name": "pumpbubble.fun",
+   "alternateName": [
+    "pumpbubble",
+    "Pump Bubble"
+   ],
+   "url": "https://pumpbubble.fun/",
+   "logo": "https://pumpbubble.fun/icon-512.png",
+   "sameAs": [
+    "https://x.com/pumpbubblefun",
+    "https://t.me/pumpbubble",
+    "https://t.me/pumpbubblebot"
+   ]
+  },
+  {
+   "@type": "WebSite",
+   "@id": "https://pumpbubble.fun/#site",
+   "name": "pumpbubble.fun",
+   "url": "https://pumpbubble.fun/",
+   "inLanguage": [
+    "en",
+    "zh-Hans"
+   ],
+   "publisher": {
+    "@id": "https://pumpbubble.fun/#org"
+   }
+  },
+  {
+   "@type": "WebApplication",
+   "name": "pumpbubble.fun",
+   "url": "https://pumpbubble.fun/",
+   "applicationCategory": "FinanceApplication",
+   "operatingSystem": "Any",
+   "browserRequirements": "Requires JavaScript",
+   "isAccessibleForFree": true,
+   "publisher": {
+    "@id": "https://pumpbubble.fun/#org"
+   },
+   "description": "See what is moving in one look: pump.fun coins, crypto and stocks as live bubbles. Plus who is buying: insiders, big funds, top traders, KOL records. Free.",
+   "featureList": [
+    "Live bubble maps of pump.fun coins, crypto, US stocks, Base and Robinhood Chain",
+    "Insider trades of Congress, the White House, CEOs and famous investors with the delay of each report",
+    "Bitcoin ETF flows by day and fund",
+    "Hedge fund positions in 15 markets",
+    "Positions of the 100 best Hyperliquid traders",
+    "pump.fun KOL rewards and what their followers made",
+    "Price charts with the news of each big day",
+    "Fed rate odds",
+    "Liquidation levels read from open positions",
+    "Free Telegram buy bot for token communities"
+   ],
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   }
+  }
+ ]
 }
 </script>
 <style>
@@ -1447,7 +1501,7 @@ body.embed #brandbadge.on{display:flex}
 </style>
 </head>
 <body class="map">
-<noscript><div style="padding:16px;max-width:760px;color:#eef2f8;font:15px/1.6 sans-serif"><h1>pumpbubble.fun — live crypto bubble maps and leaderboards</h1><p>Every pump.fun token as a live bubble: size is market cap, colour is price change, unbacked market caps filtered out. Also: Base, Robinhood Chain, the top 250 coins, US stocks, GPU rental prices, pump.fun KOLs ranked by callout rewards with what their calls did for followers, the best pump.fun callers by 2× hit rate, and top traders by realized profit. The map needs JavaScript; the leaderboards below are plain pages.</p><p><a href="/kols">pump.fun KOL leaderboard</a> · <a href="/callers">best pump.fun callers</a> · <a href="/traders">top pump.fun traders</a> · <a href="/trending">trending tokens</a> · <a href="/robinhood">Robinhood Chain tokens</a> · <a href="/gpu-prices">GPU prices</a> · <a href="/market">crypto market</a></p></div></noscript>
+<noscript><div style="padding:16px;max-width:760px;color:#eef2f8;font:15px/1.6 sans-serif"><h1>See what is moving, and who is buying</h1><p>pumpbubble.fun shows memecoins, crypto and US stocks as live bubbles: size is market cap, colour is price change, and market caps with nothing behind them are filtered out. Beside the map: what Congress, CEOs and famous investors trade, where hedge funds are bullish or bearish, Bitcoin ETF flows, what pump.fun pays its KOLs and what their followers made. Free, no sign-up. The map needs JavaScript; these pages do not.</p><p><a href="/insiders">insider trades</a> · <a href="/bitcoin-etf-flows">Bitcoin ETF flows</a> · <a href="/fund-bets">hedge fund bets</a> · <a href="/perp-traders">top perp traders</a> · <a href="/kols">pump.fun KOL leaderboard</a> · <a href="/callers">best pump.fun callers</a> · <a href="/traders">top pump.fun traders</a> · <a href="/trending">trending tokens</a> · <a href="/robinhood">Robinhood Chain tokens</a> · <a href="/why/bitcoin">why Bitcoin moved</a> · <a href="/fed-odds">Fed odds</a> · <a href="/price-predictions">price predictions for 2027</a> · <a href="/big-tech-spending">Big Tech spending</a> · <a href="/oil-tankers">oil tankers</a> · <a href="/gpu-prices">GPU prices</a> · <a href="/bot">free Telegram buy bot</a> · <a href="/market">crypto market</a> · <a href="/data">all data pages</a></p></div></noscript>
 <!-- One icon set for the whole page, drawn for it: line icons at the size of
      the text around them, filled for the few that are marks (bolt, star, X,
      Telegram). The canvas draws the same shapes from these paths (icon2d),
@@ -1538,6 +1592,7 @@ body.embed #brandbadge.on{display:flex}
       <!-- any pump.fun account, trading against callout rewards: opens the lookup panel -->
       <a class="iconbtn" id="lookLink" href="/?trader="><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>Trader lookup<small>What any pump.fun trader really earns</small></a>
       <a class="iconbtn" href="/market"><svg class="ic" aria-hidden="true"><use href="#i-chart"/></svg>Market overview<small>All of crypto in one table</small></a>
+      <a class="iconbtn" href="/data"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Data pages<small>Every number, easy to quote</small></a>
       <!-- The embed is the distribution engine: every site that takes it sends traffic back. -->
       <a class="iconbtn" href="/partners"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Partners<small>Put a live map on your site</small></a>
       <!-- the other language, one tap (the loader above remembers the choice) -->
@@ -4959,7 +5014,8 @@ const ASK_MAP={pumpfun:['pump.fun coin',25],trending:['coin',25],fresh:['coin un
 function askLike(){
   const h=document.querySelector('.tbar h2'),said=h&&h.offsetParent?h.textContent.replace(/\s+/g,' ').trim():'',en=!window.PB_LANG||window.PB_LANG==='en',map=ASK_MAP[S.mode];
   const top=map&&S.tokens.filter(t=>t.solid!==false&&!(t.flags&&t.flags.length)&&!(t.boost>0)&&t.mcap>=1e5&&t.pc&&t.pc.h24>=map[1]&&t.pc.h24<=1500).sort((a,b)=>b.pc.h24-a.pc.h24)[0];
-  const tab=location.origin+'/'+(S.mode===DEFAULT_SOURCE?'':'?source='+encodeURIComponent(fundsOn()?'funds':SRC_OF[S.mode]||S.mode));
+  const PG={insiders:'/insiders',etf:'/bitcoin-etf-flows',cot:'/fund-bets',ptraders:'/perp-traders',bigtech:'/big-tech-spending',energy:'/oil-tankers',reports:'/price-predictions'}[S.mode];
+  const tab=PG&&!fundsOn()?location.origin+PG:location.origin+'/'+(S.mode===DEFAULT_SOURCE?'':'?source='+encodeURIComponent(fundsOn()?'funds':SRC_OF[S.mode]||S.mode));
   const board=/^(kols|callers|traders|smart)$/.test(S.mode);
   const text=en&&said.length>20&&said.length<190?said:top?'A '+map[0]+' worth '+fmtUsd(top.mcap)+' is up '+Math.round(top.pc.h24)+'% in a day. See which one:':'The whole market as live bubbles: memecoins, crypto, stocks, and who is buying. Free.';
   askShare({kind:'like',h:'Like pumpbubble?',p:'Your post is ready. It helps more than you think.',text,url:board||(top&&text!==said)?location.origin+'/s/top10?source='+encodeURIComponent(feedId())+(board?'':'&tf=h24'):tab});

@@ -11,6 +11,7 @@
 
 import { tfetch } from '../src/tfetch.mjs';
 import { edgeCopies, edgeNotes } from '../src/edgecopy.mjs';
+import { indexNowTick } from '../src/indexnow.mjs';
 import { tapGate, restUntil } from '../src/tapgate.mjs';
 import { Guard, runGuard } from '../src/guard.mjs';
 import { audienceTick, previewTo } from '../src/announce.mjs';
@@ -22,7 +23,7 @@ import { CallerBook, pollOnce, defaultHttp as callersHttp, WINDOWS as CALL_WINDO
 import { KolBook, pollKols, KOL_PERIODS, paidWallets } from '../src/kols.mjs';
 import { Audience, TICK_MS, audienceOp } from '../src/audience.mjs';
 import { CHAINS, isChain, poll as evmPoll, ethUsd as evmEthUsd } from '../src/evmbuy.mjs';
-import { handle } from '../src/api.mjs';
+import { allPaths, handle } from '../src/api.mjs';
 import { tgPolling, pollUpdates, nextDelay } from '../src/tgpoll.mjs';
 import { tg as tgCall, webhookSecret as tgSecret } from '../src/tgbot.mjs';
 import { SWAP_CSP } from '../src/refs.mjs';
@@ -1302,7 +1303,7 @@ export class ComputeDO {
    has looked in the last three hours — a full pass over 1,200 accounts is 45
    minutes — and every ten minutes otherwise, so the map is never cold and
    costs little while nobody is on it. */
-const LIQ_BUSY = 90_000, LIQ_IDLE = 600_000, LIQ_SEEN = 3 * 3600e3;
+const LIQ_BUSY = 90_000, LIQ_IDLE = 300_000, LIQ_SEEN = 3 * 3600e3;
 export class LiqDO {
   constructor(state, env) { this.state = state; this.env = env; this.book = new LiqBook(state.storage); this.seenAt = 0; this.running = null; }
   async next() {
@@ -1645,6 +1646,8 @@ export default {
               [feed('pumpfun'), feed('majors'), feed('stocks')]);
             return { pumpfun, majors, stocks };
           }));
+          /* once a day: which pages changed, for Bing and the assistants that read it (src/indexnow.mjs) */
+          if (minute % 15 === 4) await run('indexnow', () => { const kv = kvStore(env); return indexNowTick({ get: k => kv.get(k), put: (k, v) => kv.put(k, v), all: () => allPaths(ctx) }); });
           /* Stocks stay warm for Signals and the first visitor (~15 requests). */
           await run('stocks', () => hit('/api/tokens?source=stocks'));
           /* Robinhood Chain: a few more addresses and a slice of prices (~11

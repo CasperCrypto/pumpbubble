@@ -90,10 +90,19 @@ try {
   fail('image proxy signature check', e.message);
 }
 
+/* ------------------------------------------------- pages to be found */
+/* written out for search engines and assistants: one without its numbers answers 503 */
+await Promise.all(['insiders', 'bitcoin-etf-flows', 'fund-bets', 'perp-traders', 'big-tech-spending', 'oil-tankers', 'price-predictions', 'insider/donald-trump', 'data'].map(async p => {
+  try {
+    const res = await get('/' + p, 25000), b = await res.text(), t = (b.match(/<title>([^<]*)/) || [])[1] || '';
+    res.status === 200 && !/undefined|NaN/.test(b) ? pass('page /' + p, t.slice(0, 70)) : fail('page /' + p, `HTTP ${res.status} ${t.slice(0, 60)}`);
+  } catch (e) { fail('page /' + p, e.message); }
+}));
+
 /* ------------------------------------------------------- share cards */
 /* The picture under every shared link. A cold one used to answer 502, and
    nothing said so: a preview that fails is simply missing on X. */
-await Promise.all([['a leaderboard card', 'kind=table&source=smart&tf=h24'], ['a bubble card', 'kind=bubbles&source=pumpfun&tf=h24']].map(async ([name, q]) => {
+await Promise.all([['a leaderboard card', 'kind=table&source=smart&tf=h24'], ['a bubble card', 'kind=bubbles&source=pumpfun&tf=h24'], ['a number card', 'kind=fact&p=bitcoin-etf-flows']].map(async ([name, q]) => {
   try {
     const t = Date.now();
     const res = await get('/api/card?' + q, 30000);

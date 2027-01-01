@@ -27,6 +27,38 @@ import { offensive } from './decent.mjs';
    As a static import it stopped `npm run dev` from starting at all (since
    2026-10-01). esbuild bundles a literal dynamic import into the Worker. */
 let pngMod = null;
+/* what each data page (src/datapages.mjs) is written from: the same copy its tab is served */
+async function pageData(ctx, path) {
+  const P = DATA_PAGES[path];
+  if (P.view) {
+    const ask = (fn, ...a) => { if (!fn) throw new Error('not here'); return within(fn(...a), 9000, null); };
+    return researchPayload(P.view, { desk: x => ask(ctx.desk, 'view', x), traders: () => ask(ctx.liq, 'best'), notes: ctx.notes || null });
+  }
+  if (path === '/insiders') {
+    const s = await snapshot(ctx, sourceOf('insiders'));
+    return { rows: (s.tokens || []).map(t => t.ins).filter(Boolean), lag: (s.insiders && s.insiders.lag) || null };
+  }
+  const e = (await snapshot(ctx, sourceOf('etf'))).etf || {};
+  return { asset: (e.assets || []).find(a => a.sym === 'BTC') || null, credit: e.credit || null };
+}
+/* One famous person's whole record. The feed holds their newest few rows; the rest
+   is one question to the Insiders object, kept ten minutes at the edge. */
+async function insiderRecord(ctx, slug) {
+  const p = insiderPeople((await pageData(ctx, '/insiders')).rows).find(x => x.slug === slug);
+  if (!p) return null;
+  const kept = ctx.notes ? await ctx.notes.get('person-' + slug) : null;
+  if (kept && Date.now() - kept.t < 600_000) return { ...p, rows: kept.rows };
+  const keys = [...new Set(p.rows.map(r => r.src + ':' + r.who))].slice(0, 3);
+  const more = ctx.insiders ? (await Promise.all(keys.map(key => within(ctx.insiders('person', { key }), 6000, null).catch(() => null)))).flatMap(d => (d && d.rows) || []) : [];
+  const rows = [...new Map([...more, ...p.rows].filter(r => r && r.id).map(r => [r.id, r])).values()];
+  if (ctx.notes && more.length) await ctx.notes.put('person-' + slug, { t: Date.now(), rows: rows.slice(0, 200) }, 3600);
+  return { ...p, rows };
+}
+/* every address on the sitemap, for IndexNow */
+export async function allPaths(ctx) {
+  const [k, i] = await Promise.all([snapshot(ctx, sourceOf('kols-all')).catch(() => null), pageData(ctx, '/insiders').catch(() => null)]);
+  return sitePaths([...new Set(((k && k.tokens) || []).map(t => kolSlug(t.sym)).filter(Boolean))], insiderPeople(i && i.rows).map(p => p.slug));
+}
 const svgToPng = async (svg, w) => (pngMod || (pngMod = await import('./png.mjs'))).svgToPng(svg, w);
 
 /* A card's picture. Drawn in the CardDO, which has the outbound calls and the CPU
@@ -123,7 +155,8 @@ import { setJupKey } from './jupfeed.mjs';
 import { readCards, mergePulls, cardsBoard, cardsOn } from './cards.mjs';
 import { etfView, etfOn, KEY as ETF_KEY } from './etfflows.mjs';
 import { calendarData } from './calendar.mjs';
-import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, fedOddsPage, botPage, warsPage, sitemapXml, llmsTxt, slug as kolSlug } from './pages.mjs';
+import { isSeoPath, kolsPage, kolPage, callersPage, tradersPage, trendingPage, robinhoodPage, gpuPage, whyPage, fedOddsPage, botPage, warsPage, sitemapXml, sitePaths, llmsTxt, slug as kolSlug } from './pages.mjs';
+import { DATA as DATA_PAGES, people as insiderPeople, insiderPage, dataPage } from './datapages.mjs';
 import { renderMarketPage, marketTable, marketSummary, marketJsonLd,
          boardTable, boardSummary, boardJsonLd } from './seo.mjs';
 import { resolveReferral, statement, getAffiliate, isCode } from './affiliates.mjs';
@@ -2325,6 +2358,13 @@ export async function handle(req, ctx) {
         if (!w || w.rows.length < 3) return json({ ok: false, error: 'no count yet' }, 404);
         return cardResponse(ctx, url, ['wars', w.day, w.rows.length], boardSpec('wars', w.rows.slice(0, 10).map(r => ({ ...r, rawImg: r.img })), 'h24', { at: w.at }), 600);
       }
+      /* a data page's one number */
+      if (kind === 'fact') {
+        const p = '/' + (url.searchParams.get('p') || ''), P = Object.hasOwn(DATA_PAGES, p) ? DATA_PAGES[p] : null;
+        const f = P && await pageData(ctx, p).then(d => d && P.fact(d, Date.now())).catch(() => null);
+        if (!f) return json({ ok: false, error: 'no number to show' }, 404);
+        return cardResponse(ctx, url, ['fact', p.slice(1), f.big, f.title, f.line], { kind: 'fact', label: f.label, title: f.title, big: f.big, tone: f.tone, line: f.line }, 1800);
+      }
       if (kind === 'table' || kind === 'board') {
         if (!srcId || (kind === 'table' && !isBoard)) return json({ ok: false, error: 'no such leaderboard' }, 400);
         const movers = !isBoard;
@@ -2398,18 +2438,32 @@ export async function handle(req, ctx) {
       const hid = await hiddenSet(ctx).catch(() => null);
       const shown = list => hid ? list.filter(t => !isHidden(hid, t)) : list;
       if (path === '/sitemap.xml' || path === '/llms.txt') {
-        const kols = await feed('kols-all');
+        const ins = () => pageData(ctx, '/insiders').then(d => insiderPeople(d && d.rows)).catch(() => []);
         if (path === '/llms.txt') {
-          return new Response(llmsTxt({ kols, now }), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=600' } });
+          const [kols, ...facts] = await Promise.all([feed('kols-all'), ...Object.entries(DATA_PAGES).map(([p, P]) =>
+            within(pageData(ctx, p).then(d => { const f = d && P.fact(d, now); return f ? { path: p, text: f.text, as: f.as } : null; }).catch(() => null), 5000, null))]);
+          return new Response(llmsTxt({ kols, now, facts: facts.filter(Boolean) }), { headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=600' } });
         }
+        const [kols, who] = await Promise.all([feed('kols-all'), ins()]);
         const slugs = [...new Set(kols.map(t => kolSlug(t.sym)).filter(Boolean))];
-        return new Response(sitemapXml(slugs, now), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' } });
+        return new Response(sitemapXml(slugs, now, who.map(p => p.slug)), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=600' } });
       }
       if (path.startsWith('/kol/')) {
         const all = await feed('kols-all');
         const t = all.find(x => kolSlug(x.sym) === path.slice(5));
         if (!t) return html('<!doctype html><meta charset="utf-8"><title>Not on the board — pumpbubble.fun</title><p>This KOL is not on pump.fun\'s callout-rewards board right now. <a href="/kols">See the leaderboard</a>.</p>', 404);
         return html(kolPage(t, all, now));
+      }
+      if (path === '/data') return html(dataPage(now));
+      if (Object.hasOwn(DATA_PAGES, path)) {
+        const d = await pageData(ctx, path).catch(() => null), page = DATA_PAGES[path].page(d, now);
+        /* a page without its numbers is an outage, not something to index */
+        return html(page, page.includes('could not be read just now') ? 503 : 200);
+      }
+      if (path.startsWith('/insider/')) {
+        const p = await insiderRecord(ctx, path.slice(9)).catch(() => null);
+        if (!p) return html('<!doctype html><meta charset="utf-8"><title>No trades on record — pumpbubble.fun</title><p>No trades on record under that name. <a href="/insiders">See all insider trades</a>.</p>', 404);
+        return html(insiderPage(p, now));
       }
       if (path === '/kols') return html(kolsPage(await feed('kols-all'), now));
       if (path === '/callers') return html(callersPage(shown(await feed('callers-weekly')), now));

@@ -20,7 +20,7 @@ import { unpack, biggest, onDay, byBar } from '../public/js/whycalc.mjs';
 import { stepName, pctOf } from './odds.mjs';
 import { mostRead } from './kols.mjs';
 
-const esc = s => String(s == null ? '' : s)
+export const esc = s => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 export const ORIGIN = 'https://pumpbubble.fun';
@@ -36,8 +36,8 @@ export function money(n) {
 }
 export const mult = x => (x == null || !Number.isFinite(+x) || +x <= 0) ? '—' : (+x >= 10 ? Math.round(+x) : (+x).toFixed(+x < 1 ? 2 : +x >= 2 ? 1 : 2)) + '×';
 export const pct = x => (x == null || !Number.isFinite(+x)) ? '—' : Math.round(+x * 100) + '%';
-const chg = x => (x == null || !Number.isFinite(+x)) ? '—' : (+x >= 0 ? '+' : '−') + Math.abs(+x).toFixed(Math.abs(+x) >= 100 ? 0 : 1) + '%';
-const count = n => (n == null || !Number.isFinite(+n)) ? '—' : +n >= 1e6 ? (+n / 1e6).toFixed(1) + 'M' : +n >= 1e4 ? Math.round(+n / 1e3) + 'K' : Math.round(+n).toLocaleString('en-US');
+export const chg = x => (x == null || !Number.isFinite(+x)) ? '—' : (+x >= 0 ? '+' : '−') + Math.abs(+x).toFixed(Math.abs(+x) >= 100 ? 0 : 1) + '%';
+export const count = n => (n == null || !Number.isFinite(+n)) ? '—' : +n >= 1e6 ? (+n / 1e6).toFixed(1) + 'M' : +n >= 1e4 ? Math.round(+n / 1e3) + 'K' : Math.round(+n).toLocaleString('en-US');
 export const day = now => new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 export function median(xs) {
@@ -51,22 +51,30 @@ export function median(xs) {
    digits and underscores in practice; anything else is dropped, never encoded. */
 export const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '').slice(0, 40);
 
-/* The pages, in the order the navigation lists them. `src` is the feed each reads. */
+/* The pages. `src` is the feed each reads, `say` is its line on /data, and `top`
+   puts it in the navigation: with all of them there nobody read any. */
 export const PAGES = [
-  { path: '/kols', nav: 'KOL rewards', src: 'kols-all' },
-  { path: '/callers', nav: 'Top callers', src: 'callers-weekly' },
-  { path: '/traders', nav: 'Top traders', src: 'traders-weekly' },
-  { path: '/trending', nav: 'Trending', src: 'trending' },
-  { path: '/robinhood', nav: 'Robinhood Chain', src: 'robinhood' },
-  { path: '/gpu-prices', nav: 'GPU prices', src: null },
-  { path: '/wars', nav: 'Buy wars', src: null },
-  { path: '/why/bitcoin', nav: 'Why it moved', src: null },
-  { path: '/fed-odds', nav: 'Fed odds', src: null },
-  { path: '/bot', nav: 'Buy bot', src: null },
+  { path: '/insiders', nav: 'Insider trades', src: null, top: 1, grp: 'Who is buying', say: 'What Trump, Congress, CEOs and famous investors bought and sold, and how late they said so.' },
+  { path: '/fund-bets', nav: 'Hedge fund bets', src: null, grp: 'Who is buying', say: 'Where hedge funds are bullish or bearish: 15 markets, once a week.' },
+  { path: '/perp-traders', nav: 'Perp traders', src: null, grp: 'Who is buying', say: 'What the 100 best traders of the month on Hyperliquid hold: long or short.' },
+  { path: '/bitcoin-etf-flows', nav: 'Bitcoin ETF flows', src: null, top: 1, grp: 'Who is buying', say: 'Money into and out of the US spot Bitcoin ETFs, by day and by fund.' },
+  { path: '/big-tech-spending', nav: 'Big Tech spending', src: null, grp: 'Why markets move', say: 'What Amazon, Alphabet, Microsoft, Meta, Oracle, Nvidia and Apple spend on data centers, and what they buy.' },
+  { path: '/why/bitcoin', nav: 'Why it moved', src: null, top: 1, grp: 'Why markets move', say: 'The biggest days of Bitcoin, stocks, gold and oil, with what was in the news.' },
+  { path: '/fed-odds', nav: 'Fed odds', src: null, top: 1, grp: 'Why markets move', say: 'The odds of the next Fed decision, from US rate futures.' },
+  { path: '/price-predictions', nav: 'Price predictions', src: null, top: 1, grp: 'Why markets move', say: 'What banks expect for 2027, and how wrong they were about 2026.' },
+  { path: '/oil-tankers', nav: 'Oil tankers', src: null, grp: 'Why markets move', say: 'How many tankers pass Hormuz, Suez, Malacca and Panama, against a year ago.' },
+  { path: '/gpu-prices', nav: 'GPU prices', src: null, grp: 'Why markets move', say: 'What an hour of an H100 or RTX 4090 costs on an open market.' },
+  { path: '/kols', nav: 'KOL rewards', src: 'kols-all', top: 1, grp: 'Memecoins', say: 'What pump.fun pays its KOLs, and what their followers made or lost.' },
+  { path: '/callers', nav: 'Top callers', src: 'callers-weekly', grp: 'Memecoins', say: 'Who called coins that really doubled this week.' },
+  { path: '/traders', nav: 'Top traders', src: 'traders-weekly', grp: 'Memecoins', say: 'Pump.fun traders by profit they really took.' },
+  { path: '/trending', nav: 'Trending', src: 'trending', top: 1, grp: 'Memecoins', say: 'The coins trading hardest for their size right now.' },
+  { path: '/robinhood', nav: 'Robinhood Chain', src: 'robinhood', grp: 'Memecoins', say: 'The tokens of Robinhood Chain, clones removed.' },
+  { path: '/wars', nav: 'Buy wars', src: null, grp: 'Memecoins', say: 'Communities ranked each day by how many people bought.' },
+  { path: '/bot', nav: 'Buy bot', src: null, top: 1, grp: 'Free tools', say: 'Free buy alerts for a Telegram group.' },
 ];
 /* one page a chart: /why/nvidia answers "why did Nvidia drop" with the days and what happened on them */
 export const WHY = { bitcoin: 'btc', ethereum: 'eth', solana: 'sol', 'sp-500': 'spx', nvidia: 'nvda', anthropic: 'ant', gold: 'gold', oil: 'oil', 'us-dollar': 'usd', 'us-10-year-rate': 'us10y' };
-export const isSeoPath = p => PAGES.some(x => x.path === p) || (p.startsWith('/why/') && Object.hasOwn(WHY, p.slice(5))) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
+export const isSeoPath = p => p === '/data' || PAGES.some(x => x.path === p) || /^\/insider\/[a-z0-9-]{2,40}$/.test(p) || (p.startsWith('/why/') && Object.hasOwn(WHY, p.slice(5))) || /^\/kol\/[a-z0-9_-]{1,40}$/.test(p);
 
 const STYLE = `:root{--bg:#070910;--ink:#eef2f8;--dim:#8a93a6;--line:rgba(255,255,255,.10);--mint:#28e08c;--mint2:#3df09b;--gold:#f5c542;--rose:#ff4d6d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -87,6 +95,9 @@ table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:ta
 th,td{padding:9px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.06);white-space:nowrap}
 thead th{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line)}
 th.n,td.n{text-align:left}td.r,th.r{color:var(--dim);width:40px}td.n small{display:block;color:var(--dim);font-size:12px}
+small.p{display:none}td.dl{white-space:normal;min-width:260px}
+@media(max-width:600px){.w,${[3, 4, 5, 6, 7, 8, 9].map(i => `.h${i} td:nth-child(${i})`).join(',')}{display:none}small.p{display:block;color:var(--dim);font-size:12px}td.n,td.dl,td.am{white-space:normal;min-width:0;overflow-wrap:break-word}td.am small{white-space:nowrap}.tw th,.tw td{padding-left:7px;padding-right:7px}.tw table{font-size:13.5px}.tw tr>:first-child{padding-left:14px}.tw tr>:last-child{padding-right:14px}}
+@media(max-width:350px){.tw table{font-size:12.5px}small.p,td.n small{font-size:11px}}
 .up{color:var(--mint2)}.dn{color:var(--rose)}.mid{color:var(--gold)}
 .faq h3{margin-top:18px}.faq p{margin:4px 0 0;color:#c9d1de}
 footer{margin-top:52px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);font-size:13px}`;
@@ -103,7 +114,8 @@ export function layout({ path, title, desc, h1, lead, stats = [], body = '', met
   ];
   /* `<` in JSON-LD would end the script element early: a username could carry it */
   const ldText = ld.map(o => JSON.stringify(o).replace(/</g, '\\u003c')).map(t => `<script type="application/ld+json">${t}</script>`).join('\n');
-  const navHtml = PAGES.map(p => `<a href="${p.path}"${p.path === path ? ' class="on"' : ''}>${esc(p.nav)}</a>`).join('');
+  const link = p => `<a href="${p.path}"${p.path === path ? ' class="on"' : ''}>${esc(p.nav)}</a>`;
+  const navHtml = PAGES.filter(p => p.top).map(link).join('') + link({ path: '/data', nav: 'All data' });
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -115,9 +127,9 @@ export function layout({ path, title, desc, h1, lead, stats = [], body = '', met
 <link rel="icon" href="/favicon.png">
 <meta property="og:type" content="website"><meta property="og:site_name" content="pumpbubble.fun">
 <meta property="og:url" content="${url}"><meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(ogImage || ORIGIN + '/og.png')}">
+<meta property="og:description" content="${esc(desc)}"><meta property="og:image" content="${esc(ogImage || ORIGIN + '/og.jpg')}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:site" content="@pumpbubblefun">
-<meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(ogImage || ORIGIN + '/og.png')}">
+<meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${esc(ogImage || ORIGIN + '/og.jpg')}">
 <style>${STYLE}</style>
 <link rel="stylesheet" href="/glass.css">
 ${ldText}
@@ -132,16 +144,17 @@ ${stats.length ? `<div class="stats">${stats.map(([v, l]) => `<div class="stat">
 ${body}
 ${method ? `<h2>How this is measured</h2>${method}` : ''}
 ${faq.length ? `<h2>Questions</h2><div class="faq">${faq.map(([q, a]) => `<h3>${esc(q)}</h3><p>${esc(a)}</p>`).join('')}</div>` : ''}
-<footer>pumpbubble.fun — live bubble maps and leaderboards for crypto: pump.fun, Base, Robinhood Chain, the wider market and compute. Free to use; not financial advice.<br>
-${navHtml.replace(/ class="on"/g, '')} · <a href="/market">Crypto market</a> · <a href="/partners">Partners &amp; API</a> · <a href="https://x.com/pumpbubblefun" rel="noopener">X</a> · <a href="https://t.me/pumpbubble" rel="noopener">Telegram</a> · <a href="/llms.txt">llms.txt</a></footer>
+<footer>pumpbubble.fun — live bubble maps and leaderboards for crypto: memecoins, crypto, stocks, and who is buying. Free to use; not financial advice.<br>
+${[...PAGES, { path: '/data', nav: 'All data' }].map(link).join(' · ').replace(/ class="on"/g, '')} · <a href="/market">Crypto market</a> · <a href="/partners">Partners &amp; API</a> · <a href="https://x.com/pumpbubblefun" rel="noopener">X</a> · <a href="https://t.me/pumpbubble" rel="noopener">Telegram</a> · <a href="/llms.txt">llms.txt</a></footer>
 </div></body></html>`;
 }
 
-export const table = (head, rows) => `<div class="tw"><table><thead><tr>${head.map(([h, c]) => `<th class="${c || ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+/* a column whose head carries `w` is for wide screens: a phone gets the rest, without a sideways scroll */
+export const table = (head, rows) => `<div class="tw"><table class="${head.map(([, c], i) => (/\bw\b/.test(c || '') ? 'h' + (i + 1) : '')).filter(Boolean).join(' ')}"><thead><tr>${head.map(([h, c]) => `<th class="${c || ''}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 const who = t => t.xh ? `${esc(t.sym)}<small>@${esc(t.xh)}</small>` : esc(t.sym);
 /* what a KOL's buyers made: null until somebody bought through a call */
 const made = k => (k && k.tails > 0 && k.tailPnl != null ? k.tailPnl : null);
-const signed = v => (v == null ? '—' : (v < 0 ? '−' : '+') + (Math.abs(v) < 1 ? '$0' : money(Math.abs(v))));
+export const signed = v => (v == null ? '—' : (v < 0 ? '−' : '+') + (Math.abs(v) < 1 ? '$0' : money(Math.abs(v))));
 const madeTone = v => (v == null ? '' : v < 0 ? 'dn' : 'up');
 
 /* ---------------------------------------------------------------- KOLs */
@@ -162,7 +175,7 @@ export function kolsPage(tokens, now = Date.now()) {
     : 'The board is filling — open the live board for the current numbers.';
   const body = `<h2>pump.fun KOLs by callout rewards</h2>
 <p class="muted">Ranked by what pump.fun has paid, all time. Followers made is what everyone who bought through the KOL's calls was up or down, together, 24 hours after buying.</p>
-${table([['#', 'r'], ['KOL', 'n'], ['Rewards'], ['Payouts'], ['Followers'], ['Followers made'], ['Calls'], ['Median peak'], ['Hit 2×']],
+${table([['#', 'r'], ['KOL', 'n'], ['Rewards'], ['Payouts', 'w'], ['Followers', 'w'], ['Followers made'], ['Calls', 'w'], ['Median peak', 'w'], ['Hit 2×', 'w']],
     rows.slice(0, 100).map(t => { const k = t.kol; const s = slug(t.sym);
       return `<tr><td class="r">${esc(String(t.rank || ''))}</td><td class="n">${s ? `<a href="/kol/${s}">${who(t)}</a>` : who(t)}</td><td class="up">${money(k.paid)}</td><td>${esc(String(k.payouts || 0))}</td><td>${count(k.followers)}</td><td class="${madeTone(made(k))}">${signed(made(k))}</td><td>${k.n == null ? '—' : esc(String(k.n))}</td><td>${mult(k.medPeak)}</td><td>${pct(k.hit2)}</td></tr>`; }))}`;
   return layout({
@@ -229,7 +242,7 @@ export function callersPage(tokens, now = Date.now()) {
     desc: top ? `This week's top pump.fun caller: ${top.sym}, ${pct(top.caller.hit2)} of ${top.caller.n} calls hit 2×. Ranked by hit rate, not one lucky call. Live.` : 'Best pump.fun callers, ranked by 2× hit rate. Live.',
     h1: 'Best pump.fun callers this week',
     lead,
-    body: table([['#', 'r'], ['Caller', 'n'], ['Hit 2×'], ['Median peak'], ['Calls'], ['Best call']],
+    body: table([['#', 'r'], ['Caller', 'n'], ['Hit 2×'], ['Median peak'], ['Calls'], ['Best call', 'w']],
       rows.slice(0, 50).map(t => `<tr><td class="r">${esc(String(t.rank || ''))}</td><td class="n">${who(t)}</td><td class="up">${pct(t.caller.hit2)}</td><td>${mult(t.caller.med)}</td><td>${esc(String(t.caller.n || 0))}</td><td>${esc(t.caller.best || '—')}</td></tr>`)),
     method: `<p>From pump.fun's public callout feeds and each caller's callout statistics for the last 7 days. The ranking is the lower bound of the 95% Wilson interval of the share of calls that reached 2× at their peak, with at least 5 calls in the week — a caller who went 3 for 3 has shown less than one who went 20 for 30.</p>`,
     faq: [
@@ -253,7 +266,7 @@ export function tradersPage(tokens, now = Date.now()) {
     desc: top ? `This week's top pump.fun trader by realized PnL: ${top.sym}, +${money(top.realized)} banked. Ranked by profit actually taken. Live.` : 'Top pump.fun traders by realized profit. Live.',
     h1: 'Top pump.fun traders this week, by realized profit',
     lead,
-    body: table([['#', 'r'], ['Trader', 'n'], ['Banked'], ['Open'], ['Total'], ['Positions']],
+    body: table([['#', 'r'], ['Trader', 'n'], ['Banked'], ['Open', 'w'], ['Total'], ['Positions', 'w']],
       rows.slice(0, 50).map((t, i) => `<tr><td class="r">${i + 1}</td><td class="n">${who(t)}</td><td class="up">+${money(t.realized)}</td><td class="${t.unrealized >= 0 ? 'up' : 'dn'}">${t.unrealized ? (t.unrealized >= 0 ? '+' : '−') + money(Math.abs(t.unrealized)) : '—'}</td><td class="${t.total >= 0 ? 'up' : 'dn'}">${t.total ? (t.total >= 0 ? '+' : '−') + money(Math.abs(t.total)) : '—'}</td><td>${esc(String(t.positions ?? '—'))}</td></tr>`)),
     method: `<p>From pump.fun's public weekly PnL leaderboard, re-ranked by realized profit. Everyone on it is a pump.fun profile that opted in; nothing is shown that pump.fun does not publish. Open is the unrealized PnL of positions still held.</p>`,
     faq: [
@@ -271,7 +284,7 @@ function tokenPage({ path, tokens, now, live, title, h1, intro, desc, faq, chain
     : `${intro} The board is filling — open the live map.`;
   return layout({
     path, now, live, title, h1, lead, desc: desc(rows),
-    body: table([['#', 'r'], ['Token', 'n'], ['Market cap'], ['24h'], ['1h'], ['24h volume'], ['Chain']],
+    body: table([['#', 'r'], ['Token', 'n'], ['Market cap'], ['24h'], ['1h', 'w'], ['24h volume', 'w'], ['Chain', 'w']],
       rows.map((t, i) => `<tr><td class="r">${i + 1}</td><td class="n">$${esc(t.sym)}<small>${esc(t.name || '')}</small></td><td>${money(t.mcap)}</td><td class="${t.pc && t.pc.h24 >= 0 ? 'up' : 'dn'}">${chg(t.pc && t.pc.h24)}</td><td class="${t.pc && t.pc.h1 >= 0 ? 'up' : 'dn'}">${chg(t.pc && t.pc.h1)}</td><td>${money(t.vol)}</td><td>${esc(chainName || t.chain || '')}</td></tr>`)),
     method: `<p>Market caps from each token's own data (pump.fun, Blockscout and DexScreener depending on the chain), price changes from DexScreener and our own market-cap history. Tokens whose market cap is not backed by liquidity or trading — thin pools, copycat tickers — are filtered out, as they are on the live map.</p>`,
     faq,
@@ -310,7 +323,7 @@ export function gpuPage(feed, now = Date.now()) {
     desc: gpus.length ? 'GPU price per hour on Akash now: ' + gpus.slice(0, 5).map(g => g.model + ' $' + g.usdPerHour.toFixed(2)).join(', ') + '. Free JSON API.' : 'Live GPU rental prices per hour.',
     h1: 'GPU rental prices per hour, live',
     lead,
-    body: table([['GPU', 'n'], ['Typical $/hour'], ['From $/hour'], ['24h'], ['7d'], ['Free / listed']],
+    body: table([['GPU', 'n'], ['Typical $/hour'], ['From $/hour', 'w'], ['24h', 'w'], ['7d'], ['Free / listed', 'w']],
       gpus.map(g => `<tr><td class="n">${esc(g.model)}</td><td><b>$${g.usdPerHour.toFixed(2)}</b></td><td>${g.fromUsdPerHour != null ? '$' + g.fromUsdPerHour.toFixed(2) : '—'}</td><td>${chg(g.change24h)}</td><td>${chg(g.change7d)}</td><td>${g.gpusListed ? esc(String(g.gpusFree ?? '—')) + ' / ' + esc(String(g.gpusListed)) : '—'}</td></tr>`))
       + `<p>Free JSON: <a href="/api/compute/gpus">/api/compute/gpus</a> (add <code>?history=1</code> for hourly points) — please link back where you show it.</p>`,
     method: `<p>Read from Akash Network's public console API: each provider's own bid for one GPU for one hour, weighted by the GPUs on offer. "From" is the cheapest bid with a GPU actually free. Day and week changes come from our own hourly history and stay empty until a point that old exists.</p>`,
@@ -342,8 +355,8 @@ export function whyPage(p, slug, now = Date.now()) {
     desc: `${Name} is at ${px(a.c[last])}, ${mv(span_)} ${since}. ${top ? `Biggest day: ${mv(top.mv)} on ${when(top.d)} — ${said(top)}.` : ''}`,
     h1: `Why did ${name} move?`,
     lead: `As of ${esc(day(now))}, ${esc(name)} is at <b>${esc(px(a.c[last]))}</b>, ${esc(mv(span_))} ${esc(since)}. ${down ? `Its biggest one-day fall came on <b>${esc(when(down.d))}</b> (${esc(mv(down.mv))}): ${esc(said(down))}. ` : ''}${upb ? `Its biggest rise came on <b>${esc(when(upb.d))}</b> (${esc(mv(upb.mv))}): ${esc(said(upb))}.` : ''}`,
-    body: '<h2>The biggest days</h2>' + table([['Day', 'n'], ['Move'], ['Price'], ['What happened', 'n'], ['Source', 'n']],
-      big.map(b => { const e = pick(b); return `<tr><td class="n">${esc(when(b.d))}</td><td><b>${esc(mv(b.mv))}</b></td><td>${esc(px(a.c[b.i]))}</td><td class="n" style="white-space:normal;min-width:240px">${e ? `<b>${esc(e.t)}</b>${b.prev.includes(e) ? ' <span class="muted">(the day before)</span>' : ''}<br><span class="muted">${esc(e.x || '')}</span>` : '<span class="muted">No event on record</span>'}</td><td class="n">${e && /^https:\/\//.test(e.u || '') ? `<a href="${esc(e.u)}" rel="nofollow noopener" target="_blank">${esc(src(e))}</a>` : '—'}</td></tr>`; }))
+    body: '<h2>The biggest days</h2>' + table([['Day', 'n'], ['Move'], ['Price', 'w'], ['What happened', 'n'], ['Source', 'n w']],
+      big.map(b => { const e = pick(b); return `<tr><td class="n">${esc(when(b.d))}</td><td><b>${esc(mv(b.mv))}</b></td><td>${esc(px(a.c[b.i]))}</td><td class="n dl">${e ? `<b>${esc(e.t)}</b>${b.prev.includes(e) ? ' <span class="muted">(the day before)</span>' : ''}<br><span class="muted">${esc(e.x || '')}</span>${/^https:\/\//.test(e.u || '') ? `<small class="p"><a href="${esc(e.u)}" rel="nofollow noopener">source</a></small>` : ''}` : '<span class="muted">No event on record</span>'}</td><td class="n">${e && /^https:\/\//.test(e.u || '') ? `<a href="${esc(e.u)}" rel="nofollow noopener" target="_blank">${esc(src(e))}</a>` : '—'}</td></tr>`; }))
       + `<p>The same for ${Object.keys(WHY).filter(s => s !== slug).map(s => `<a href="/why/${s}">${esc((p.assets.find(x => x.id === WHY[s]) || {}).name || s)}</a>`).join(' · ')}</p>`,
     method: `<p>Daily closing prices from Yahoo Finance; a move is the change from the close before. Events come from the Federal Reserve, the US Bureau of Labor Statistics, company filings and dated news reports, each linked. The table shows what happened on a day beside what the price did that day; it does not claim one caused the other, and a day with no dated news on record says so.${a.by ? ` ${esc(a.name)} is a futures price: on the days its contract changes over, the move is ${esc(a.by)}'s.` : ''} Not financial advice.</p>`,
     faq: [
@@ -444,19 +457,25 @@ export function warsPage(w, now = Date.now()) {
     h1: 'Buy wars', live: BOT_ADD, ctaText: 'Put your token in — free →', dated: !!top, fresh: 'counted once a day at 18:00 UTC', ogImage: top ? `${ORIGIN}/api/card?kind=wars&d=${w.day}` : undefined,
     lead: top ? `<b>$${esc(top.sym)}</b> won ${esc(on)} with <b>${top.buyers.toLocaleString('en-US')} buyers</b> in 24 hours${w.streak > 1 ? `, ${w.streak} days in a row` : ''}. ${rows.length} communities were ranked, by how many wallets bought more than they sold.`
       : 'Every day at 18:00 UTC the communities that run the free pumpbubble buy bot are ranked by how many wallets bought their coin. The first count has not been made yet.',
-    body: rows.length ? table([['#', 'r'], ['Token', 'n'], ['Buyers 24h'], ['Buys'], ['Bought'], ['Price 24h']],
+    body: rows.length ? table([['#', 'r'], ['Token', 'n'], ['Buyers 24h'], ['Buys', 'w'], ['Bought', 'w'], ['Price 24h']],
       rows.slice(0, 100).map(r => `<tr><td class="r">${r.rank}</td><td class="n"><a href="/t/${esc(r.mint)}">$${esc(r.sym)}</a>${r.name ? `<small>${esc(r.name)}</small>` : ''}</td><td>${r.buyers.toLocaleString('en-US')}</td><td>${r.buys == null ? '—' : r.buys.toLocaleString('en-US')}</td><td>${r.vol == null ? '—' : money(r.vol)}</td><td class="${r.pc == null ? '' : r.pc >= 0 ? 'up' : 'dn'}">${r.pc == null ? '—' : (r.pc >= 0 ? '+' : '') + r.pc.toFixed(1) + '%'}</td></tr>`)) : '',
     method: '<p>Buyers are wallets that bought more of a coin than they sold over the last 24 hours, counted by Jupiter over every trade on Solana. Coins with fewer than three are not ranked, and a coin with no published figure is left out rather than shown as zero. A boost on the map does not change a place here.</p>',
     faq,
   });
 }
 
-export function sitemapXml(kols = [], now = Date.now()) {
-  const lm = new Date(now).toISOString();
+/* every address worth finding. `insiders` are the slugs of people with trades on record. */
+export const sitePaths = (kols = [], insiders = []) => ['/', '/data', ...PAGES.map(p => p.path), '/market', '/board', '/partners', '/swap', '/launch',
+  ...Object.keys(WHY).filter(s => s !== 'bitcoin').map(s => '/why/' + s), ...insiders.map(s => '/insider/' + s), ...kols.map(s => '/kol/' + s)];
+export function sitemapXml(kols = [], now = Date.now(), insiders = []) {
+  /* the day, not the second: a date that says "just now" on every read is one
+     a search engine learns to ignore */
+  const lm = new Date(now).toISOString().slice(0, 10);
   const urls = [
-    ['/', 'hourly', '1.0'], ...PAGES.map(p => [p.path, 'hourly', '0.9']), ['/market', 'hourly', '0.8'], ['/board', 'hourly', '0.6'],
+    ['/', 'hourly', '1.0'], ['/data', 'daily', '0.8'], ...PAGES.map(p => [p.path, 'hourly', '0.9']), ['/market', 'hourly', '0.8'], ['/board', 'hourly', '0.6'],
     ['/partners', 'weekly', '0.5'], ['/swap', 'weekly', '0.4'], ['/launch', 'weekly', '0.7'],
     ...Object.keys(WHY).filter(s => s !== 'bitcoin').map(s => ['/why/' + s, 'daily', '0.8']),
+    ...insiders.map(s => ['/insider/' + s, 'daily', '0.7']),
     ...kols.map(s => ['/kol/' + s, 'daily', '0.5']),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`
@@ -466,16 +485,27 @@ export function sitemapXml(kols = [], now = Date.now()) {
 
 /* llms.txt (llmstxt.org): what the site is, in a form a language model can
    quote, with today's headline numbers so an answer can carry them. */
-export function llmsTxt({ kols = [], now = Date.now() } = {}) {
+export function llmsTxt({ kols = [], now = Date.now(), facts = [] } = {}) {
   const k = kols.filter(t => t && t.kol);
   const paid = k.reduce((s, t) => s + (t.kol.paid || 0), 0);
   const fol = mostRead(k.map(t => t.kol)) ? k.filter(t => t.kol.tails >= 100 && made(t.kol) != null) : [], lost = fol.reduce((s, t) => s + made(t.kol), 0);
   return `# pumpbubble.fun
 
-> Free live crypto bubble maps and leaderboards: pump.fun tokens, pump.fun KOLs and callers, top traders by realized profit, Base, Robinhood Chain, the wider crypto market, US stocks, and GPU rental prices. Every bubble is a token: size is market cap, colour is price change. Unbacked market caps are filtered out. Not financial advice.
+> Free live bubble maps and market data: memecoins, crypto and US stocks as bubbles, and who is buying them — insider trades (Congress, the White House, CEOs, famous investors), hedge fund positions, the best Hyperliquid traders, Bitcoin ETF flows, pump.fun KOLs and callers. Also Fed odds, bank price forecasts and how they turned out, Big Tech spending, oil tanker traffic and GPU rental prices. Every bubble is a token: size is market cap, colour is price change. Unbacked market caps are filtered out. Not financial advice.
 
 pumpbubble.fun is independent of pump.fun. Data is read from public sources (pump.fun's public endpoints, DexScreener, Blockscout, CoinPaprika, Nasdaq, Akash) and measured, never estimated: a value that could not be measured is shown as missing, not zero.
-${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${money(paid)} in callout rewards (USDC); the #1 is ${k[0].sym} with ${money(k[0].kol.paid)}.${fol.length ? ` The people who bought through their calls ${lost < 0 ? 'lost' : 'made'} ${money(Math.abs(lost))} together, counted 24 hours after buying.` : ''}\n` : ''}
+${k.length ? `\nAs of ${day(now)}: pump.fun has paid its top ${k.length} KOLs ${money(paid)} in callout rewards (USDC); the #1 is ${k[0].sym} with ${money(k[0].kol.paid)}.${fol.length ? ` The people who bought through their calls ${lost < 0 ? 'lost' : 'made'} ${money(Math.abs(lost))} together, counted 24 hours after buying.` : ''}\n` : ''}${facts.length ? `\n## Today's numbers\n\n${facts.map(f => `- ${f.text} (${f.as ? f.as + ', ' : ''}${ORIGIN}${f.path})`).join('\n')}\n` : ''}
+## Who is buying, and why markets move (server-rendered, each with its date and method)
+
+- [Insider trades](${ORIGIN}/insiders): what the White House, Congress, company bosses, famous investors and companies that hold crypto bought and sold, with the date of the trade, the date it was filed and the days between. One page a person at ${ORIGIN}/insider/<name>, for example ${ORIGIN}/insider/nancy-pelosi.
+- [Hedge fund bets](${ORIGIN}/fund-bets): the net position of hedge funds in 15 US futures markets each week, and where it ranks in the last three years.
+- [Perp traders](${ORIGIN}/perp-traders): how many of the 100 best traders of the month on Hyperliquid are long and short, per asset.
+- [Bitcoin ETF flows](${ORIGIN}/bitcoin-etf-flows): daily net flow of the US spot Bitcoin ETFs in total and by fund.
+- [Big Tech spending](${ORIGIN}/big-tech-spending): capital spending of seven companies by quarter and over 12 months, and their acquisitions and stakes.
+- [Price predictions](${ORIGIN}/price-predictions): banks' forecasts for the end of 2027 (Bitcoin, S&P 500, gold, oil, the Fed rate) and how their forecasts for 2026 compared with what happened.
+- [Oil tankers](${ORIGIN}/oil-tankers): tanker traffic through Hormuz, Suez, Malacca and other straits against a year ago.
+- [All data pages](${ORIGIN}/data)
+
 ## Leaderboards (server-rendered, updated continuously)
 
 - [pump.fun KOL leaderboard](${ORIGIN}/kols): callout rewards paid by pump.fun, followers, and each KOL's call record — median and average peak, 2× hit rate, and what the people who bought through their calls made or lost 24 hours later. One page per KOL at ${ORIGIN}/kol/<name>.

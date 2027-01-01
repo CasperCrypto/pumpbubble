@@ -16,6 +16,7 @@ import { buildPodiumSvg } from './podiumcard.mjs';
 import { buildTokenSvg } from './tokencard.mjs';
 import { buildBubbleSvg } from './bubblecard.mjs';
 import { buildBuyCardSvg } from './buycard.mjs';
+import { buildFactSvg } from './factcard.mjs';
 
 const listed = spec => (spec.kind === 'podium' || spec.kind === 'bubbles' ? (spec.rows || []).slice(0, 10) : [spec]);
 const ref = r => ({ img: String((r && r.img) || ''), rawImg: String((r && r.rawImg) || '') });
@@ -44,6 +45,7 @@ export async function cardSvg(spec, load, ms = ART_MS) {
   const svg = spec.kind === 'podium' ? buildPodiumSvg(withArt)
     : spec.kind === 'bubbles' ? buildBubbleSvg(withArt)
     : spec.kind === 'token' ? buildTokenSvg({ ...spec, logo: art[0] })
+    : spec.kind === 'fact' ? buildFactSvg(spec)
     : buildBuyCardSvg(spec, art[0]);
   return { svg, missing };
 }

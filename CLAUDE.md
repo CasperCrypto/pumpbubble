@@ -1508,6 +1508,21 @@ The homepage carries a `<noscript>` summary and links for crawlers that do not r
   carry `</script>`. A missing record is a dash. A KOL not on the board is a 404, not an empty page.
 - Hidden tokens (the console's hide list) stay hidden here too.
 
+### The data pages, and being found (2027-01-01)
+
+Asked as "improve seo, geo etc". Measured that day: a web search for *pumpbubble.fun* did not return the site at all. `src/datapages.mjs`
+writes out the Smart money and Research tabs: `/insiders` (and `/insider/<name>`, one a famous person), `/bitcoin-etf-flows`, `/fund-bets`,
+`/perp-traders`, `/big-tech-spending`, `/oil-tankers`, `/price-predictions`, and the hub `/data`, linked from More.
+- **Each page has one number, `fact()`**: its share picture (`/api/card?kind=fact&p=insiders`, `src/factcard.mjs`), its line in `/llms.txt`
+  ("Today's numbers") and its sentence come from the same row. A new page needs a `PAGES` line with `grp` and `say`, a `DATA` entry and a test row.
+- **Who traded is said exactly**: a politician or boss *reported* a trade (the filing covers a spouse or their firm); a fund or a
+  company trades for itself (`trade()`), a fund in a quarter, not on a day. Futures shorts that are half a hedge are never the headline.
+- `robots.txt` shut crawlers out of `/api/` **and so out of `/api/card`**, which X's crawler obeys; the pictures are allowed now.
+- **IndexNow** (`src/indexnow.mjs`, daily at 07 UTC, KV `indexnow` holds the last answer): Bing, so ChatGPT's search, Yandex, Seznam, Naver.
+  The key file in `public/` is public by design. Google takes part in none of it: the operator adds the site to Search Console himself.
+- `public/og.jpg` is the site's own preview (it was `og.png`, whose words were two redesigns old). The navigation shows the pages with `top`.
+- Credits stay: TFTC on ETF flows, World Monitor on tankers (both CC BY 4.0).
+
 ## Outreach and /bot (2026-10-15)
 
 Asked as "we have features, data, a bot, a swap — but no users and nobody paying". Measured that day:

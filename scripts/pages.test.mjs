@@ -86,7 +86,7 @@ console.log('\nsitemap, llms.txt, routing');
   const sm = sitemapXml(['kol0', 'kol1'], NOW);
   ok('every board in the sitemap', PAGES.every(p => sm.includes('<loc>https://pumpbubble.fun' + p.path + '</loc>')));
   ok('one page per KOL', sm.includes('/kol/kol0</loc>') && sm.includes('/kol/kol1</loc>'));
-  ok('lastmod is now', sm.includes('<lastmod>2026-10-12T09:30:00.000Z</lastmod>'));
+  ok('lastmod is the day, not the second', sm.includes('<lastmod>2026-10-12</lastmod>'));
   const llms = llmsTxt({ kols: [kol(0), kol(1)], now: NOW });
   ok('llms.txt: headline numbers', llms.includes('$599K') && llms.includes('kol0') && llms.includes('lost $592K together'));
   ok('llms.txt: every board linked', PAGES.every(p => llms.includes('https://pumpbubble.fun' + p.path)));
