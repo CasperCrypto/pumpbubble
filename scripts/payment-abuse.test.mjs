@@ -9,7 +9,7 @@
        node scripts/payment-abuse.test.mjs
    ========================================================================== */
 
-import { createOrder, findPayment, scanTreasury, activateBoost, TIERS } from '../src/boosts.mjs';
+import { createOrder, findPayment, scanTreasury, activateBoost, activateAd, addPending, listPending, sweepPayments, settleByHand, TIERS } from '../src/boosts.mjs';
 
 const TREASURY = '6k8T4fXq5vt3asVnywaHgfw4ApRexGHupbUU8e3TsW1C';
 const PAYER = 'PayerWa11etAddressAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -21,6 +21,7 @@ const ok = (n, d = '') => { pass++; console.log(`  PASS  ${n}${d ? '  — ' + d 
 const no = (n, d = '') => { fail++; console.log(`  FAIL  ${n}${d ? '  — ' + d : ''}`); };
 
 /* ------------------------------------------------------------ fake chain */
+let HELD = [];     // the coins the paying wallet holds
 let CHAIN = [];   // [{ signature, lamports, blockTime, to, err, keys }]
 
 globalThis.fetch = async (url, opts) => {
@@ -47,6 +48,10 @@ globalThis.fetch = async (url, opts) => {
       },
       transaction: { message: { accountKeys: keys.map(pubkey => ({ pubkey })) } },
     });
+  }
+  if (method === 'getTokenAccountsByOwner') {
+    if (HELD === 'down') return new Response('busy', { status: 429 });
+    return reply({ value: HELD.includes(params[1].mint) ? [{ account: { data: { parsed: { info: { tokenAmount: { amount: '5' } } } } } }] : [] });
   }
   return reply(null);
 };
@@ -162,6 +167,40 @@ console.log('\n== one payment, one boost ==');
   const boosts = await store.get('boosts');
   boosts.length === 1 ? ok('replaying one payment for several boosts', 'only 1 boost stored')
                       : no('replaying one payment for several boosts', `${boosts.length} boosts stored`);
+}
+
+console.log('\n== rounded up, with no reference ==');
+{
+  const A = '9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump', B = 'FDt7nM44JiLvx54GRMASxETTaNw4rGjRtnP6s6mTpump';
+  const mk = () => { const m = new Map(); return { async get(k) { return m.has(k) ? structuredClone(m.get(k)) : null; }, async put(k, v) { m.set(k, v); } }; };
+  const ad = (mint, tierId = 'rail', kind = 'ad') => createOrder({ mint, sym: mint === A ? 'AAA' : 'BBB', tierId, kind, solPrice: 58, treasury: TREASURY });
+  let n = 0;
+  const run = async (orders, pay, held, s = mk()) => {
+    for (const o of orders) await addPending(s, o);
+    HELD = held; CHAIN = [{ signature: 'sig_round_' + ++n, blockTime: secondsNow(), to: TREASURY, ...pay }];
+    return { s, got: await sweepPayments(s, RPC, TREASURY), sig: CHAIN[0].signature };
+  };
+  const t = (name, good, d) => (good ? ok : no)(name, d);
+  const a = await ad(A), b = await ad(B), round = { lamports: 345736116 };
+  let r = await run([a, b], round, [B]);
+  t('$20 typed for a $19 ad, by a holder', r.got.length === 1 && r.got[0].mint === B, r.got.map(x => x.title).join() || 'nothing');
+  t('the order leaves the waiting list', (await listPending(r.s)).length === 1);
+  await sweepPayments(r.s, RPC, TREASURY);
+  t('and is used once', (await r.s.get('ads')).length === 1);
+  t('a used payment cannot be given away by hand', await settleByHand(r.s, RPC, TREASURY, r.sig, a.id).then(() => false, () => true));
+  r = await run([a], round, []);
+  t('a payer who holds none of it waits for the operator', r.got.length === 0);
+  const s2 = await settleByHand(r.s, RPC, TREASURY, r.sig, a.id);
+  t('the operator can say what it was for', s2.mint === A && (await r.s.get('ads'))[0].sig === r.sig);
+  t('two coins held and both ordered: waits', (await run([a, b], round, [A, B])).got.length === 0);
+  t('the same ad ordered twice: one runs', (await run([await ad(B), await ad(B)], round, [B])).got.length === 1);
+  t('rounded down: waits', (await run([b], { lamports: b.lamports - 1e6 }, [B])).got.length === 0);
+  t('far too much: waits', (await run([b], { lamports: Math.ceil(b.lamports * 1.2) }, [B])).got.length === 0);
+  t('a holder read that failed is not guessed at', (await run([b], round, 'down')).got.length === 0);
+  /* a paid ad that ended stays on the books when the next one is sold */
+  const s = mk(); await s.put('ads', [{ id: 'x', sig: 'old', until: Date.now() - 3 * 864e5 }, { id: 'y', title: 'free', until: Date.now() - 3 * 864e5 }]);
+  await activateAd(s, b, { signature: 'new', received: .3 });
+  t('an ended paid ad is kept, an ended free one is not', (await s.get('ads')).map(x => x.sig).join() === 'old,new');
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

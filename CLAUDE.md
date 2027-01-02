@@ -168,6 +168,13 @@ use the list. `/api/health` → `payments` and the sweep's `scan` / `rpc` name t
 waiting order (token, tier, price) — orders are stateless, so the pending list is the only record
 of who ordered what.
 
+**A payment rounded up finds its order through the wallet** (2027-01-02, `roundedOrder()`). A HAVHAV holder typed $20 into the
+wallet for a $19 Map ad: no reference, no order with that amount, and the money sat there as "a transfer, not a sale". Now a payment up
+to 15% over goes to the one waiting order that fits *and whose coin the payer holds*. Short ones, two that fit, a read that failed: the
+console asks (**Use it for this**, `order.settle`), and Needs attention says so. `usedSigs()` covers boosts, ads and bids, and ended
+paid ads stay on record as boosts do (`/api/boost/history` → `ads`). A tiny transfer right after a payment is address poisoning: a
+look-alike of the payer's address. Never refund to an address copied from the wallet's history.
+
 **The boost ledger keeps every paid sale** (2026-12-19, `keepLedger()` in boosts.mjs). Each
 activation pruned everything that had ended a day earlier, so the second sale (a G20 holder's $9
 Spark) silently deleted the first (G20's dev's) from `/api/boost/history` and the console's revenue.

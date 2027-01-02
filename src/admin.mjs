@@ -781,6 +781,8 @@ function attention(d){
   if(O.scan&&O.scan.error)a.push(['Payments cannot be read: '+O.scan.error,'home']);
   const w=(O.payments||[]).filter(p=>p.matched&&p.matched.pending).length;
   if(w)a.push([w+' payment'+(w===1?' is':'s are')+' in but not active yet.','home']);
+  const un=(O.payments||[]).filter(p=>!p.matched&&!p.own&&p.sol>=.01).length;
+  if(un&&(O.pending||[]).length)a.push([un+' payment'+(un===1?'':'s')+' came in with an amount no order has. Say what it was for.','home']);
   const rv=(DM.reviews||[]).filter(r=>r.status==='review').length;
   if(rv)a.push([rv+' paid DM'+(rv===1?' waits':'s wait')+' for your approval.','dm']);
   const f=(d.feeds||[]).filter(x=>x.age>2*3600e3||(x.error&&!x.tokens));
@@ -820,8 +822,8 @@ async function load(){
   }
   spend();
   $('money').innerHTML=
-    stat('Boost revenue',money(d.money.revenueUsd))+
-    stat('Paid boosts',d.money.paidCount)+
+    stat('Boosts & ads sold',money(d.money.revenueUsd))+
+    stat('Sales',d.money.paidCount)+
     stat('Live boosts',d.money.liveCount)+
     stat('Treasury',d.money.treasury? d.money.treasury.slice(0,6)+'…'+d.money.treasury.slice(-4):'—');
   const O=d.orders||{},ts=x=>x?new Date(x).toISOString().slice(5,16).replace('T',' ')+' UTC':'—',
@@ -835,7 +837,8 @@ async function load(){
     '<b>Payments into the treasury (25h)</b>'+((O.payments||[]).length
       ?'<table><tr><th>when</th><th>SOL</th><th>from</th><th>for</th><th>tx</th></tr>'+O.payments.map(p=>
         '<tr><td class="dim">'+ts(p.at)+'</td><td>'+sol(p.sol)+'</td><td><code>'+sh(p.payer)+'</code></td><td>'+
-        (p.matched?esc((p.matched.kind||'boost')+' '+(p.matched.tier||'')+' · $'+(p.matched.sym||'?'))+(p.matched.pending?' <b style="color:#ffc93c">paid, not active yet</b>':' <span class="up">active</span>'):'<span class="dim">no order (a transfer, not a sale)</span>')+
+        (p.matched?esc((p.matched.kind||'boost')+' '+(p.matched.tier||'')+' · $'+(p.matched.sym||'?'))+(p.matched.pending?' <b style="color:#ffc93c">paid, not active yet</b>':' <span class="up">active</span>'):(p.own||p.sol<.001||!(O.pending||[]).length?'<span class="dim">no order (a transfer, not a sale)</span>'
+          :'<select data-settle="'+esc(p.sig)+'"><option value="">no order has this amount</option>'+O.pending.map(o=>'<option value="'+esc(o.id)+'">$'+esc(o.sym||'?')+' '+esc(o.kind+' '+o.tier)+' · '+sol(o.sol)+'</option>').join('')+'</select> <button data-settle-go="'+esc(p.sig)+'">Use it for this</button>'))+
         '</td><td><a href="https://solscan.io/tx/'+esc(p.sig)+'" target="_blank" rel="noopener">solscan</a></td></tr>').join('')+'</table>'
       :'<div class="dim">none read'+(rpcBad?' (the read is failing)':'')+'</div>')+
     '<b style="display:block;margin-top:10px">Waiting orders (quoted, not yet paid — kept 24h)</b>'+((O.pending||[]).length
@@ -973,6 +976,11 @@ document.addEventListener('click',async e=>{
     if(b.dataset.gunblock){GL=(await api('grp.unblock',{id:b.dataset.gunblock})).limits;grpRender();say('Unblocked');return}
     if(b.dataset.gsay){cmp.toGroups([b.dataset.gsay]);return}
     if(b.dataset.uid){cmp.testTo(b.dataset.uid);say('Your test goes to '+b.dataset.uid+'.');return}
+    if(b.dataset.settleGo){
+      const s=document.querySelector('[data-settle="'+b.dataset.settleGo+'"]'),id=s&&s.value;
+      if(!id)return say('Choose the order first',true);
+      if(!confirm('Use this payment for '+s.options[s.selectedIndex].text+'? It starts right away.'))return;
+      const r=await api('order.settle',{sig:b.dataset.settleGo,id});say('$'+String(r.sym||'').replace(/^\\$/,'')+' is active');return load()}
     if(b.dataset.delAd){await api('ad.remove',{title:b.dataset.delAd});say('removed');return load()}
     if(b.dataset.delBoost){await api('boost.remove',{mint:b.dataset.delBoost});say('removed');return load()}
     if(b.dataset.feed){await api('feed.switch',{feed:b.dataset.feed,value:b.dataset.val});say('source set — on the site in a minute or two');return load()}

@@ -1578,7 +1578,7 @@ async function onShop(ctx, q, data) {
       : `⚡ <b>Boost $${tgEsc(o.sym)}</b> — ${tgEsc(o.tier)} ×${o.projection ? o.projection.to : o.mult} for ${o.hours}h`;
     return say(env, chatId,
       `${head}\n\n$${o.usd} — send exactly\n<code>${o.amountSol}</code> SOL\nto\n<code>${tgEsc(o.treasury)}</code>\n\n`
-      + 'The exact amount is how your payment is found — send exactly it, in one transfer, from any wallet. '
+      + 'The exact amount is how your payment is found: send it in SOL, not in dollars, in one transfer, from any wallet. '
       + 'Tap the amount and the address to copy them. Quote valid 30 minutes; a payment is matched for 24 hours, '
       + 'and I will message you here when it lands.',
       { reply_markup: { inline_keyboard: [[{ text: '✅ I\u2019ve paid — check', callback_data: 'chk:' + o.id }]] } });

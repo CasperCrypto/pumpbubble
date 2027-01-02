@@ -177,7 +177,7 @@ import { board, priceFor, standing, countClick, bidsAsBoostSpend,
 import {
   TIERS, tierOf, createOrder, signOrder, readOrder, findPayment,
   activeBoosts, activateBoost, applyBoosts, goldShare, bonusFromSpend, spendForBonus,
-  addPending, listPending, paidNow, sweepPayments, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule,
+  addPending, listPending, paidNow, sweepPayments, settleByHand, ORDER_TTL_MS, AD_TIERS, AD_QUEUE_DAYS, adSchedule,
   paymentRpcs, payRpcStatus, scanStatus, recentPayments, rpc as payRpc,
 } from './boosts.mjs';
 
@@ -2928,6 +2928,11 @@ async function route(req, ctx) {
       const already = live.find(b => b.id === order.id);
       if (already) return json({ ok: true, status: 'paid', order, boost: already });
 
+      if (order.kind === 'ad' && AD_TIERS[order.tier]) {
+        const ad = ((await ctx.store.get(AD_TIERS[order.tier].key)) || []).find(a => a.id === order.id);
+        if (ad) return json({ ok: true, status: 'paid', order, boost: { ...ad, kind: 'ad' } });
+      }
+
       const rpcUrl = paymentRpcs(ctx.env);
 
       /* Quotes stop being offered after 30 minutes, but money that arrives late
@@ -3050,6 +3055,8 @@ async function route(req, ctx) {
         const action = String(body.action || '');
 
         const readAds = async () => (await ctx.store.get('ads')) || [];
+        /* a paid ad that has run is a record of a sale, not a slot to edit */
+        const soldAndOver = a => !!(a.sig && a.until > 0 && a.until < Date.now());
         const readBoosts = async () => (await ctx.store.get('boosts')) || [];
 
         /* Who ordered what, and which treasury payment paid for which order.
@@ -3082,7 +3089,8 @@ async function route(req, ctx) {
               const o = b ? null : paidAt(p);
               return {
                 sig: p.signature, sol: p.lamports / 1e9, at: (p.blockTime || 0) * 1000, payer: p.payer,
-                matched: b ? { sym: b.sym, mint: b.mint, tier: b.tier, kind: b.kind || 'boost' }
+                own: p.payer === ctx.env.TREASURY_WALLET,
+                matched: b ? { sym: b.sym || String(b.title || '').replace(/^\$/, ''), mint: b.mint, tier: b.tier || b.slot, kind: b.slot ? 'ad' : b.kind || 'boost' }
                        : o ? { sym: o.sym, mint: o.mint, tier: o.tier, kind: o.kind, pending: true, id: o.id } : null,
               };
             }),
@@ -3094,7 +3102,9 @@ async function route(req, ctx) {
           const { live } = await activeBoosts(ctx.store);
           /* House boosts are the operator's own slot and were never paid for.
              Counting them as revenue would be inventing income. */
-          const paid = all.filter(b => !b.house);
+          const soldAds = (await Promise.all(['ads', 'alertads', 'dmads'].map(k => ctx.store.get(k).catch(() => []))))
+            .flatMap(l => l || []).filter(a => a && a.sig && a.status !== 'rejected').map(a => ({ ...a, kind: 'ad', tier: a.slot }));
+          const paid = all.filter(b => !b.house).concat(soldAds);
           const revenueUsd = paid.reduce((a, b) => a + (Number(b.usd) || 0), 0);
 
           let traffic = { viewsToday: 0, visitorsToday: 0, views7d: 0, visitors7d: 0 };
@@ -3152,7 +3162,7 @@ async function route(req, ctx) {
               found: s.last && s.last.found, sent: s.sent || 0, blocks: !!(s.last && s.last.mode === 'blocks'), endpoints: s.eps || {} })).catch(() => null) : null,
             switches: { now: await loadSwitches(ctx.store), options: SWITCHES,
               paused: Object.fromEntries(['nasdaq-screener', 'nasdaq-calendar', 'coinpaprika'].map(g => [g, gateState(g)])) },
-            ads: await readAds(),
+            ads: (await readAds()).filter(a => !soldAndOver(a)),
             boosts: all.slice(-40).reverse(),
             orders: await (async () => {
               const o = await consoleOrders();
@@ -3161,7 +3171,7 @@ async function route(req, ctx) {
               const rev = await revenueReport(ctx.env, sol, body.fresh === true).catch(e => ({ error: String(e.message || e) }));
               const launches = ctx.launch ? await ctx.launch('recent', { n: 100 }).catch(() => null) : null;
               o.revenue = { ...rev, sol,
-                launches: launchFunnel((launches && launches.launches) || [], all, o.pending, o.payments) };
+                launches: launchFunnel((launches && launches.launches) || [], all.concat(soldAds), o.pending, o.payments) };
               return o;
             })(),
             hidden: (await ctx.store.get('hidden')) || [],
@@ -3228,7 +3238,7 @@ async function route(req, ctx) {
           const hours = Math.max(0, Math.min(24 * 90, Number(body.hours) || 0));
           const ads = (await readAds()).filter(a => {
             const t = (a.title || '').toUpperCase();
-            return t !== title.toUpperCase() && (!prev || t !== prev);
+            return soldAndOver(a) || (t !== title.toUpperCase() && (!prev || t !== prev));
           });
           /* the four slots are the ads showing now — paid Map ads that have
              ended or are queued for later do not hold one */
@@ -3240,9 +3250,19 @@ async function route(req, ctx) {
           return json({ ok: true });
         }
 
+        if (action === 'order.settle') {
+          try {
+            const sale = await settleByHand(ctx.store, paymentRpcs(ctx.env), ctx.env.TREASURY_WALLET,
+              String(body.sig || ''), String(body.id || ''), args => resolveReferral(ctx.store, args));
+            await openPrizes(ctx, [sale]);
+            if (tgEnabled(ctx.env) && sale.notify) await tgNotifyPaid(ctx.env, sale).catch(() => null);
+            return json({ ok: true, sym: sale.sym || sale.title });
+          } catch (e) { return json({ ok: false, error: String(e && e.message || e) }, 400); }
+        }
+
         if (action === 'ad.remove') {
           const t = String(body.title || '').toUpperCase();
-          const ads = (await readAds()).filter(a => (a.title || '').toUpperCase() !== t);
+          const ads = (await readAds()).filter(a => soldAndOver(a) || (a.title || '').toUpperCase() !== t);
           await ctx.store.put('ads', ads);
           return json({ ok: true });
         }
@@ -3866,6 +3886,10 @@ async function route(req, ctx) {
         ok: true,
         count: all.length,
         treasury: ctx.env.TREASURY_WALLET || null,
+        ads: (await Promise.all(['ads', 'alertads'].map(k => ctx.store.get(k)))).flatMap(l => l || [])
+          .filter(a => a && a.sig).sort((a, b) => b.at - a.at).slice(0, 200)
+          .map(a => ({ title: a.title, mint: a.mint, slot: a.slot, usd: a.usd, sol: a.sol, sig: a.sig,
+            explorer: 'https://solscan.io/tx/' + a.sig, from: a.from, until: a.until, active: a.from <= now && a.until > now })),
         boosts: all
           .slice(-200)
           .reverse()

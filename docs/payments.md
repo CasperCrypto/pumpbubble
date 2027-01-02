@@ -141,6 +141,9 @@ Empty slots render as "SLOT OPEN" and link to `AD_CONTACT` (currently the Telegr
 Covered by `scripts/payment-abuse.test.mjs`, which stands a fake RPC in front of the real matching
 code so the cases you cannot produce on demand are still tested.
 
+**Rounded up without a reference** (since 2027-01-02): accepted only up to 15% over, within two hours of the quote, when the
+paying wallet holds the coin and exactly one thing it could mean is waiting. Everything else waits for the operator in the console.
+
 **Short payments never activate anything**, however they are dressed up: one lamport short, half
 the price, the $9 amount against a $149 quote, dust, or three part-payments that add up to the
 price. Amounts are matched per transaction, never accumulated.

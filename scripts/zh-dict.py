@@ -135,7 +135,7 @@ Z = {
 "Gold, bigger and always on screen.": "金色、更大，并始终显示。", "Gold, the biggest, and a place in the strip above the map.": "金色、最大，并在地图上方的广告栏占一席。", "Gold and bigger.": "金色、更大。",
 "Taps count double in Tap wars.": "在点击大战中点击双倍计数。", "Boosts add up.": "助推可以叠加。", "Paid in SOL": "以 SOL 支付", "Paid in SOL, about {n}": "以 SOL 支付，约 {n}", "no account needed": "无需账号",
 "Send exactly": "请精确发送", "To this wallet": "到这个钱包", "Copy": "复制", "Copied": "已复制", "Select it": "请手动选择", "Waiting for your payment…": "等待你的付款…",
-"Every order has its own amount. That is how we know the payment is yours.": "每个订单的金额都不同，我们据此确认付款来自你。", "Open my wallet": "打开我的钱包", "I sent it, check now": "已发送，立即检查",
+"Enter it in SOL, not in dollars. This exact amount is how we know the payment is yours.": "请按 SOL 输入，不要按美元输入。我们靠这个精确金额确认付款来自你。", "Open my wallet": "打开我的钱包", "I sent it, check now": "已发送，立即检查",
 "Scan with your phone wallet": "用手机钱包扫码", "← Back": "← 返回", "Takes it from ×{n} to": "从 ×{n} 升到", "{n} at {n}/SOL": "{n}，按 {n}/SOL 计", "Starts when the payment lands": "付款到账后开始", "Starts in {n}": "{n} 后开始", "Starts in {n} {n}": "{n} {n} 后开始",
 "Getting your amount…": "正在生成金额…", "Sent, confirming…": "已发送，确认中…", "Sent, confirming on-chain…": "已发送，链上确认中…", "It goes live as soon as the payment confirms, usually within a minute.": "付款确认后立即上线，通常一分钟内。",
 "The bubble turns gold as soon as the payment confirms, usually within a minute.": "付款确认后泡泡立刻变金色，通常一分钟内。", "Not here yet. A payment usually shows within a minute.": "还没到账。付款通常一分钟内显示。",

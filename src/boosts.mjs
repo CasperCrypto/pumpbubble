@@ -549,6 +549,61 @@ export async function dropPending(store, ids) {
 /* Match every arriving payment against every pending order in one pass.
    Returns the boosts it activated. Safe on a timer and safe to run twice:
    activation is idempotent on the transaction signature. */
+
+/* Every signature that has already bought something, in whichever ledger. */
+export async function usedSigs(store) {
+  const lists = await Promise.all(['boosts', 'ads', 'alertads', 'dmads'].map(k => store.get(k)));
+  const bids = (await store.get('bids')) || {};
+  return new Set([...lists.flatMap(l => (l || []).map(x => x && x.sig)), ...Object.values(bids).flatMap(b => (b && b.sigs) || [])].filter(Boolean));
+}
+
+/* A payment rounded up, with no reference in it (2027-01-02: a HAVHAV holder
+   typed $20 into the wallet for a $19 Map ad, and the money sat unmatched).
+   The amount no longer names the order, so the wallet has to: the payer must
+   hold the coin the order is for, and only one thing such a payer ordered may
+   fit. Never a short payment, never more than 15% over, never our own wallet,
+   never a bid (its amount is the bidder's). Anything less certain waits for
+   the operator's "Use it for" in the console. */
+export const ROUND_UP = 1.15;
+const ROUND_WAIT_S = 2 * 3600;
+export function roundedFits(pending, p) {
+  if (!p || !p.keys || !p.keys[0]) return [];
+  return pending.filter(o => o.kind !== 'bid' && p.keys[0] !== o.treasury && p.blockTime
+    && p.lamports > o.lamports && p.lamports <= o.lamports * ROUND_UP
+    && p.blockTime >= o.createdAt / 1000 - 120 && p.blockTime <= o.createdAt / 1000 + ROUND_WAIT_S);
+}
+async function holds(rpcUrl, wallet, mint) {
+  const r = await rpc(rpcUrl, 'getTokenAccountsByOwner', [wallet, { mint }, { encoding: 'jsonParsed' }]);
+  return ((r && r.value) || []).some(a => +a.account.data.parsed.info.tokenAmount.amount > 0);
+}
+async function roundedOrder(rpcUrl, pending, p) {
+  const fits = roundedFits(pending, p).filter(o => isPubkey(o.mint)), mints = [...new Set(fits.map(o => o.mint))];
+  if (!mints.length || mints.length > 4) return null;
+  const held = [];
+  /* a read that failed is not "does not hold it": leave it for the next sweep */
+  try { for (const m of mints) if (await holds(rpcUrl, p.keys[0], m)) held.push(m); } catch { return null; }
+  const mine = fits.filter(o => held.includes(o.mint));
+  if (new Set(mine.map(o => [o.mint, o.kind, o.tier].join())).size !== 1) return null;
+  return mine.sort((a, b) => b.createdAt - a.createdAt)[0];
+}
+
+/* The operator says which order a payment was for. */
+export async function settleByHand(store, rpcUrl, treasury, sig, id, resolveRef = null) {
+  const order = (await listPending(store)).find(o => o.id === id);
+  if (!order) throw new Error('that order is no longer waiting');
+  const p = (await scanTreasury(rpcUrl, treasury, true)).find(x => x.signature === sig);
+  if (!p) throw new Error('that payment was not found in the last 25 hours');
+  if ((await usedSigs(store)).has(sig)) throw new Error('that payment has already been used');
+  return settle(store, order, p, resolveRef);
+}
+async function settle(store, order, p, resolveRef) {
+  const payer = (p.keys && p.keys[0]) || '';
+  const ref = resolveRef ? await resolveRef({ code: order.ref, usd: order.usd, payer }) : null;
+  const sale = await activateBoost(store, order, { signature: p.signature, received: p.lamports / LAMPORTS, slot: p.slot, payer, ref });
+  await dropPending(store, [order.id]);
+  return sale;
+}
+
 export async function sweepPayments(store, rpcUrl, treasury, resolveRef = null) {
   await restoreSales(store).catch(() => 0);
   const pending = await listPending(store);
@@ -557,8 +612,7 @@ export async function sweepPayments(store, rpcUrl, treasury, resolveRef = null) 
   const payments = await scanTreasury(rpcUrl, treasury, true);
   if (!payments.length) return [];
 
-  const existing = (await store.get('boosts')) || [];
-  const claimed = new Set(existing.map(b => b.sig));
+  const claimed = await usedSigs(store);
   const activated = [];
   const done = [];
 
@@ -581,6 +635,15 @@ export async function sweepPayments(store, rpcUrl, treasury, resolveRef = null) 
       { signature: hit.signature, received: hit.lamports / LAMPORTS, slot: hit.slot,
         payer, ref });
     activated.push(boost);
+    done.push(order.id);
+  }
+
+  for (const p of payments) {
+    if (claimed.has(p.signature)) continue;
+    const order = await roundedOrder(rpcUrl, pending.filter(o => !done.includes(o.id)), p);
+    if (!order) continue;
+    claimed.add(p.signature);
+    activated.push(await settle(store, order, p, resolveRef));
     done.push(order.id);
   }
 
@@ -744,8 +807,8 @@ export async function activateAd(store, order, payment) {
     from, until: tier.review ? now + 30 * 864e5 : from + ms, at: now,
     ...(tier.review ? { status: 'review' } : {}),
   };
-  /* ended ads older than a day go; queued and running ones stay */
-  const kept = list.filter(a => !(a.until > 0 && a.until < now - 864e5)).concat(ad);
+  /* a paid one stays in the record after it ended, like a boost */
+  const kept = keepLedger(list, now).concat(ad);
   await store.put(tier.key, kept);
   return { ...ad, kind: 'ad' };
 }

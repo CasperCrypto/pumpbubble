@@ -6387,7 +6387,7 @@ function renderPay(o){
     <div class="payrow"><button class="cp" type="button" data-copy="${esc(o.treasury)}">
       <span class="cv"><small>To this wallet</small><span class="addr">${esc(o.treasury)}</span></span><span class="cpl">Copy</span></button></div>
     <div class="paystat" id="mstat"><span class="spin"></span>Waiting for your payment…</div>
-    <div class="payfine">Every order has its own amount. That is how we know the payment is yours.</div>`;
+    <div class="payfine">Enter it in SOL, not in dollars. This exact amount is how we know the payment is yours.</div>`;
   payBox.querySelectorAll('.cp').forEach(el=>el.onclick=async()=>{
     const txt=el.dataset.copy,lab=el.querySelector('.cpl');
     let done=false;
