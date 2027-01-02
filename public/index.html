@@ -6630,13 +6630,14 @@ async function resumePendingOrder(){
 let ADS=[],AD_CONTACT='',OUR=null,FILL=[];
 /* the first read also says a person opened the map, and the site they came from */
 let opened=false;
+const FROM_PH=/[?&]ref=producthunt\b/i.test(location.search);                // its links can arrive without saying where from
 /* Google Analytics, only while the site has an id for it (public/ga.js asks first in Europe) */
 function ga(id){
   if(!id||EMBED||ga.on||navigator.webdriver)return;ga.on=true;
   const s=document.createElement('script');s.src='/ga.js';s.onload=()=>window.PBGA&&window.PBGA.start(id);document.head.appendChild(s);
 }
 async function loadAds(){
-  let q='';if(!opened){opened=true;if(!EMBED&&!navigator.webdriver){let h='';try{h=document.referrer?new URL(document.referrer).host:''}catch(e){}q='?open=1'+(h?'&from='+encodeURIComponent(h):'')}}
+  let q='';if(!opened){opened=true;if(!EMBED&&!navigator.webdriver){let h='';try{h=document.referrer?new URL(document.referrer).host:''}catch(e){}if(!h&&FROM_PH)h='producthunt.com';q='?open=1'+(h?'&from='+encodeURIComponent(h):'')}}
   try{const j=await jget('/api/ads'+q,8000);ga(j.ga);ADS=Array.isArray(j.ads)?j.ads:[];AD_CONTACT=j.contact||'';
     FILL=Array.isArray(j.fill)?j.fill:[];
     OUR=(j.token&&/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(String(j.token.mint||'')))?j.token:null;rail();official();

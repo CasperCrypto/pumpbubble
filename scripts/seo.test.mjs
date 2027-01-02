@@ -44,6 +44,7 @@ for (const [n, h] of [['ai', aiPage()], ['privacy', privacyPage()]]) { const m =
 ok('llms.txt says how', ['/mcp', '.md'].every(x => llmsTxt({ now: Date.now() }).includes(x)));
 
 /* ---- Google Analytics ---- */
+ok('on a phone the cookie question waits for the welcome card', /small && \(up \|\| due\)/.test(readFileSync(new URL('../public/ga.js', import.meta.url), 'utf8')));
 ok('no id, no tag', setGa('') === '' && gaTag() === '' && !aiPage().includes('ga.js'));
 ok('an id, the tag', setGa('G-ABC123DEF4') === 'G-ABC123DEF4' && aiPage().includes('data-id="G-ABC123DEF4"'));
 ok('nonsense is no id', setGa('"><script>') === '' && gaTag() === '');

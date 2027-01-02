@@ -12,7 +12,7 @@
    - Visits only: no advertising features. /privacy?ga=ask asks again.
    ========================================================================== */
 (() => {
-  const KEY = 'pb.ga', me = document.currentScript;
+  const KEY = 'pb.ga', me = document.currentScript, first = (window.performance && performance.getEntriesByType && (performance.getEntriesByType('navigation')[0] || {}).name) || location.href;
   const get = () => { try { return localStorage.getItem(KEY) || ''; } catch (_) { return ''; } };
   const put = v => { try { localStorage.setItem(KEY, v); } catch (_) { /* private window: asked again next time */ } };
   /* the EU, the EEA, the UK and Switzerland, by the clock the browser keeps */
@@ -35,7 +35,7 @@
   function ask(id) {
     const zh = window.PB_LANG === 'zh', b = document.createElement('div');
     b.id = 'gaask'; b.setAttribute('role', 'region'); b.setAttribute('aria-label', zh ? '统计 Cookie' : 'Analytics cookies');
-    b.style.cssText = 'position:fixed;z-index:58;left:12px;bottom:calc(var(--ft,0px) + ' + (document.getElementById('dock') && innerWidth < 820 ? 76 : 12) + 'px);max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:99px;font:14px/1.3 inherit;font-family:inherit;color:#eef2f8;background:rgba(16,20,30,.94);box-shadow:0 12px 40px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.1)';
+    b.style.cssText = 'position:fixed;z-index:58;left:12px;bottom:calc(var(--ft,0px) + ' + (document.getElementById('dock') && innerWidth < 820 ? 94 : 12) + 'px);max-width:calc(100vw - 24px);box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:99px;font:14px/1.3 inherit;font-family:inherit;color:#eef2f8;background:rgba(16,20,30,.94);box-shadow:0 12px 40px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.1)';
     const t = document.createElement('span'), a = document.createElement('a');
     t.textContent = zh ? '允许访问统计 Cookie？ ' : 'Cookies to count visits? ';
     a.href = '/privacy'; a.textContent = zh ? '详情' : 'Why'; a.style.cssText = 'color:#9aa5b8';
@@ -50,11 +50,21 @@
     document.body.appendChild(b);
   }
 
+  /* One thing at a time on a phone: the question lay over the welcome card's
+     buttons on the day of the Product Hunt launch. It waits while that card (hi.js,
+     a few seconds after the page) or the share card is there. */
+  function askWhenClear(id, n = 0) {
+    const small = innerWidth < 820, up = document.getElementById('hi') || document.getElementById('ask');
+    let due = /[?&]ref=producthunt\b/i.test(first) && n < 9;
+    try { if (sessionStorage.getItem('pb_hi')) due = false; } catch (_) { /* private window: it waits the nine seconds */ }
+    if (small && (up || due)) setTimeout(() => askWhenClear(id, n + 1), 1000); else ask(id);
+  }
+
   function start(id) {
     if (!/^G-[A-Z0-9]{4,16}$/.test(id || '') || start.did || navigator.webdriver || navigator.globalPrivacyControl) return;
     start.did = true;
     if (/[?&]ga=ask\b/.test(location.search)) put('');
-    const v = get(), go = () => (v === 'yes' ? load(id) : v === 'no' ? 0 : europe() ? ask(id) : load(id));
+    const v = get(), go = () => (v === 'yes' ? load(id) : v === 'no' ? 0 : europe() ? askWhenClear(id) : load(id));
     const idle = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 4000 }) : setTimeout(go, 1500));
     if (document.readyState === 'complete') idle(); else addEventListener('load', idle, { once: true });
   }

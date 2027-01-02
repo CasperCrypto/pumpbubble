@@ -56,7 +56,7 @@
   const count = w => { try { navigator.sendBeacon && !navigator.webdriver && navigator.sendBeacon('/api/seen?t=ask' + w); } catch (_) { /* only a count */ } };
   const open = id => { const e = document.getElementById(id); return !!e && e.classList.contains('on'); };
   /* something of theirs is on the screen: wait */
-  const busy = () => document.hidden || open('veil') || open('sveil') || open('card') || open('sheet') || open('tlveil') || S.feedOpen
+  const busy = () => document.hidden || document.getElementById('hi') || (innerWidth < 820 && document.getElementById('gaask')) || open('veil') || open('sveil') || open('card') || open('sheet') || open('tlveil') || S.feedOpen
     || /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '');
 
   function burst(n, gold) {

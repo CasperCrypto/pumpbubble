@@ -1558,7 +1558,8 @@ accessible to chatgpt, claude and ai users and agents". `scripts/seo.test.mjs` p
   `#pb=<mint>`; our proxy asks pump.fun's picture host for 256 px WebP first and falls back to the original. Share cards ask for 600 px.
 - **Google Analytics is on while `GA_ID` is in wrangler.toml** (`public/ga.js`, `G-9491M1Y9KH` since 2027-01-01). Never the Tag Manager
   container (`GTM-`): it can put any script on a page with a payment address. Europe is asked first, Global Privacy Control is a no, never on
-  /swap, /launch or an embed. The page's CSP names Google's hosts for it and Cloudflare's visit counter, which the map had been blocking.
+  /swap, /launch or an embed. On a phone the question waits for the welcome and share cards to go (`askWhenClear`): it lay over their
+  buttons on launch day. The page's CSP names Google's hosts for it and Cloudflare's visit counter, which the map had been blocking.
 - The map has a real H1 for readers that do not see the canvas (it was only inside `<noscript>`).
 - Search Console, GA4 and Bing are the operator's accounts: nothing here can sign in to them.
 
